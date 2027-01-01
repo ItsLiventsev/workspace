@@ -9,9 +9,11 @@ import { BlockEditor } from './components/BlockEditor';
 import { Sidebar } from './components/Sidebar';
 import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
+import { SettingsDialog } from './components/SettingsDialog';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
 import { downloadVaultZip } from './core/export';
+import { loadSettings, saveSettings, type AppSettings } from './core/settings';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
@@ -66,6 +68,8 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
     return { page: p, history: createHistory(p) };
@@ -227,6 +231,15 @@ export function App() {
         <button type="button" class="topbar__search" onClick={() => setSearchOpen(true)}>
           Поиск <kbd>Ctrl+P</kbd>
         </button>
+        <button
+          type="button"
+          class="topbar__settings"
+          aria-label="Настройки"
+          title="Настройки синхронизации"
+          onClick={() => setSettingsOpen(true)}
+        >
+          ⚙
+        </button>
         <div class="theme-switch" role="group" aria-label="Оформление">
           {MODES.map((m) => (
             <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -287,6 +300,15 @@ export function App() {
         fileName={doc.page.fileName}
         onClose={() => setHistoryOpen(false)}
         onRestore={restoreSnapshot}
+      />
+      <SettingsDialog
+        open={settingsOpen}
+        settings={settings}
+        onClose={() => setSettingsOpen(false)}
+        onSave={(s) => {
+          setSettings(s);
+          saveSettings(s);
+        }}
       />
     </div>
   );
