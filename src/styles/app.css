@@ -357,3 +357,128 @@
     padding-left: 24px;
   }
 }
+
+/* WP3: канвас для рисования */
+.block--canvas {
+  display: block;
+  padding-left: 30px;
+}
+
+.sketch {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-md);
+  background: var(--hn-surface);
+  overflow: hidden;
+}
+
+.sketch__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--hn-line);
+  background: var(--hn-sunk);
+  font-size: 12.5px;
+}
+
+.sketch__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sketch__tool,
+.sketch__btn,
+.sketch__layer-btn,
+.sketch__eye {
+  border: 1px solid var(--hn-line-2);
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.sketch__tool.is-active,
+.sketch__layer-btn.is-active {
+  background: var(--hn-ink);
+  border-color: var(--hn-ink);
+  color: var(--hn-bg);
+}
+
+.sketch__opts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sketch__color {
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--hn-line-2);
+  border-radius: 6px;
+  background: none;
+}
+
+.sketch__size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hn-muted);
+}
+
+.sketch__size input {
+  width: 90px;
+}
+
+.sketch__layers {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sketch__layer {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sketch__eye {
+  padding: 4px 5px;
+}
+
+.sketch__export {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.sketch__stage {
+  position: relative;
+  background: #ffffff;
+}
+
+.sketch__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sketch__text-input {
+  position: absolute;
+  transform: translateY(-2px);
+  min-width: 120px;
+  border: 1px solid var(--hn-control-line);
+  border-radius: 6px;
+  padding: 2px 6px;
+  font-size: 14px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+}

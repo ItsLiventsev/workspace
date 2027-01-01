@@ -2,6 +2,8 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Block, BlockType, Page } from '../core/types';
 import { createBlock, matchMarkdownShortcut, splitBlock, mergeBlocks } from '../core/blocks';
+import { createSketch } from '../core/sketch';
+import { SketchCanvas } from './SketchCanvas';
 
 export interface BlockEditorProps {
   page: Page;
@@ -149,9 +151,15 @@ export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorPr
     const idx = blocks.findIndex((b) => b.id === block.id);
     if (THIN_BLOCKS.includes(type)) {
       const after = createBlock('p');
+      const converted: Block = {
+        ...block,
+        type,
+        text: '',
+        ...(type === 'canvas' ? { sketch: block.sketch ?? createSketch() } : {}),
+      };
       setBlocks([
         ...blocks.slice(0, idx),
-        { ...block, type, text: '' },
+        converted,
         after,
         ...blocks.slice(idx + 1),
       ]);
@@ -357,10 +365,16 @@ export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorPr
 
               {block.type === 'divider' && <hr class="block__hr" />}
 
-              {isThin && block.type !== 'divider' && (
+              {block.type === 'canvas' && (
+                <SketchCanvas
+                  sketch={block.sketch ?? createSketch()}
+                  onChange={(next) => updateBlock(block.id, { sketch: next })}
+                />
+              )}
+
+              {isThin && block.type !== 'divider' && block.type !== 'canvas' && (
                 <div class="block__placeholder">
                   {block.type === 'image' && 'Изображение — вставка появится в WP4'}
-                  {block.type === 'canvas' && 'Канвас для рисования — появится в WP3'}
                   {block.type === 'pdf' && 'PDF-файл — вставка появится в WP4'}
                 </div>
               )}

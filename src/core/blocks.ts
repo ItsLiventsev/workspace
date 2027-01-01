@@ -1,11 +1,6 @@
+import { newId } from './ids';
+import { createSketch } from './sketch';
 import type { Block, BlockType, Page } from './types';
-
-let seq = 0;
-
-export function newId(prefix = 'b'): string {
-  seq += 1;
-  return `${prefix}${Date.now().toString(36)}${seq.toString(36)}`;
-}
 
 export function createBlock(type: BlockType = 'p', text = ''): Block {
   return { id: newId(), type, text };
@@ -77,7 +72,8 @@ export function demoPage(): Page {
       createBlock('todo', 'Попробовать меню блоков через /'),
       createBlock('quote', 'Ctrl+Z и Ctrl+Shift+Z — отмена и повтор'),
       createBlock('code', 'node build.mjs\nnpm test'),
-      createBlock('callout', 'Канвас для рисования появится на шаге WP3.'),
+      createBlock('callout', 'Канвас для рисования — ниже. Попробуйте перо, фигуры и слои.'),
+      { ...createBlock('canvas', ''), sketch: createSketch() },
       createBlock('divider', ''),
     ],
   };

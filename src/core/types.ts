@@ -1,3 +1,5 @@
+import type { Sketch } from './sketch';
+
 export type BlockType =
   | 'p'
   | 'h1'
@@ -20,6 +22,7 @@ export interface Block {
   text: string;
   checked?: boolean;
   indent?: number;
+  sketch?: Sketch;
 }
 
 export interface Page {
