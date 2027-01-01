@@ -20,6 +20,7 @@ import {
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
 import type { Plugin2Info, PluginDuplicateReport } from '../core/pluginLoader';
+import { secretStoreApi } from '../core/fsstore';
 import {
   searchSettings,
   SETTINGS_SECTION_LABELS,
@@ -140,6 +141,7 @@ export function SettingsDialog({
   if (!open) return null;
 
   const isDav = draft.syncMode === 'webdav';
+  const secureSecrets = !!secretStoreApi();
 
   const patchAi = (patch: Partial<AppSettings['ai']>) =>
     setDraft((d) => ({ ...d, ai: { ...d.ai, ...patch } }));
@@ -352,6 +354,11 @@ export function SettingsDialog({
                 onInput={(e) => setDraft({ ...draft, webdavPass: e.currentTarget.value })}
               />
             </label>
+            <p class="search__hint">
+              {secureSecrets
+                ? 'Пароль хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage.'
+                : 'В веб-версии пароль действует только до перезагрузки страницы (в памяти) и не записывается в localStorage.'}
+            </p>
             <div class="settings__row">
               <button type="button" class="sketch__btn" onClick={() => void runCheck()}>
                 Проверить подключение
@@ -525,8 +532,10 @@ export function SettingsDialog({
             {aiCheck && <span class="settings__check">{aiCheck}</span>}
           </div>
           <p class="search__hint">
-            Ключ хранится только в этом браузере (localStorage) и отправляется напрямую на указанный адрес.
-            Для локальной Ollama ключ не нужен.{' '}
+            {secureSecrets
+              ? 'Ключ хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage. '
+              : 'В веб-версии ключ действует только до перезагрузки страницы (в памяти) и не записывается в localStorage. '}
+            Ключ отправляется напрямую на указанный адрес. Для локальной Ollama ключ не нужен.{' '}
             {isAiConfigured(draft.ai) ? '' : 'Сейчас ИИ не настроен — действия в редакторе будут недоступны.'}
           </p>
         </div>

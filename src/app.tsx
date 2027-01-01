@@ -11,9 +11,15 @@ import {
   desktopApi,
   normalizeVaultEvent,
   secretStoreApi,
-  SECRET_KEYS,
   type VaultChangeEvent,
 } from './core/fsstore';
+import {
+  SECRET_REFS,
+  createMemorySecretStore,
+  loadSecretsInto,
+  saveSecretsToStore,
+  type SecretStoreLike,
+} from './core/secretStorage';
 import { loadFrecency, loadRecent, pushRecent, recordVisit } from './core/recent';
 import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
@@ -276,6 +282,10 @@ export function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const appRef = useRef<HTMLDivElement | null>(null);
+  const memorySecretStoreRef = useRef<SecretStoreLike | null>(null);
+  if (!memorySecretStoreRef.current) memorySecretStoreRef.current = createMemorySecretStore();
+  const getSecretStore = (): SecretStoreLike =>
+    secretStoreApi() ?? (memorySecretStoreRef.current as SecretStoreLike);
   const sidebarWidthRef = useRef(sidebarWidth);
   sidebarWidthRef.current = sidebarWidth;
   const dockWidthRef = useRef(dockWidth);
@@ -570,26 +580,18 @@ export function App() {
     }
   }, [lockConfig]);
 
-  // Electron safeStorage: подтягиваем секреты (ключ ИИ, пароль WebDAV) при старте.
+  // Секреты (ключ ИИ, пароль WebDAV): в Electron — safeStorage, в вебе — память сессии.
+  // Legacy-значения из старого localStorage переносятся в хранилище, а в настройках
+  // остаются только ссылки-идентификаторы.
   useEffect(() => {
-    const store = secretStoreApi();
-    if (!store) return;
+    const store = getSecretStore();
     let alive = true;
     void (async () => {
-      try {
-        const [apiKey, pass] = await Promise.all([
-          store.get(SECRET_KEYS.aiApiKey),
-          store.get(SECRET_KEYS.webdavPassword),
-        ]);
-        if (!alive) return;
-        setSettings((s) => ({
-          ...s,
-          webdavPass: pass ?? s.webdavPass,
-          ai: { ...s.ai, apiKey: apiKey ?? s.ai.apiKey },
-        }));
-      } catch {
-        /* ignore */
-      }
+      const next = await loadSecretsInto(store, settingsRef.current);
+      if (!alive) return;
+      settingsRef.current = next;
+      setSettings(next);
+      saveSettings(next);
     })();
     return () => {
       alive = false;
@@ -1708,9 +1710,11 @@ export function App() {
         settings={settings}
         onClose={() => setSettingsOpen(false)}
         onSave={(s) => {
-          const secretStore = secretStoreApi();
+          const store = getSecretStore();
           const nextSettings: AppSettings = {
             ...s,
+            webdavPassRef: s.webdavPass ? SECRET_REFS.webdavPassword : '',
+            aiApiKeyRef: s.ai.apiKey ? SECRET_REFS.aiApiKey : '',
             layout: {
               ...s.layout,
               sidebarWidth,
@@ -1719,17 +1723,9 @@ export function App() {
             },
           };
           setSettings(nextSettings);
-          if (secretStore) {
-            void secretStore.set(SECRET_KEYS.aiApiKey, nextSettings.ai.apiKey ?? '');
-            void secretStore.set(SECRET_KEYS.webdavPassword, nextSettings.webdavPass ?? '');
-            saveSettings({
-              ...nextSettings,
-              webdavPass: '',
-              ai: { ...nextSettings.ai, apiKey: '' },
-            });
-          } else {
-            saveSettings(nextSettings);
-          }
+          settingsRef.current = nextSettings;
+          void saveSecretsToStore(store, nextSettings);
+          saveSettings(nextSettings);
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
           applyAppearance(nextSettings.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
           notify('Настройки сохранены', 'success');

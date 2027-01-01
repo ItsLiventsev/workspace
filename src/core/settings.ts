@@ -1,6 +1,7 @@
 import { defaultAiSettings, type AiProvider, type AiSettings } from './ai';
 import { defaultAppearance, normalizeAppearance, type AppearanceSettings } from './appearance';
 import { STORAGE_VERSION, migrateStorage } from './storageVersion';
+import { SECRET_REFS, sanitizeSettingsForStorage } from './secretStorage';
 
 export type SyncMode = 'folder' | 'webdav';
 
@@ -50,6 +51,10 @@ export interface AppSettings {
   appearance: AppearanceSettings;
   general: GeneralSettings;
   layout: LayoutSettings;
+  /** Ссылка на секрет пароля WebDAV в защищённом хранилище ('' — не задан). */
+  webdavPassRef?: string;
+  /** Ссылка на секрет API-ключа ИИ в защищённом хранилище ('' — не задан). */
+  aiApiKeyRef?: string;
 }
 
 export function defaultGeneral(): GeneralSettings {
@@ -82,6 +87,8 @@ export function defaultSettings(): AppSettings {
     appearance: defaultAppearance(),
     general: defaultGeneral(),
     layout: defaultLayout(),
+    webdavPassRef: '',
+    aiApiKeyRef: '',
   };
 }
 
@@ -169,17 +176,31 @@ export function normalizeSettings(v: unknown): AppSettings {
     // Будущая версия схемы: не даунгрейдим и не угадываем несовместимые поля.
     return d;
   }
+  const ai = normalizeAiSettings(o.ai);
+  const webdavPass = typeof o.webdavPass === 'string' ? o.webdavPass : '';
   return {
     schemaVersion: STORAGE_VERSION,
     syncMode: o.syncMode === 'webdav' ? 'webdav' : 'folder',
     webdavUrl: typeof o.webdavUrl === 'string' ? o.webdavUrl : '',
     webdavUser: typeof o.webdavUser === 'string' ? o.webdavUser : '',
-    webdavPass: typeof o.webdavPass === 'string' ? o.webdavPass : '',
+    webdavPass,
     autoSync: o.autoSync === true,
-    ai: normalizeAiSettings(o.ai),
+    ai,
     appearance: normalizeAppearance(o.appearance),
     general: normalizeGeneral(o.general),
     layout: normalizeLayout(o.layout),
+    webdavPassRef:
+      typeof o.webdavPassRef === 'string'
+        ? o.webdavPassRef
+        : webdavPass
+          ? SECRET_REFS.webdavPassword
+          : '',
+    aiApiKeyRef:
+      typeof o.aiApiKeyRef === 'string'
+        ? o.aiApiKeyRef
+        : ai.apiKey
+          ? SECRET_REFS.aiApiKey
+          : '',
   };
 }
 
@@ -203,7 +224,9 @@ export function loadSettings(): AppSettings {
 
 export function saveSettings(s: AppSettings): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(normalizeSettings(s)));
+    // В localStorage пишем только настройки и ссылки на секреты, без самих секретов.
+    const safe = sanitizeSettingsForStorage(normalizeSettings(s));
+    localStorage.setItem(KEY, JSON.stringify(safe));
   } catch {
     /* переполнение localStorage — игнорируем */
   }
