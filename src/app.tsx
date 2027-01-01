@@ -4,9 +4,13 @@ import { createPage } from './core/blocks';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
 import { createLocalStore, makeDemoPage, type Store } from './core/store';
+import { loadRecent, pushRecent } from './core/recent';
 import { BlockEditor } from './components/BlockEditor';
+import { Sidebar } from './components/Sidebar';
+import { SearchDialog } from './components/SearchDialog';
 
 const THEME_KEY = 'itsnotes.theme';
+const NAV_KEY = 'itsnotes.navmode';
 
 const MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const LABELS: Record<ThemeMode, string> = {
@@ -14,6 +18,8 @@ const LABELS: Record<ThemeMode, string> = {
   dark: 'Тёмная',
   system: 'Системная',
 };
+
+const keyOf = (p: Page): string => p.fileName ?? p.id;
 
 function loadTheme(): ThemeMode {
   try {
@@ -23,6 +29,14 @@ function loadTheme(): ThemeMode {
     /* localStorage может быть недоступен */
   }
   return 'system';
+}
+
+function loadNavMode(): 'tree' | 'library' {
+  try {
+    return localStorage.getItem(NAV_KEY) === 'library' ? 'library' : 'tree';
+  } catch {
+    return 'tree';
+  }
 }
 
 function systemPrefersDark(): boolean {
@@ -43,6 +57,10 @@ export function App() {
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
   const [view, setView] = useState<'start' | 'editor'>('start');
   const [pages, setPages] = useState<Page[]>([]);
+  const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
     return { page: p, history: createHistory(p) };
@@ -88,6 +106,38 @@ export function App() {
     }
   }, [mode, systemDark]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(NAV_KEY, navMode);
+    } catch {
+      /* игнорируем */
+    }
+  }, [navMode]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const k = e.key.toLowerCase();
+      if (k === 'p') {
+        e.preventDefault();
+        setSearchOpen(true);
+        return;
+      }
+      if (view !== 'editor') return;
+      if (k === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redoOnce();
+        else undoOnce();
+      } else if (k === 'y') {
+        e.preventDefault();
+        redoOnce();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view]);
+
   const persist = async (p: Page) => {
     const store = storeRef.current!;
     const saved = await store.savePage(p);
@@ -126,42 +176,37 @@ export function App() {
     });
   };
 
-  useEffect(() => {
-    if (view !== 'editor') return;
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const k = e.key.toLowerCase();
-      if (k === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redoOnce();
-        else undoOnce();
-      } else if (k === 'y') {
-        e.preventDefault();
-        redoOnce();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [view]);
-
   const openPage = (p: Page) => {
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
+    setSidebarOpen(false);
+    setRecent(pushRecent(keyOf(p)));
   };
 
   const openNew = () => {
     const p = createPage();
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
+    setSidebarOpen(false);
   };
 
   return (
     <div class="app">
       <header class="topbar">
+        <button
+          type="button"
+          class="topbar__menu"
+          aria-label="Показать/скрыть навигацию"
+          onClick={() => setSidebarOpen((v) => !v)}
+        >
+          ☰
+        </button>
         <div class="brand" aria-label="itsnotes">
           <sup>its</sup>notes
         </div>
+        <button type="button" class="topbar__search" onClick={() => setSearchOpen(true)}>
+          Поиск <kbd>Ctrl+P</kbd>
+        </button>
         <div class="theme-switch" role="group" aria-label="Оформление">
           {MODES.map((m) => (
             <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
@@ -171,49 +216,50 @@ export function App() {
         </div>
       </header>
 
-      {view === 'start' ? (
-        <main class="start">
-          <h1 class="start__title">
-            <sup>its</sup>notes
-          </h1>
-          <p class="start__lead">
-            Заметки, сканы и рисунки от руки. Открытые <code>.md</code>-файлы с frontmatter —
-            синхронизация через Яндекс.Диск или WebDAV.
-          </p>
-          <div class="start__actions">
-            <button type="button" class="btn btn--primary" onClick={openNew}>
-              Новая страница
-            </button>
-          </div>
+      <div class="workspace">
+        <div class={sidebarOpen ? 'sidebar-wrap is-open' : 'sidebar-wrap'}>
+          <Sidebar
+            pages={pages}
+            currentId={view === 'editor' ? keyOf(doc.page) : undefined}
+            mode={navMode}
+            onModeChange={setNavMode}
+            recent={recent}
+            onOpen={openPage}
+            onNew={openNew}
+          />
+        </div>
 
-          <section class="library" aria-label="Страницы">
-            <h2 class="library__title">Страницы</h2>
-            {pages.length === 0 ? (
-              <p class="library__empty">Страниц пока нет — создайте первую.</p>
-            ) : (
-              <ul class="library__list">
-                {pages.map((p) => (
-                  <li class="library__item" key={p.id + (p.fileName ?? '')}>
-                    <button type="button" class="library__open" onClick={() => openPage(p)}>
-                      {p.title || 'Без названия'}
-                    </button>
-                    <span class="library__file">{p.fileName ?? ''}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <p class="start__hint">WP4 · стор .md (pages + frontmatter, sketches). Дальше — поиск и навигация.</p>
+        <main class="workspace__main">
+          {view === 'start' ? (
+            <div class="start">
+              <h1 class="start__title">
+                <sup>its</sup>notes
+              </h1>
+              <p class="start__lead">
+                Заметки, сканы и рисунки от руки. Открытые <code>.md</code>-файлы с frontmatter —
+                синхронизация через Яндекс.Диск или WebDAV.
+              </p>
+              <div class="start__actions">
+                <button type="button" class="btn btn--primary" onClick={openNew}>
+                  Новая страница
+                </button>
+              </div>
+              <p class="start__hint">
+                Ctrl+P — поиск. Слева: дерево страниц, библиотека, избранные и недавние.
+              </p>
+            </div>
+          ) : (
+            <BlockEditor
+              page={doc.page}
+              onChange={applyPage}
+              onBack={() => setView('start')}
+              onNewPage={openNew}
+            />
+          )}
         </main>
-      ) : (
-        <BlockEditor
-          page={doc.page}
-          onChange={applyPage}
-          onBack={() => setView('start')}
-          onNewPage={openNew}
-        />
-      )}
+      </div>
+
+      <SearchDialog pages={pages} open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={openPage} />
     </div>
   );
 }

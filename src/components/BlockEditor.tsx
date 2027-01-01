@@ -309,6 +309,14 @@ export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorPr
         <button type="button" class="editor__link" onClick={onBack}>
           ← К старту
         </button>
+        <button
+          type="button"
+          class="editor__link"
+          title="Закрепить в избранных"
+          onClick={() => onChange({ ...page, pinned: !page.pinned })}
+        >
+          {page.pinned ? '★ В избранном' : '☆ В избранное'}
+        </button>
         <button type="button" class="editor__link" onClick={onNewPage}>
           Новая страница
         </button>

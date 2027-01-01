@@ -83,7 +83,7 @@ export class LocalStore implements Store {
   }
 
   async listPages(): Promise<Page[]> {
-    return readAll().map((p) => this.hydrate(parsePage(p.md), p.fileName));
+    return readAll().map((p) => this.hydrate(parsePage(p.md, p.fileName), p.fileName));
   }
 
   async savePage(page: Page): Promise<Page> {
