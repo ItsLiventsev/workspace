@@ -13,6 +13,7 @@ import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { AiPanel } from './components/AiPanel';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
 import { downloadPageMd, downloadVaultZip } from './core/export';
@@ -98,6 +99,7 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
@@ -552,6 +554,7 @@ export function App() {
               backlinks={backlinksOf(pages, doc.page)}
               onOpenPage={openPage}
               onWikiClick={(t) => void openWiki(t)}
+              onAi={() => setAiOpen(true)}
             />
           )}
         </main>
@@ -573,6 +576,18 @@ export function App() {
           saveSettings(s);
         }}
         onSync={runSync}
+      />
+
+      <AiPanel
+        open={aiOpen}
+        ai={settings.ai}
+        page={doc.page}
+        onClose={() => setAiOpen(false)}
+        onApply={(next) => applyPage(next)}
+        onOpenSettings={() => {
+          setAiOpen(false);
+          setSettingsOpen(true);
+        }}
       />
 
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}

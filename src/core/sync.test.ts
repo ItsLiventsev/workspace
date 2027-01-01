@@ -87,6 +87,7 @@ const settings: AppSettings = {
   webdavUrl: 'https://dav.example.com/',
   webdavUser: 'u',
   webdavPass: 'p',
+  ai: { enabled: false, provider: 'openai', baseUrl: '', apiKey: '', model: '' },
 };
 
 const NOW = new Date('2027-01-01T12:00:00Z');

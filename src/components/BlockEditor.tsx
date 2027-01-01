@@ -21,6 +21,8 @@ export interface BlockEditorProps {
   onOpenPage?: (p: Page) => void;
   /** Переход по wiki-ссылке [[…]] из режима просмотра. */
   onWikiClick?: (title: string) => void;
+  /** Открыть панель ИИ-помощника. */
+  onAi?: () => void;
 }
 
 const MENU_ITEMS: { type: BlockType; label: string }[] = [
@@ -142,6 +144,7 @@ export function BlockEditor({
   backlinks,
   onOpenPage,
   onWikiClick,
+  onAi,
 }: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
   const [pending, setPending] = useState<PendingFocus>(null);
@@ -393,6 +396,16 @@ export function BlockEditor({
           Новая страница
         </button>
         <span class="editor__spacer" />
+        {onAi && (
+          <button
+            type="button"
+            class="editor__link"
+            title="ИИ-помощник: сводка, улучшение текста…"
+            onClick={onAi}
+          >
+            ИИ
+          </button>
+        )}
         <button
           type="button"
           class={preview ? 'editor__link is-active' : 'editor__link'}
