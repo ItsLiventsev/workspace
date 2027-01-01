@@ -209,14 +209,15 @@ function quoteRangeInElement(root: HTMLElement, quote: string): Range | null {
 
 /** Смещение в тексте элемента по точке (узлу и смещению) внутри contenteditable. */
 function textOffsetIn(root: HTMLElement, node: Node, offset: number): number {
-  let total = 0;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let cur: Node | null;
-  while ((cur = walker.nextNode())) {
-    if (cur === node) return total + offset;
-    total += (cur as Text).data.length;
+  try {
+    // Range корректно считает и текстовые узлы, и границы на элементе (тройной клик, selectNodeContents).
+    const r = document.createRange();
+    r.selectNodeContents(root);
+    r.setEnd(node, offset);
+    return r.toString().length;
+  } catch {
+    return 0;
   }
-  return total;
 }
 
 function findBlockElement(root: ParentNode, blockId: string, editableOnly: boolean): HTMLElement | null {
@@ -319,9 +320,14 @@ export function BlockEditor({
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(
     null,
   );
-  const [sel, setSel] = useState<{ blockId: string; quote: string; x: number; y: number } | null>(
-    null,
-  );
+  const [sel, setSel] = useState<{
+    blockId: string;
+    quote: string;
+    x: number;
+    y: number;
+    start: number;
+    end: number;
+  } | null>(null);
   const [composer, setComposer] = useState<{
     blockId: string;
     quote: string;
@@ -331,6 +337,8 @@ export function BlockEditor({
   } | null>(null);
   const [iconPicker, setIconPicker] = useState<{ x: number; y: number } | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkUrl, setLinkUrl] = useState('');
 
   const blocksRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -363,6 +371,8 @@ export function BlockEditor({
     setSel(null);
     setComposer(null);
     setIconPicker(null);
+    setLinkOpen(false);
+    setLinkUrl('');
   }, [page.id]);
 
   const doReplaceOne = () => {
@@ -845,9 +855,55 @@ export function BlockEditor({
     }
     const rect = range.getBoundingClientRect();
     const width = window.innerWidth || 900;
-    const x = Math.min(Math.max(rect.left + rect.width / 2, 190), width - 190);
+    const x = Math.min(Math.max(rect.left + rect.width / 2, 240), width - 240);
     const y = Math.max(rect.top - 8, 56);
-    setSel({ blockId, quote: quote.slice(0, 400), x, y });
+    const start = textOffsetIn(blockEl, range.startContainer, range.startOffset);
+    const end = textOffsetIn(blockEl, range.endContainer, range.endOffset);
+    setLinkOpen(false);
+    setLinkUrl('');
+    setSel({ blockId, quote: quote.slice(0, 400), x, y, start, end });
+  };
+
+  /** Оборачивает выделенный фрагмент markdown-разметкой (инлайн-форматирование). */
+  const wrapSelection = (open: string, close: string) => {
+    if (!sel) return;
+    const block = blocks.find((b) => b.id === sel.blockId);
+    if (!block) return;
+    const text = block.text ?? '';
+    const start = Math.max(0, Math.min(sel.start, text.length));
+    const end = Math.max(start, Math.min(sel.end, text.length));
+    const inner = text.slice(start, end);
+    if (!inner) return;
+    const nextText = text.slice(0, start) + open + inner + close + text.slice(end);
+    setSel(null);
+    setLinkOpen(false);
+    setLinkUrl('');
+    updateBlock(block.id, { text: nextText });
+    setPending({
+      id: block.id,
+      at: 'end',
+      offset: start + open.length + inner.length + close.length,
+    });
+  };
+
+  const applyLink = () => {
+    if (!sel) return;
+    const raw = linkUrl.trim();
+    if (!raw) return;
+    const url = /^(https?:\/\/|mailto:)/i.test(raw) ? raw : `https://${raw}`;
+    const block = blocks.find((b) => b.id === sel.blockId);
+    if (!block) return;
+    const text = block.text ?? '';
+    const start = Math.max(0, Math.min(sel.start, text.length));
+    const end = Math.max(start, Math.min(sel.end, text.length));
+    const inner = text.slice(start, end) || raw;
+    const ins = `[${inner}](${url})`;
+    const nextText = text.slice(0, start) + ins + text.slice(end);
+    setSel(null);
+    setLinkOpen(false);
+    setLinkUrl('');
+    updateBlock(block.id, { text: nextText });
+    setPending({ id: block.id, at: 'end', offset: start + ins.length });
   };
 
   const submitComment = () => {
@@ -1333,7 +1389,11 @@ export function BlockEditor({
                 <span
                   class="block__handle"
                   draggable
-                  title="Перетащить"
+                  title="Перетащить · клик — меню блока"
+                  onClick={(e) => {
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                    setBlockMenu({ x: r.left, y: r.bottom + 4, blockId: block.id });
+                  }}
                   onDragStart={(e) => {
                     setDragId(block.id);
                     e.dataTransfer?.setData('text/plain', block.id);
@@ -1496,19 +1556,119 @@ export function BlockEditor({
       )}
 
       {sel && !composer && (
-        <button
-          type="button"
-          class="comment-fab"
+        <div
+          class="sel-toolbar"
+          role="toolbar"
+          aria-label="Форматирование выделения"
           style={{ left: `${sel.x}px`, top: `${sel.y}px` }}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            setComposer({ ...sel, text: '' });
-            setSel(null);
-          }}
         >
-          <Icon name="comment" size={14} />
-          <span>Комментировать</span>
-        </button>
+          <button
+            type="button"
+            class="sel-toolbar__btn sel-toolbar__btn--b"
+            title="Жирный (**…**)"
+            aria-label="Жирный"
+            onClick={() => wrapSelection('**', '**')}
+          >
+            Ж
+          </button>
+          <button
+            type="button"
+            class="sel-toolbar__btn sel-toolbar__btn--i"
+            title="Курсив (*…*)"
+            aria-label="Курсив"
+            onClick={() => wrapSelection('*', '*')}
+          >
+            К
+          </button>
+          <button
+            type="button"
+            class="sel-toolbar__btn sel-toolbar__btn--code"
+            title="Код (`…`)"
+            aria-label="Код"
+            onClick={() => wrapSelection('`', '`')}
+          >
+            {'</>'}
+          </button>
+          <button
+            type="button"
+            class="sel-toolbar__btn"
+            title="Выделение (==…==)"
+            aria-label="Выделение"
+            onClick={() => wrapSelection('==', '==')}
+          >
+            ◐
+          </button>
+          <button
+            type="button"
+            class="sel-toolbar__btn"
+            title="Зачёркнутый (~~…~~)"
+            aria-label="Зачёркнутый"
+            onClick={() => wrapSelection('~~', '~~')}
+          >
+            ~
+          </button>
+          <button
+            type="button"
+            class={linkOpen ? 'sel-toolbar__btn is-active' : 'sel-toolbar__btn'}
+            title="Ссылка [текст](url)"
+            aria-label="Ссылка"
+            onClick={() => setLinkOpen((v) => !v)}
+          >
+            🔗
+          </button>
+          <span class="sel-toolbar__sep" aria-hidden="true" />
+          <button
+            type="button"
+            class="sel-toolbar__btn sel-toolbar__btn--wide"
+            title="Комментировать выделенное"
+            onClick={() => {
+              setComposer({ blockId: sel.blockId, quote: sel.quote, x: sel.x, y: sel.y, text: '' });
+              setSel(null);
+            }}
+          >
+            <Icon name="comment" size={14} />
+            <span>Комментарий</span>
+          </button>
+          {onAiBlock && (
+            <button
+              type="button"
+              class="sel-toolbar__btn sel-toolbar__btn--wide"
+              title="ИИ по выделенному фрагменту"
+              onClick={() => {
+                const q = sel.quote;
+                setSel(null);
+                onAiBlock(q);
+              }}
+            >
+              <Icon name="sparkles" size={14} />
+              <span>ИИ</span>
+            </button>
+          )}
+          {linkOpen && (
+            <div class="sel-toolbar__link" onMouseDown={(e) => e.stopPropagation()}>
+              <input
+                class="sel-toolbar__input"
+                autoFocus
+                placeholder="https://…"
+                value={linkUrl}
+                onInput={(e) => setLinkUrl(e.currentTarget.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    applyLink();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setLinkOpen(false);
+                  }
+                }}
+              />
+              <button type="button" class="btn btn--primary" onClick={applyLink}>
+                ОК
+              </button>
+            </div>
+          )}
+        </div>
       )}
 
       {composer && (

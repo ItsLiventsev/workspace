@@ -5241,6 +5241,108 @@
   color: var(--hn-ink);
 }
 
+/* ——— Плавающий тулбар выделения (инлайн-форматирование) ——— */
+.sel-toolbar {
+  position: fixed;
+  z-index: 82;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  max-width: min(520px, calc(100vw - 16px));
+  padding: 4px 6px;
+  border: 1px solid var(--hn-border);
+  border-radius: 12px;
+  background: var(--hn-bg);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  animation: pop-in 0.14s ease-out;
+}
+
+.sel-toolbar__btn {
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.sel-toolbar__btn:hover {
+  background: var(--hn-surface);
+}
+
+.sel-toolbar__btn.is-active {
+  background: var(--ws-accent-soft);
+}
+
+.sel-toolbar__btn--b {
+  font-weight: 800;
+}
+
+.sel-toolbar__btn--i {
+  font-style: italic;
+  font-weight: 600;
+}
+
+.sel-toolbar__btn--code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+}
+
+.sel-toolbar__btn--wide {
+  padding: 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sel-toolbar__sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--hn-border);
+  flex: none;
+}
+
+.sel-toolbar__link {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--hn-border);
+  border-radius: 10px;
+  background: var(--hn-bg);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.18);
+}
+
+.sel-toolbar__input {
+  width: 210px;
+  padding: 5px 8px;
+  border: 1px solid var(--hn-border);
+  border-radius: 8px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.sel-toolbar__input:focus {
+  border-color: var(--hn-ink);
+}
+
 /* Уважение к настройке «уменьшить движение» */
 @media (prefers-reduced-motion: reduce) {
   *,

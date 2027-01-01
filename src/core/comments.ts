@@ -171,8 +171,8 @@ export function normalizeComments(raw: unknown): PageComment[] | undefined {
       text,
       createdAt: typeof o.createdAt === 'string' ? o.createdAt : '',
       ...(typeof o.author === 'string' && o.author ? { author: o.author } : {}),
-      ...(o.resolved === true ? { resolved: true } : {}),
       ...(replies.length ? { replies } : {}),
+      ...(o.resolved === true ? { resolved: true } : {}),
     });
   }
   return out.length ? out : undefined;

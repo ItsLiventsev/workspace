@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'vitest';
+import { parsePage, serializePage } from './md';
+import { addComment, addReply } from './comments';
+import type { Page } from './types';
+
+/** Репрезентативный корпус .md-заметок для roundtrip-проверок. */
+const CORPUS: { name: string; md: string }[] = [
+  {
+    name: 'frontmatter + заголовки + абзацы + списки',
+    md: [
+      '---',
+      'title: "Конспект"',
+      'icon: "ico:file"',
+      'iconColor: "#3b82f6"',
+      'tags: ["работа", "учеба"]',
+      'created: "2027-01-01T10:00:00.000Z"',
+      'edited: "2027-01-01T11:00:00.000Z"',
+      'parent: ""',
+      'pinned: true',
+      '---',
+      '',
+      '# Заголовок 1',
+      '',
+      '## Заголовок 2',
+      '',
+      '### Заголовок 3',
+      '',
+      'Абзац с **жирным**, *курсивом*, `кодом`, ==выделением== и ~~зачёркнутым~~.',
+      '',
+      'Ссылки: [[Другая страница|подпись]] и [[Третья]], тег #важное, формула $x^2$.',
+      '',
+      '- пункт',
+      '  - вложенный пункт',
+      '',
+      '1. первый',
+      '2. второй',
+      '',
+      '- [x] сделано',
+      '- [ ] не сделано',
+      '',
+      '> цитата',
+      '',
+      '> [!note] заметка',
+      '',
+      '---',
+      '',
+      'Конец.',
+    ].join('\n'),
+  },
+  {
+    name: 'таблица, код, mermaid, db',
+    md: [
+      '---',
+      'title: "Таблицы и блоки"',
+      'icon: "📊"',
+      'tags: []',
+      '---',
+      '',
+      '| Имя | Балл | Примечание |',
+      '| :--- | ---: | :---: |',
+      '| Анна | 10 | отлично |',
+      '| Борис | 2 | надо повторить |',
+      '',
+      '```',
+      'const x = 1;',
+      'console.log(x);',
+      '```',
+      '',
+      '```mermaid',
+      'graph TD',
+      '  A[Начало] --> B[Конец]',
+      '```',
+      '',
+      '```itsnotes-db',
+      '{"name":"Задачи","properties":[],"rows":[]}',
+      '```',
+      '',
+      '![картинка](data:image/png;base64,AAAA)',
+      '',
+      '<!-- itsnotes:pdf data:application/pdf;base64,JVBERi0= -->',
+      '',
+      '<!-- itsnotes:canvas sketches/b1.json -->',
+    ].join('\n'),
+  },
+  {
+    name: 'экранированные символы и пустые строки',
+    md: [
+      '---',
+      'title: "Минимум"',
+      'icon: ""',
+      'tags: []',
+      '---',
+      '',
+      'Одна строка без завершающего перевода строки',
+    ].join('\n'),
+  },
+];
+
+describe('roundtrip .md: serialize → parse → serialize', () => {
+  for (const item of CORPUS) {
+    it(item.name, () => {
+      const first = parsePage(item.md, 'p1');
+      const md1 = serializePage(first);
+      const second = parsePage(md1, 'p1');
+      const md2 = serializePage(second);
+
+      // После первой нормализации сериализация стабильна (идемпотентна).
+      expect(md2).toBe(md1);
+
+      // Метаданные сохраняются.
+      expect(second.title).toBe(first.title);
+      expect(second.icon).toBe(first.icon);
+      expect(second.iconColor).toBe(first.iconColor);
+      expect(second.tags).toEqual(first.tags);
+      expect(second.parent).toBe(first.parent);
+      expect(second.pinned).toBe(first.pinned);
+      expect(second.created).toBe(first.created);
+      expect(second.edited).toBe(first.edited);
+
+      // Типы и тексты блоков сохраняются.
+      expect(second.blocks.map((b) => b.type)).toEqual(first.blocks.map((b) => b.type));
+      expect(second.blocks.map((b) => b.text)).toEqual(first.blocks.map((b) => b.text));
+      expect(second.blocks.map((b) => b.indent ?? 0)).toEqual(first.blocks.map((b) => b.indent ?? 0));
+      expect(second.blocks.map((b) => b.checked ?? false)).toEqual(
+        first.blocks.map((b) => b.checked ?? false),
+      );
+    });
+  }
+
+  it('блоки распознаются: заголовки, списки, todo, цитата, callout, таблица, fence-блоки', () => {
+    const p = parsePage(CORPUS[0].md, 'x');
+    const types = p.blocks.map((b) => b.type);
+    expect(types).toContain('h1');
+    expect(types).toContain('h2');
+    expect(types).toContain('h3');
+    expect(types).toContain('bullets');
+    expect(types).toContain('ordered');
+    expect(types).toContain('todo');
+    expect(types).toContain('quote');
+    expect(types).toContain('callout');
+    expect(types).toContain('divider');
+    expect(p.pinned).toBe(true);
+    expect(p.icon).toBe('ico:file');
+    expect(p.iconColor).toBe('#3b82f6');
+
+    const q = parsePage(CORPUS[1].md, 'y');
+    const qTypes = q.blocks.map((b) => b.type);
+    expect(qTypes).toContain('table');
+    expect(qTypes).toContain('code');
+    expect(qTypes).toContain('mermaid');
+    expect(qTypes).toContain('db');
+    expect(qTypes).toContain('image');
+    expect(qTypes).toContain('pdf');
+    expect(qTypes).toContain('canvas');
+    const table = q.blocks.find((b) => b.type === 'table')!;
+    expect(table.text).toContain('| :--- | ---: | :---: |');
+  });
+});
+
+describe('roundtrip .md: комментарии', () => {
+  it('комментарии с ответами и решением переживают serialize → parse', () => {
+    let page: Page = parsePage(CORPUS[0].md, 'p2');
+    page = addComment(page, {
+      blockId: page.blocks[0].id,
+      quote: 'Заголовок 1',
+      text: 'Проверить формулировку',
+    });
+    const cid = page.comments![0].id;
+    page = addReply(page, cid, 'Поправил');
+    page = {
+      ...page,
+      comments: page.comments!.map((c) => (c.id === cid ? { ...c, resolved: true } : c)),
+    };
+
+    const md = serializePage(page);
+    expect(md).toContain('comments: [');
+    const back = parsePage(md, 'p2');
+    expect(back.comments).toHaveLength(1);
+    const c = back.comments![0];
+    expect(c.text).toBe('Проверить формулировку');
+    expect(c.quote).toBe('Заголовок 1');
+    expect(c.resolved).toBe(true);
+    expect(c.replies).toHaveLength(1);
+    expect(c.replies![0].text).toBe('Поправил');
+
+    // И повторная сериализация совпадает.
+    expect(serializePage(back)).toBe(md);
+  });
+});

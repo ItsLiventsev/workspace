@@ -279,9 +279,9 @@ export function parsePage(md: string, id = newId('p')): Page {
     iconColor: typeof meta.iconColor === 'string' && meta.iconColor ? meta.iconColor : undefined,
     tags,
     blocks: blocks.length ? blocks : [{ id: newId(), type: 'p', text: '' }],
-    created: typeof meta.created === 'string' ? meta.created : undefined,
-    edited: typeof meta.edited === 'string' ? meta.edited : undefined,
-    parent: typeof meta.parent === 'string' ? meta.parent : undefined,
+    created: typeof meta.created === 'string' && meta.created ? meta.created : undefined,
+    edited: typeof meta.edited === 'string' && meta.edited ? meta.edited : undefined,
+    parent: typeof meta.parent === 'string' && meta.parent ? meta.parent : undefined,
     pinned: meta.pinned === true,
     ...(comments ? { comments } : {}),
   };
