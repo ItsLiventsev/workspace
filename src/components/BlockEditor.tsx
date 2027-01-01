@@ -1,0 +1,392 @@
+import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Block, BlockType, Page } from '../core/types';
+import { createBlock, matchMarkdownShortcut, splitBlock, mergeBlocks } from '../core/blocks';
+
+export interface BlockEditorProps {
+  page: Page;
+  onChange: (next: Page) => void;
+  onBack: () => void;
+  onNewPage: () => void;
+}
+
+const MENU_ITEMS: { type: BlockType; label: string }[] = [
+  { type: 'h1', label: 'Заголовок 1' },
+  { type: 'h2', label: 'Заголовок 2' },
+  { type: 'h3', label: 'Заголовок 3' },
+  { type: 'p', label: 'Текст' },
+  { type: 'bullets', label: 'Список' },
+  { type: 'ordered', label: 'Нумерованный список' },
+  { type: 'todo', label: 'Задача' },
+  { type: 'quote', label: 'Цитата' },
+  { type: 'code', label: 'Код' },
+  { type: 'callout', label: 'Заметка (callout)' },
+  { type: 'divider', label: 'Разделитель' },
+  { type: 'image', label: 'Изображение' },
+  { type: 'canvas', label: 'Канвас' },
+  { type: 'pdf', label: 'PDF' },
+];
+
+const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
+
+type MenuState = { blockId: string; query: string; active: number } | null;
+type PendingFocus = { id: string; at: 'start' | 'end' } | null;
+
+function placeCaret(el: HTMLElement, atEnd: boolean): void {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(!atEnd);
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function caretOffset(el: HTMLElement): number {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return (el.textContent ?? '').length;
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.endContainer)) return (el.textContent ?? '').length;
+  const pre = range.cloneRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(range.endContainer, range.endOffset);
+  return pre.toString().length;
+}
+
+interface EditableProps {
+  block: Block;
+  placeholder?: string;
+  onInput: (text: string) => void;
+  onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
+}
+
+function EditableBlock({ block, placeholder, onInput, onKeyDown }: EditableProps) {
+  const ref = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const current = (el.innerText ?? '').replace(/\n$/, '');
+    const wanted = block.text ?? '';
+    if (current !== wanted) el.textContent = wanted;
+  }, [block.text]);
+
+  return (
+    <div
+      ref={ref}
+      class="block__text"
+      contentEditable
+      spellcheck={false}
+      data-block-id={block.id}
+      data-placeholder={placeholder ?? ''}
+      onInput={(e) => {
+        const el = e.currentTarget as HTMLDivElement;
+        const text = (el.innerText ?? '').replace(/\n$/, '');
+        onInput(text);
+      }}
+      onKeyDown={(e) => onKeyDown(e)}
+    />
+  );
+}
+
+interface SlashMenuProps {
+  items: { type: BlockType; label: string }[];
+  active: number;
+  onPick: (type: BlockType) => void;
+}
+
+function SlashMenu({ items, active, onPick }: SlashMenuProps) {
+  return (
+    <div class="slash-menu" role="menu">
+      {items.length === 0 && <div class="slash-menu__empty">Ничего не найдено</div>}
+      {items.map((item, i) => (
+        <button
+          type="button"
+          key={item.type}
+          class={i === active ? 'slash-menu__item is-active' : 'slash-menu__item'}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => onPick(item.type)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorProps) {
+  const [menu, setMenu] = useState<MenuState>(null);
+  const [pending, setPending] = useState<PendingFocus>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+
+  const blocks = page.blocks;
+
+  useEffect(() => {
+    if (!pending) return;
+    const el = document.querySelector<HTMLElement>(`[data-block-id="${pending.id}"]`);
+    if (el) {
+      el.focus();
+      placeCaret(el, pending.at === 'end');
+    }
+    setPending(null);
+  }, [pending, page]);
+
+  const setBlocks = (next: Block[]) => onChange({ ...page, blocks: next });
+
+  const updateBlock = (id: string, patch: Partial<Block>) =>
+    setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+
+  const filterMenu = (query: string) => {
+    const q = query.trim().toLowerCase();
+    return q ? MENU_ITEMS.filter((it) => it.label.toLowerCase().includes(q)) : MENU_ITEMS;
+  };
+
+  const isSlash = (text: string, block: Block) =>
+    block.type !== 'code' && text.startsWith('/') && !/\s/.test(text);
+
+  const pickMenu = (block: Block, type: BlockType) => {
+    setMenu(null);
+    const idx = blocks.findIndex((b) => b.id === block.id);
+    if (THIN_BLOCKS.includes(type)) {
+      const after = createBlock('p');
+      setBlocks([
+        ...blocks.slice(0, idx),
+        { ...block, type, text: '' },
+        after,
+        ...blocks.slice(idx + 1),
+      ]);
+      setPending({ id: after.id, at: 'start' });
+      return;
+    }
+    updateBlock(block.id, { type, text: '' });
+    setPending({ id: block.id, at: 'end' });
+  };
+
+  const handleInput = (block: Block, text: string) => {
+    if (isSlash(text, block)) {
+      setMenu({ blockId: block.id, query: text.slice(1).toLowerCase(), active: 0 });
+      updateBlock(block.id, { text });
+      return;
+    }
+    if (menu && menu.blockId === block.id) setMenu(null);
+
+    if (block.type === 'p') {
+      const sc = matchMarkdownShortcut(text);
+      if (sc) {
+        if (sc.type === 'divider') {
+          const idx = blocks.findIndex((b) => b.id === block.id);
+          const after = createBlock('p');
+          setBlocks([
+            ...blocks.slice(0, idx),
+            { ...block, type: 'divider', text: '' },
+            after,
+            ...blocks.slice(idx + 1),
+          ]);
+          setPending({ id: after.id, at: 'start' });
+          return;
+        }
+        updateBlock(block.id, { type: sc.type, text: sc.text });
+        return;
+      }
+    }
+
+    updateBlock(block.id, { text });
+  };
+
+  const handleKeyDown = (
+    block: Block,
+    index: number,
+    e: JSX.TargetedKeyboardEvent<HTMLDivElement>,
+  ) => {
+    if (menu && menu.blockId === block.id) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenu(null);
+        return;
+      }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const len = Math.max(1, filterMenu(menu.query).length);
+        const dir = e.key === 'ArrowDown' ? 1 : -1;
+        setMenu({ ...menu, active: (menu.active + dir + len) % len });
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const filtered = filterMenu(menu.query);
+        const choice = filtered[menu.active] ?? filtered[0];
+        if (choice) pickMenu(block, choice.type);
+        return;
+      }
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
+      e.preventDefault();
+      const offset = caretOffset(e.currentTarget);
+      const listTypes: BlockType[] = ['bullets', 'ordered', 'todo'];
+      if (listTypes.includes(block.type) && (block.text ?? '').trim() === '') {
+        updateBlock(block.id, { type: 'p' });
+        return;
+      }
+      const { left, right } = splitBlock(block, offset);
+      let rightBlock = right;
+      if (['h1', 'h2', 'h3', 'quote', 'callout'].includes(block.type)) {
+        rightBlock = { ...right, type: 'p' };
+      }
+      setBlocks([
+        ...blocks.slice(0, index),
+        left,
+        rightBlock,
+        ...blocks.slice(index + 1),
+      ]);
+      setPending({ id: rightBlock.id, at: 'start' });
+      return;
+    }
+
+    if (e.key === 'Backspace') {
+      const offset = caretOffset(e.currentTarget);
+      if (offset === 0) {
+        if (block.type !== 'p') {
+          e.preventDefault();
+          updateBlock(block.id, { type: 'p' });
+          return;
+        }
+        if (index > 0) {
+          e.preventDefault();
+          const prev = blocks[index - 1];
+          const merged = mergeBlocks(prev, block);
+          setBlocks([...blocks.slice(0, index - 1), merged, ...blocks.slice(index + 1)]);
+          setPending({ id: prev.id, at: 'end' });
+          return;
+        }
+      }
+    }
+
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const cur = block.indent ?? 0;
+      const next = e.shiftKey ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
+      updateBlock(block.id, { indent: next });
+    }
+  };
+
+  const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const sourceId = dragId;
+    setDragId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const from = blocks.findIndex((b) => b.id === sourceId);
+    const to = blocks.findIndex((b) => b.id === targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...blocks];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setBlocks(next);
+  };
+
+  const numbers = new Map<string, number>();
+  let orderedCounter = 0;
+  for (const b of blocks) {
+    if (b.type === 'ordered') {
+      orderedCounter += 1;
+      numbers.set(b.id, orderedCounter);
+    } else {
+      orderedCounter = 0;
+    }
+  }
+
+  return (
+    <div class="editor">
+      <div class="editor__bar">
+        <button type="button" class="editor__link" onClick={onBack}>
+          ← К старту
+        </button>
+        <button type="button" class="editor__link" onClick={onNewPage}>
+          Новая страница
+        </button>
+      </div>
+
+      <input
+        class="editor__title"
+        value={page.title}
+        placeholder="Без названия"
+        onInput={(e) => onChange({ ...page, title: e.currentTarget.value })}
+      />
+
+      <div class="blocks">
+        {blocks.map((block, index) => {
+          const isThin = THIN_BLOCKS.includes(block.type);
+          const rowClass = [
+            'block',
+            `block--${block.type}`,
+            block.indent ? `block--indent-${block.indent}` : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          return (
+            <div
+              key={block.id}
+              class={rowClass}
+              style={block.indent ? { marginLeft: `${block.indent * 20}px` } : undefined}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => dropOn(block.id, e)}
+            >
+              <span
+                class="block__handle"
+                draggable
+                title="Перетащить"
+                onDragStart={(e) => {
+                  setDragId(block.id);
+                  e.dataTransfer?.setData('text/plain', block.id);
+                }}
+              >
+                ⋮⋮
+              </span>
+
+              {block.type === 'todo' && (
+                <input
+                  type="checkbox"
+                  class="block__check"
+                  checked={!!block.checked}
+                  onChange={(e) => updateBlock(block.id, { checked: e.currentTarget.checked })}
+                />
+              )}
+              {block.type === 'bullets' && <span class="block__marker">•</span>}
+              {block.type === 'ordered' && <span class="block__marker">{numbers.get(block.id)}.</span>}
+
+              {block.type === 'divider' && <hr class="block__hr" />}
+
+              {isThin && block.type !== 'divider' && (
+                <div class="block__placeholder">
+                  {block.type === 'image' && 'Изображение — вставка появится в WP4'}
+                  {block.type === 'canvas' && 'Канвас для рисования — появится в WP3'}
+                  {block.type === 'pdf' && 'PDF-файл — вставка появится в WP4'}
+                </div>
+              )}
+
+              {block.type === 'callout' && <span class="block__callout-icon">💡</span>}
+
+              {!isThin && (
+                <EditableBlock
+                  block={block}
+                  placeholder={block.type === 'p' ? 'Текст…  / — меню блоков' : undefined}
+                  onInput={(text) => handleInput(block, text)}
+                  onKeyDown={(e) => handleKeyDown(block, index, e)}
+                />
+              )}
+
+              {menu && menu.blockId === block.id && (
+                <SlashMenu
+                  items={filterMenu(menu.query)}
+                  active={menu.active}
+                  onPick={(type) => pickMenu(block, type)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
