@@ -1,25 +1,65 @@
 # itsnotes
 
-Заметки, сканы и рисунки от руки — в одном приложении. Ваши данные — открытые `.md`-файлы в вашей папке; синхронизация — через Яндекс.Диск / Google Диск или WebDAV.
+Заметки, сканы и рисунки от руки — в одном приложении. Данные — открытые `.md`-файлы с frontmatter и JSON-скетчи; синхронизация — папка Яндекс.Диска / Google Диска или WebDAV.
 
 ## Статус
 
-- **WP1 — скелет** — готов (2027-01-01)
-- Дальше: WP2 блочный редактор → WP3 канвас → WP4 стор `.md` → WP5 поиск/темы/навигация → WP6 экспорт/снапшоты → WP7 WebDAV → WP8 Electron → WP9 Android
+- **WP1 — скелет** (Preact + esbuild, темы light/dark/system, стартовая страница) ✅
+- **WP2 — блочный редактор** (h1–h3, списки, todo, цитата, код, callout, разделитель, `/-`меню, markdown-сокращения, undo/redo) ✅
+- **WP3 — канвас S-Pen** (Pointer Events, 3 слоя, ластик, фигуры, текст-надпись, JSON-SVG + экспорт PNG/SVG) ✅
+- **WP4 — стор .md** (один `.md` на страницу, frontmatter, `sketches/*.json`, библиотека) ✅
+- **WP5 — поиск, навигация** (Ctrl+P, дерево/библиотека, избранные, недавние) ✅
+- **WP6 — экспорт и история** (MD/PDF/ZIP, снапшоты с ротацией, история версий, конфликт-имена) ✅
+- **WP7 — настройки синхронизации** (папка/WebDAV, проверка подключения, ядро WebDAV) ✅
+- **WP8 — Electron-оболочка** (папка vault на диске — FolderStore) ✅
+- **WP9 — Capacitor Android** (Android-проект, собран debug APK) ✅
 
 ТЗ: [docs/TZ.md](docs/TZ.md)
+
+### Что осталось (не доведено до конца)
+
+- **WebDAV-синхронизация**: есть настройки, проверка подключения и `PUT` с `If-Match` (конфликт → 412), но автоматического цикла pull/push и диалога разрешения конфликта с вопросом — нет.
+- **Импорт из Samsung Notes** не автоматизирован (PDF-сканы копируются, текст — вручную).
+- **Проверка S-Pen на реальном планшете** не выполнялась (APK собран, нужна установка на устройство).
 
 ## Быстрый старт
 
 ```powershell
 npm install
-npm run build          # → dist/itsnotes.html (один файл, открывается в браузере)
-npm run dev            # watch-сборка при изменении src/
-npm test               # vitest
+npm run build          # → dist/itsnotes.html (+ dist/index.html для Capacitor)
+npm test               # vitest (50 тестов)
 npm run typecheck      # tsc --noEmit
+npm run dev            # watch-сборка
 ```
 
-Сборка — `node build.mjs`: esbuild собирает `src/main.tsx` в IIFE, CSS и шрифты (dataurl) встраиваются в один HTML.
+### Браузер
+
+Открыть `dist/itsnotes.html`. Хранилище — `localStorage` (страницы и скетчи), работает офлайн.
+
+### Electron (Windows, запись в папку)
+
+```powershell
+npm run start:desktop   # сборка + запуск Electron
+```
+
+При первом запуске Electron спросит папку-vault; страницы пишутся в `pages/*.md`, скетчи — в `sketches/*.json` (см. `electron/main.cjs`, `electron/preload.cjs`, `src/core/fsstore.ts`).
+
+### Android (Capacitor)
+
+```powershell
+npm run build
+npx cap sync android
+cd android
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+.\gradlew.bat assembleDebug --no-daemon
+```
+
+APK: `android/app/build/outputs/apk/debug/app-debug.apk` (~4,9 МБ).
+
+**Важно про сеть:** Maven Central и services.gradle.org на этой машине обрывают TLS. В `android/build.gradle` добавлено зеркало
+`https://maven.aliyun.com/repository/public/`, а в `android/gradle/wrapper/dists` подложен дистрибутив Gradle 9.8.2 (скачан с `mirrors.cloud.tencent.com`).
+После `npx cap add android` правку `build.gradle` нужно сохранять/повторять.
 
 ## Структура
 
@@ -27,16 +67,38 @@ npm run typecheck      # tsc --noEmit
 src/
   index.html          — HTML-шаблон (маркеры /*__CSS__*/, /*__JS__*/, <!--FAVICON-->)
   main.tsx            — точка входа (Preact render)
-  app.tsx             — стартовая страница + переключатель темы
+  app.tsx             — оболочка: стартовая, сайдбар, поиск, история, настройки, редактор
   favicon.svg         — иконка «its» надстрочным + «n»
   core/
-    theme.ts          — типы/логика темы (light/dark/system)
-    theme.test.ts     — тесты
+    theme.ts          — темы light/dark/system
+    blocks.ts         — модель блоков, markdown-сокращения, split/merge
+    history.ts        — undo/redo (стек снапшотов)
+    sketch.ts         — канвас: слои, штрихи, фигуры, текст, hit-тест, SVG
+    md.ts             — сериализация .md с frontmatter (страница ↔ markdown)
+    store.ts          — LocalStore (localStorage) + демо-страница
+    fsstore.ts        — FolderStore (Electron, папка на диске)
+    search.ts         — поиск по заголовкам/тексту/тегам
+    recent.ts         — недавние страницы
+    export.ts         — HTML-печать/PDF, MD, ZIP
+    zip.ts            — ZIP-писатель (store, без зависимостей)
+    snapshots.ts      — снапшоты с ротацией (15 мин, до 5 на страницу), conflict-имя
+    settings.ts       — настройки синхронизации
+    webdav.ts         — проверка WebDAV, PUT с If-Match
+  components/
+    BlockEditor.tsx   — редактор блоков
+    SketchCanvas.tsx  — канвас и панель инструментов
+    Sidebar.tsx       — дерево/библиотека, избранные, недавние
+    SearchDialog.tsx  — поиск Ctrl+P
+    HistoryDialog.tsx — история версий
+    SettingsDialog.tsx— настройки синхронизации
   styles/
     tokens.css        — дизайн-токены (design-code.json), светлая/тёмная
-    app.css           — стили стартовой страницы
+    app.css           — стили приложения
   assets/fonts/       — Golos Text, Unbounded, JetBrains Mono (woff2)
 build.mjs             — сборка в один HTML
+electron/             — main.cjs, preload.cjs (Electron-оболочка)
+android/              — проект Capacitor Android (генерируется cap add android)
+capacitor.config.json — appId ru.itsliventsev.itsnotes, webDir dist
 docs/TZ.md            — техническое задание
 ```
 
@@ -45,7 +107,15 @@ docs/TZ.md            — техническое задание
 | Тема | Решение |
 |---|---|
 | Формат | гибрид: HTML-ядро + открытые `.md`-файлы в папке-сторежке |
-| Оболочки записи | Electron (Windows), Capacitor (Android), браузер — fallback |
+| Оболочки записи | Electron (Windows), Capacitor (Android), браузер — fallback (localStorage) |
 | Тема | светлая/тёмная/системная в настройках |
+| Канвас | 3 слоя, ластик, фигуры, текст-надпись, толщина из меню (без давления), JSON-SVG + PNG/SVG |
+| Снапшоты | не чаще 15 минут, до 5 версий на страницу |
+| Синхронизация | папка + WebDAV (переключатель в настройках) |
 | Иконка | favicon: «its» надстрочным + «n» |
 | Стек | TypeScript + Preact + esbuild, без CDN |
+
+## Git
+
+Ветка `feat/itsnotes` в локальном клоне `ItsLiventsev/workspace` (`git-workspace/`).
+Push не выполнялся — `gh` на машине не авторизован; для отправки: `git push -u origin feat/itsnotes`.
