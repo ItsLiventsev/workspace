@@ -14,6 +14,7 @@ import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { AiPanel } from './components/AiPanel';
+import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
 import { downloadPageMd, downloadVaultZip } from './core/export';
@@ -118,6 +119,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
@@ -255,6 +257,11 @@ export function App() {
       if (k === 'p') {
         e.preventDefault();
         setSearchOpen(true);
+        return;
+      }
+      if (k === 'k') {
+        e.preventDefault();
+        setPaletteOpen(true);
         return;
       }
       if (k === 'b' && e.shiftKey) {
@@ -511,6 +518,86 @@ export function App() {
     }
   };
 
+  // Автосинхронизация WebDAV по таймеру (раз в 5 минут, пока приложение открыто).
+  useEffect(() => {
+    if (!settings.autoSync || settings.syncMode !== 'webdav' || !settings.webdavUrl.trim()) return;
+    const id = window.setInterval(() => {
+      void runSync(settings);
+    }, 5 * 60 * 1000);
+    return () => window.clearInterval(id);
+  }, [settings]);
+
+  const breadcrumbs = (() => {
+    if (view !== 'editor' || !doc.page.parent) return [] as Page[];
+    const byKey = new Map(pages.map((p) => [keyOf(p), p]));
+    const chain: Page[] = [];
+    let cur: string | undefined = doc.page.parent;
+    const seen = new Set<string>();
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      const parentPage = byKey.get(cur);
+      if (!parentPage) break;
+      chain.unshift(parentPage);
+      cur = parentPage.parent;
+    }
+    return chain;
+  })();
+
+  const pluginCommands: PaletteCommand[] = registryRef.current
+    ? registryRef.current.commands().map((c) => ({
+        id: `plugin:${c.id}`,
+        title: c.title,
+        hint: c.hint,
+        group: 'Плагины',
+        run: c.run,
+      }))
+    : [];
+
+  const paletteCommands: PaletteCommand[] = [
+    { id: 'new-page', title: 'Новая страница', group: 'Действия', keywords: 'создать', run: () => openNew() },
+    ...TEMPLATES.map(
+      (t): PaletteCommand => ({
+        id: `tpl-${t.id}`,
+        title: `Шаблон: ${t.title}`,
+        hint: t.hint,
+        group: 'Шаблоны',
+        keywords: `новый создать ${t.tags.join(' ')}`,
+        run: () => openNew(t.id),
+      }),
+    ),
+    {
+      id: 'search',
+      title: 'Поиск по заметкам',
+      hint: 'Ctrl+P',
+      group: 'Навигация',
+      run: () => setSearchOpen(true),
+    },
+    {
+      id: 'toggle-sidebar',
+      title: 'Показать/скрыть панель',
+      hint: 'Ctrl+Shift+B',
+      group: 'Вид',
+      run: () => setSidebarOpen((v) => !v),
+    },
+    { id: 'settings', title: 'Настройки', group: 'Действия', run: () => setSettingsOpen(true) },
+    { id: 'theme-light', title: 'Тема: светлая', group: 'Вид', run: () => applyTheme('light') },
+    { id: 'theme-dark', title: 'Тема: тёмная', group: 'Вид', run: () => applyTheme('dark') },
+    { id: 'theme-system', title: 'Тема: системная', group: 'Вид', run: () => applyTheme('system') },
+    ...(settings.syncMode === 'webdav' && settings.webdavUrl.trim()
+      ? [
+          {
+            id: 'sync-now',
+            title: 'Синхронизировать сейчас (WebDAV)',
+            group: 'Синхронизация',
+            run: () => {
+              void runSync(settings);
+            },
+          } as PaletteCommand,
+        ]
+      : []),
+    ...pluginCommands,
+  ];
+
   return (
     <div class="app">
       <header class="topbar">
@@ -568,6 +655,13 @@ export function App() {
             onNew={() => openNew()}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
+            onDropPage={(dragKey, targetKey) => {
+              const src = pages.find((p) => keyOf(p) === dragKey);
+              if (!src) return;
+              if ((src.parent ?? '') === (targetKey ?? '')) return;
+              if (!canMoveTo(pages, src, targetKey)) return;
+              void movePage(src, targetKey);
+            }}
           />
         </div>
 
@@ -601,8 +695,9 @@ export function App() {
                 ))}
               </div>
               <p class="start__hint">
-                Ctrl+P — поиск. Слева: дерево страниц, библиотека, избранные и недавние. Правая
-                кнопка мыши на странице — меню действий. В редакторе: «Просмотр» — рендер
+                Ctrl+P — поиск, Ctrl+K — палитра команд. Слева: дерево страниц (перетаскивайте
+                страницы для вложенности), библиотека, избранные и недавние. Правая кнопка мыши на
+                странице — меню действий. В редакторе: Ctrl+F — поиск и замена, «Просмотр» — рендер
                 markdown, <code>[[Страница]]</code> — wiki-ссылка, <code>| a | b |</code> —
                 таблица.
               </p>
@@ -619,6 +714,7 @@ export function App() {
               onOpenPage={openPage}
               onWikiClick={(t) => void openWiki(t)}
               onAi={() => setAiOpen(true)}
+              breadcrumbs={breadcrumbs}
             />
           )}
         </main>
@@ -628,6 +724,7 @@ export function App() {
       <HistoryDialog
         open={historyOpen}
         fileName={doc.page.fileName}
+        currentMd={serializePage(doc.page)}
         onClose={() => setHistoryOpen(false)}
         onRestore={restoreSnapshot}
       />
@@ -656,6 +753,12 @@ export function App() {
           setAiOpen(false);
           setSettingsOpen(true);
         }}
+      />
+
+      <CommandPalette
+        open={paletteOpen}
+        commands={paletteCommands}
+        onClose={() => setPaletteOpen(false)}
       />
 
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}

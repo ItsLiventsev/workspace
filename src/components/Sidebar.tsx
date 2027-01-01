@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import type { JSX } from 'preact';
 import type { Page } from '../core/types';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 
@@ -14,6 +15,7 @@ export interface SidebarProps {
   onNew: () => void;
   onPageMenu: (x: number, y: number, p: Page) => void;
   onCollapse: () => void;
+  onDropPage?: (dragKey: string, targetKey: string | null) => void;
 }
 
 export function Sidebar({
@@ -28,9 +30,12 @@ export function Sidebar({
   onNew,
   onPageMenu,
   onCollapse,
+  onDropPage,
 }: SidebarProps) {
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [dragKey, setDragKey] = useState<string | null>(null);
+  const [dropKey, setDropKey] = useState<string | null>(null);
 
   const f = filter.trim().toLowerCase();
   const matches = (p: Page) =>
@@ -76,11 +81,60 @@ export function Sidebar({
     const children = allSorted.filter((c) => (c.parent ?? '') === k);
     const hasChildren = children.length > 0;
     const isCollapsed = collapsed.has(k);
+    const rowClass = [
+      'tree__row',
+      currentId === k ? 'is-active' : '',
+      dropKey === k ? 'is-drop' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    // Drag-and-drop включается только при переданном onDropPage.
+    const dragProps: JSX.HTMLAttributes<HTMLDivElement> = onDropPage
+      ? {
+          draggable: true,
+          onDragStart: (e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+            e.stopPropagation();
+            setDragKey(k);
+            setDropKey(null);
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move';
+              e.dataTransfer.setData('text/plain', k);
+            }
+          },
+          onDragEnd: () => {
+            setDragKey(null);
+            setDropKey(null);
+          },
+          onDragOver: (e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+            if (dragKey && dragKey !== k) {
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+              if (dropKey !== k) setDropKey(k);
+            }
+          },
+          onDragLeave: (e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+            const to = e.relatedTarget as Node | null;
+            if (to && e.currentTarget.contains(to)) return;
+            if (dropKey === k) setDropKey(null);
+          },
+          onDrop: (e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+            e.preventDefault();
+            e.stopPropagation();
+            const src = e.dataTransfer?.getData('text/plain') || dragKey;
+            setDragKey(null);
+            setDropKey(null);
+            if (src && src !== k) onDropPage(src, k);
+          },
+        }
+      : {};
+
     return (
       <li key={k} class="tree__node">
         <div
-          class={currentId === k ? 'tree__row is-active' : 'tree__row'}
+          class={rowClass}
           style={{ paddingLeft: `${4 + depth * 14}px` }}
+          {...dragProps}
         >
           <button
             type="button"
@@ -97,6 +151,7 @@ export function Sidebar({
             type="button"
             class="tree__label"
             title={p.title || 'Без названия'}
+            draggable={onDropPage ? true : undefined}
             onClick={() => onOpen(p)}
             onContextMenu={(e) => openMenu(e, p)}
           >
@@ -232,7 +287,32 @@ export function Sidebar({
         {allSorted.length === 0 ? (
           <p class="sidebar__empty">Пусто</p>
         ) : mode === 'tree' ? (
-          <ul class="tree__list">{roots.map((p) => renderBranch(p, 0))}</ul>
+          <ul
+            class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
+            onDragOver={
+              onDropPage
+                ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
+                    if (dragKey) {
+                      e.preventDefault();
+                      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                    }
+                  }
+                : undefined
+            }
+            onDrop={
+              onDropPage
+                ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
+                    e.preventDefault();
+                    const src = e.dataTransfer?.getData('text/plain') || dragKey;
+                    setDragKey(null);
+                    setDropKey(null);
+                    if (src) onDropPage(src, null);
+                  }
+                : undefined
+            }
+          >
+            {roots.map((p) => renderBranch(p, 0))}
+          </ul>
         ) : (
           <ul class="side__list">
             {allSorted.map((p) => (

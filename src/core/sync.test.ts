@@ -87,6 +87,7 @@ const settings: AppSettings = {
   webdavUrl: 'https://dav.example.com/',
   webdavUser: 'u',
   webdavPass: 'p',
+  autoSync: false,
   ai: { enabled: false, provider: 'openai', baseUrl: '', apiKey: '', model: '' },
   appearance: { accent: 'steel', font: 'golos', fontSize: 15, density: 'normal', radius: 10 },
 };

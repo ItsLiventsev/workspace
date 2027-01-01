@@ -209,6 +209,17 @@ export function SettingsDialog({
               {check && <span class="settings__check">{check}</span>}
             </div>
             {syncMsg && <span class="settings__check">{syncMsg}</span>}
+            <label class="settings__radio">
+              <input
+                type="checkbox"
+                checked={draft.autoSync}
+                onChange={(e) => {
+                  const on = e.currentTarget.checked;
+                  setDraft((d) => ({ ...d, autoSync: on }));
+                }}
+              />
+              Автосинхронизация раз в 5 минут, пока приложение открыто
+            </label>
           </div>
         )}
 

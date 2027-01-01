@@ -8,6 +8,8 @@ export interface AppSettings {
   webdavUrl: string;
   webdavUser: string;
   webdavPass: string;
+  /** Автосинхронизация WebDAV по таймеру (раз в 5 минут, пока приложение открыто). */
+  autoSync: boolean;
   ai: AiSettings;
   appearance: AppearanceSettings;
 }
@@ -17,6 +19,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   webdavUrl: '',
   webdavUser: '',
   webdavPass: '',
+  autoSync: false,
   ai: defaultAiSettings(),
   appearance: defaultAppearance(),
 };
@@ -63,6 +66,7 @@ export function loadSettings(): AppSettings {
       webdavUrl: typeof parsed.webdavUrl === 'string' ? parsed.webdavUrl : '',
       webdavUser: typeof parsed.webdavUser === 'string' ? parsed.webdavUser : '',
       webdavPass: typeof parsed.webdavPass === 'string' ? parsed.webdavPass : '',
+      autoSync: parsed.autoSync === true,
       ai: normalizeAiSettings(parsed.ai),
       appearance: normalizeAppearance(parsed.appearance),
     };

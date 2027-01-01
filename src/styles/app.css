@@ -2363,3 +2363,241 @@
   font-size: 12px;
   color: var(--hn-muted);
 }
+
+/* ===== Поиск и замена, хлебные крошки, палитра команд, диффы, DnD ===== */
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 2px 0 6px;
+  font-size: 12.5px;
+  color: var(--hn-muted);
+}
+
+.crumbs__item {
+  border: 0;
+  background: transparent;
+  color: var(--ws-accent);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+
+.crumbs__item:hover {
+  background: var(--hn-sunk);
+}
+
+.crumbs__sep {
+  color: var(--hn-muted);
+}
+
+.crumbs__current {
+  color: var(--hn-muted);
+  padding: 1px 4px;
+}
+
+.findbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-sm);
+  background: var(--hn-surface);
+  animation: pop-in 150ms var(--hn-ease);
+}
+
+.findbar__input {
+  border: 1px solid var(--hn-line-2);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--hn-bg);
+  color: var(--hn-ink);
+  min-width: 140px;
+  flex: 1 1 140px;
+  outline: none;
+}
+
+.findbar__input:focus {
+  border-color: var(--ws-accent);
+}
+
+.findbar__btn {
+  border: 1px solid var(--hn-line);
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.findbar__btn:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+
+.findbar__count {
+  font-size: 12px;
+  color: var(--hn-muted);
+  white-space: nowrap;
+}
+
+.findbar__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--hn-muted);
+}
+
+.palette__input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--hn-line-2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 15px;
+  background: var(--hn-bg);
+  color: var(--hn-ink);
+  outline: none;
+  font-family: inherit;
+}
+
+.palette__input:focus {
+  border-color: var(--ws-accent);
+}
+
+.palette__list {
+  max-height: 50vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.palette__group {
+  padding: 8px 10px 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--hn-muted);
+}
+
+.palette__item {
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  cursor: pointer;
+  font: inherit;
+  color: var(--hn-ink);
+}
+
+.palette__item:hover,
+.palette__item.is-active {
+  background: var(--hn-sunk);
+}
+
+.palette__item-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.palette__item-hint {
+  font-size: 12px;
+  color: var(--hn-muted);
+  margin-left: auto;
+  text-align: right;
+}
+
+.palette__empty {
+  padding: 14px 10px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--hn-muted);
+}
+
+/* Диффы в истории версий */
+.diff {
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-sm);
+  background: var(--hn-bg);
+  max-height: 40vh;
+  overflow: auto;
+  padding: 6px 0;
+  font-family: var(--hn-mono);
+  font-size: 12.5px;
+  margin-top: 6px;
+}
+
+.diff__summary {
+  font-size: 12.5px;
+  color: var(--hn-muted);
+  padding: 2px 0;
+}
+
+.diff__line {
+  display: flex;
+  gap: 8px;
+  padding: 1px 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff__line--same {
+  color: var(--hn-muted);
+}
+
+.diff__line--add {
+  background: var(--hn-green-soft, #e4efe7);
+  color: var(--hn-ink);
+}
+
+.diff__line--del {
+  background: var(--hn-clay-soft, #f7e3d7);
+  color: var(--hn-ink);
+}
+
+.diff__sign {
+  flex: 0 0 1.2em;
+  text-align: center;
+  user-select: none;
+}
+
+.diff__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Drag-and-drop в дереве */
+.tree__row.is-drop {
+  background: var(--ws-accent-soft);
+  outline: 1px dashed var(--ws-accent);
+  outline-offset: -1px;
+}
+
+.tree__list.is-droptarget {
+  outline: 1px dashed var(--ws-accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.tree__row[draggable='true'] {
+  cursor: grab;
+}

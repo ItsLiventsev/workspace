@@ -8,6 +8,7 @@ import { downloadPageMd, printPage } from '../core/export';
 import { parseMarkdown } from '../core/md';
 import { renderPageHtml } from '../core/render';
 import { keyOf } from '../core/pages';
+import { findInPage, replaceInPage } from '../core/findreplace';
 import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
 import { DatabaseBlock } from './DatabaseBlock';
 
@@ -25,6 +26,8 @@ export interface BlockEditorProps {
   onWikiClick?: (title: string) => void;
   /** Открыть панель ИИ-помощника. */
   onAi?: () => void;
+  /** Предки страницы от корня до родителя (хлебные крошки). */
+  breadcrumbs?: Page[];
 }
 
 const MENU_ITEMS: { type: BlockType; label: string }[] = [
@@ -148,13 +151,53 @@ export function BlockEditor({
   onOpenPage,
   onWikiClick,
   onAi,
+  breadcrumbs,
 }: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
   const [pending, setPending] = useState<PendingFocus>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [replaceWith, setReplaceWith] = useState('');
+  const [findCase, setFindCase] = useState(false);
+  const [findIndex, setFindIndex] = useState(0);
 
   const blocks = page.blocks;
+
+  const matches = findOpen ? findInPage(page, findQuery, { caseSensitive: findCase }) : [];
+  const activeMatch = matches.length ? Math.min(findIndex, matches.length - 1) : -1;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFindOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const doReplaceOne = () => {
+    if (!matches.length || activeMatch < 0) return;
+    const m = matches[activeMatch];
+    const res = replaceInPage(page, findQuery, replaceWith, {
+      caseSensitive: findCase,
+      all: false,
+      blockId: m.blockId,
+      start: m.start,
+    });
+    if (res.replaced > 0) onChange(res.page);
+  };
+
+  const doReplaceAll = () => {
+    if (!matches.length) return;
+    const res = replaceInPage(page, findQuery, replaceWith, { caseSensitive: findCase, all: true });
+    if (res.replaced > 0) onChange(res.page);
+    setFindIndex(0);
+  };
 
   useEffect(() => {
     if (!pending) return;
@@ -435,6 +478,25 @@ export function BlockEditor({
         </button>
       </div>
 
+      {breadcrumbs && breadcrumbs.length > 0 && (
+        <nav class="crumbs" aria-label="Путь страницы">
+          {breadcrumbs.flatMap((p) => [
+            <button
+              type="button"
+              key={`c-${keyOf(p)}`}
+              class="crumbs__item"
+              onClick={() => onOpenPage?.(p)}
+            >
+              {p.title || 'Без названия'}
+            </button>,
+            <span key={`s-${keyOf(p)}`} class="crumbs__sep" aria-hidden="true">
+              →
+            </span>,
+          ])}
+          <span class="crumbs__current">{page.title || 'Без названия'}</span>
+        </nav>
+      )}
+
       <input
         class="editor__title"
         value={page.title}
@@ -474,6 +536,79 @@ export function BlockEditor({
           }}
         />
       </div>
+
+      {findOpen && (
+        <div class="findbar" role="search" aria-label="Поиск и замена">
+          <input
+            class="findbar__input"
+            placeholder="Найти на странице…"
+            aria-label="Найти"
+            value={findQuery}
+            autoFocus
+            onInput={(e) => {
+              setFindQuery(e.currentTarget.value);
+              setFindIndex(0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setFindOpen(false);
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                setFindIndex((i) => (matches.length ? (i + 1) % matches.length : 0));
+              }
+            }}
+          />
+          <input
+            class="findbar__input"
+            placeholder="Заменить на…"
+            aria-label="Заменить на"
+            value={replaceWith}
+            onInput={(e) => setReplaceWith(e.currentTarget.value)}
+          />
+          <label class="findbar__check">
+            <input
+              type="checkbox"
+              checked={findCase}
+              onChange={(e) => {
+                setFindCase(e.currentTarget.checked);
+                setFindIndex(0);
+              }}
+            />
+            Учитывать регистр
+          </label>
+          <span class="findbar__count">
+            {!findQuery
+              ? 'Введите запрос'
+              : matches.length
+                ? `${activeMatch + 1} из ${matches.length}`
+                : 'Нет совпадений'}
+          </span>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Следующее совпадение (Enter)"
+            onClick={() => setFindIndex((i) => (matches.length ? (i + 1) % matches.length : 0))}
+          >
+            Далее
+          </button>
+          <button type="button" class="findbar__btn" disabled={!matches.length} onClick={doReplaceOne}>
+            Заменить
+          </button>
+          <button type="button" class="findbar__btn" disabled={!matches.length} onClick={doReplaceAll}>
+            Заменить все
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Закрыть (Esc)"
+            aria-label="Закрыть поиск и замену"
+            onClick={() => setFindOpen(false)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {headings.length >= 2 && (
         <details class="toc" open>
