@@ -1,4 +1,5 @@
 import { defaultAiSettings, type AiProvider, type AiSettings } from './ai';
+import { defaultAppearance, normalizeAppearance, type AppearanceSettings } from './appearance';
 
 export type SyncMode = 'folder' | 'webdav';
 
@@ -8,6 +9,7 @@ export interface AppSettings {
   webdavUser: string;
   webdavPass: string;
   ai: AiSettings;
+  appearance: AppearanceSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -16,6 +18,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   webdavUser: '',
   webdavPass: '',
   ai: defaultAiSettings(),
+  appearance: defaultAppearance(),
 };
 
 const KEY = 'itsnotes.settings';
@@ -53,7 +56,7 @@ export function normalizeAiSettings(v: unknown): AiSettings {
 export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS, ai: defaultAiSettings() };
+    if (!raw) return { ...DEFAULT_SETTINGS, ai: defaultAiSettings(), appearance: defaultAppearance() };
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     return {
       syncMode: parsed.syncMode === 'webdav' ? 'webdav' : 'folder',
@@ -61,9 +64,10 @@ export function loadSettings(): AppSettings {
       webdavUser: typeof parsed.webdavUser === 'string' ? parsed.webdavUser : '',
       webdavPass: typeof parsed.webdavPass === 'string' ? parsed.webdavPass : '',
       ai: normalizeAiSettings(parsed.ai),
+      appearance: normalizeAppearance(parsed.appearance),
     };
   } catch {
-    return { ...DEFAULT_SETTINGS, ai: defaultAiSettings() };
+    return { ...DEFAULT_SETTINGS, ai: defaultAiSettings(), appearance: defaultAppearance() };
   }
 }
 

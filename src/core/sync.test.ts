@@ -88,6 +88,7 @@ const settings: AppSettings = {
   webdavUser: 'u',
   webdavPass: 'p',
   ai: { enabled: false, provider: 'openai', baseUrl: '', apiKey: '', model: '' },
+  appearance: { accent: 'steel', font: 'golos', fontSize: 15, density: 'normal', radius: 10 },
 };
 
 const NOW = new Date('2027-01-01T12:00:00Z');

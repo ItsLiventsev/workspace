@@ -8,6 +8,16 @@ import {
   testAiConnection,
   type AiProvider,
 } from '../core/ai';
+import {
+  ACCENTS,
+  FONTS,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  RADIUS_MAX,
+  RADIUS_MIN,
+  type Density,
+} from '../core/appearance';
+import type { PluginInfo } from '../core/plugins';
 
 export interface SettingsDialogProps {
   open: boolean;
@@ -15,9 +25,19 @@ export interface SettingsDialogProps {
   onClose: () => void;
   onSave: (s: AppSettings) => void;
   onSync?: (s: AppSettings) => Promise<string>;
+  plugins?: PluginInfo[];
+  onTogglePlugin?: (id: string, enabled: boolean) => void;
 }
 
-export function SettingsDialog({ open, settings, onClose, onSave, onSync }: SettingsDialogProps) {
+export function SettingsDialog({
+  open,
+  settings,
+  onClose,
+  onSave,
+  onSync,
+  plugins,
+  onTogglePlugin,
+}: SettingsDialogProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [check, setCheck] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -41,7 +61,10 @@ export function SettingsDialog({ open, settings, onClose, onSave, onSync }: Sett
   const isDav = draft.syncMode === 'webdav';
 
   const patchAi = (patch: Partial<AppSettings['ai']>) =>
-    setDraft({ ...draft, ai: { ...draft.ai, ...patch } });
+    setDraft((d) => ({ ...d, ai: { ...d.ai, ...patch } }));
+
+  const patchAppearance = (patch: Partial<AppSettings['appearance']>) =>
+    setDraft((d) => ({ ...d, appearance: { ...d.appearance, ...patch } }));
 
   const runCheck = async () => {
     if (!draft.webdavUrl.trim()) {
@@ -89,12 +112,18 @@ export function SettingsDialog({ open, settings, onClose, onSave, onSync }: Sett
   };
 
   const changeProvider = (p: AiProvider) => {
-    const prevUrl = defaultBaseUrl(draft.ai.provider);
-    const prevModel = defaultModel(draft.ai.provider);
-    patchAi({
-      provider: p,
-      baseUrl: !draft.ai.baseUrl || draft.ai.baseUrl === prevUrl ? defaultBaseUrl(p) : draft.ai.baseUrl,
-      model: !draft.ai.model || draft.ai.model === prevModel ? defaultModel(p) : draft.ai.model,
+    setDraft((d) => {
+      const prevUrl = defaultBaseUrl(d.ai.provider);
+      const prevModel = defaultModel(d.ai.provider);
+      return {
+        ...d,
+        ai: {
+          ...d.ai,
+          provider: p,
+          baseUrl: !d.ai.baseUrl || d.ai.baseUrl === prevUrl ? defaultBaseUrl(p) : d.ai.baseUrl,
+          model: !d.ai.model || d.ai.model === prevModel ? defaultModel(p) : d.ai.model,
+        },
+      };
     });
     setAiCheck(null);
   };
@@ -184,6 +213,80 @@ export function SettingsDialog({ open, settings, onClose, onSave, onSync }: Sett
         )}
 
         <div class="settings__group">
+          <div class="settings__label">Внешний вид</div>
+          <div class="settings__field">
+            <span>Акцентная палитра</span>
+            <div class="appearance__accents" role="group" aria-label="Акцентная палитра">
+              {ACCENTS.map((a) => (
+                <button
+                  type="button"
+                  key={a.id}
+                  class={draft.appearance.accent === a.id ? 'accent-chip is-active' : 'accent-chip'}
+                  title={a.label}
+                  aria-pressed={draft.appearance.accent === a.id}
+                  onClick={() => patchAppearance({ accent: a.id })}
+                >
+                  <span class="accent-chip__dot" style={{ background: a.color }} />
+                  <span class="accent-chip__label">{a.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <label class="settings__field">
+            <span>Шрифт текста</span>
+            <select
+              value={draft.appearance.font}
+              onChange={(e) => patchAppearance({ font: e.currentTarget.value })}
+            >
+              {FONTS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="settings__field">
+            <span>Размер текста: {draft.appearance.fontSize} px</span>
+            <input
+              type="range"
+              min={FONT_SIZE_MIN}
+              max={FONT_SIZE_MAX}
+              step="1"
+              value={draft.appearance.fontSize}
+              onInput={(e) => {
+                const v = Number(e.currentTarget.value);
+                patchAppearance({ fontSize: Number.isFinite(v) ? v : draft.appearance.fontSize });
+              }}
+            />
+          </label>
+          <label class="settings__field">
+            <span>Плотность интерфейса</span>
+            <select
+              value={draft.appearance.density}
+              onChange={(e) => patchAppearance({ density: e.currentTarget.value as Density })}
+            >
+              <option value="compact">Компактная</option>
+              <option value="normal">Обычная</option>
+              <option value="comfortable">Просторная</option>
+            </select>
+          </label>
+          <label class="settings__field">
+            <span>Скругление углов: {draft.appearance.radius} px</span>
+            <input
+              type="range"
+              min={RADIUS_MIN}
+              max={RADIUS_MAX}
+              step="1"
+              value={draft.appearance.radius}
+              onInput={(e) => {
+                const v = Number(e.currentTarget.value);
+                patchAppearance({ radius: Number.isFinite(v) ? v : draft.appearance.radius });
+              }}
+            />
+          </label>
+        </div>
+
+        <div class="settings__group">
           <div class="settings__label">ИИ-помощник</div>
           <label class="settings__radio">
             <input
@@ -256,6 +359,32 @@ export function SettingsDialog({ open, settings, onClose, onSave, onSync }: Sett
             Ключ хранится только в этом браузере (localStorage) и отправляется напрямую на указанный адрес.
             Для локальной Ollama ключ не нужен.{' '}
             {isAiConfigured(draft.ai) ? '' : 'Сейчас ИИ не настроен — действия в редакторе будут недоступны.'}
+          </p>
+        </div>
+
+        <div class="settings__group">
+          <div class="settings__label">Плагины</div>
+          {(!plugins || plugins.length === 0) && (
+            <p class="search__hint">Плагины не зарегистрированы.</p>
+          )}
+          {plugins?.map((p) => (
+            <label class="plugin-item" key={p.manifest.id}>
+              <input
+                type="checkbox"
+                checked={p.enabled}
+                onChange={(e) => onTogglePlugin?.(p.manifest.id, e.currentTarget.checked)}
+              />
+              <span class="plugin-item__name">{p.manifest.name}</span>
+              <span class="plugin-item__ver">v{p.manifest.version}</span>
+              {p.manifest.description && (
+                <span class="plugin-item__desc">{p.manifest.description}</span>
+              )}
+            </label>
+          ))}
+          <p class="search__hint">
+            Открытый API плагинов доступен в консоли как <code>window.itsnotesPlugins</code>:{' '}
+            <code>register</code>, <code>commands</code>, <code>slashItems</code>, <code>themes</code>,{' '}
+            <code>blockTypes</code>.
           </p>
         </div>
 

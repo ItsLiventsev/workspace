@@ -22,11 +22,29 @@ import { syncWithWebDav } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import { TEMPLATES, createPageFromTemplate } from './core/templates';
 import { backlinksOf, findPageByTitle } from './core/wiki';
+import { applyAppearance, defaultAppearance } from './core/appearance';
+import {
+  builtinPlugins,
+  createPluginRegistry,
+  type PluginInfo,
+  type PluginRegistry,
+} from './core/plugins';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
 const SORT_KEY = 'itsnotes.sort';
 const SIDEBAR_KEY = 'itsnotes.sidebar';
+const PLUGINS_KEY = 'itsnotes.plugins';
+
+function loadPluginState(): Record<string, boolean> {
+  try {
+    const raw = localStorage.getItem(PLUGINS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
+  }
+}
 
 const MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const LABELS: Record<ThemeMode, string> = {
@@ -111,6 +129,43 @@ export function App() {
   const storeRef = useRef<Store | null>(null);
   if (!storeRef.current) storeRef.current = createLocalStore();
 
+  const registryRef = useRef<PluginRegistry | null>(null);
+  if (!registryRef.current) {
+    const reg = createPluginRegistry(loadPluginState());
+    for (const p of builtinPlugins) {
+      try {
+        reg.register(p);
+      } catch {
+        /* дубликат плагина */
+      }
+    }
+    registryRef.current = reg;
+  }
+  const [, bumpPlugins] = useState(0);
+
+  // Открытый API плагинов: window.itsnotesPlugins (register / commands / slashItems / themes / blockTypes).
+  useEffect(() => {
+    const w = window as unknown as { itsnotesPlugins?: PluginRegistry };
+    w.itsnotesPlugins = registryRef.current ?? undefined;
+    return () => {
+      if (w.itsnotesPlugins === registryRef.current) delete w.itsnotesPlugins;
+    };
+  }, []);
+
+  const togglePlugin = (id: string, enabled: boolean) => {
+    const reg = registryRef.current;
+    if (!reg) return;
+    reg.setEnabled(id, enabled);
+    const state = loadPluginState();
+    state[id] = enabled;
+    try {
+      localStorage.setItem(PLUGINS_KEY, JSON.stringify(state));
+    } catch {
+      /* ignore */
+    }
+    bumpPlugins((v) => v + 1);
+  };
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -160,6 +215,13 @@ export function App() {
       /* игнорируем */
     }
   }, [mode, systemDark]);
+
+  useEffect(() => {
+    applyAppearance(
+      settings.appearance ?? defaultAppearance(),
+      resolveTheme(mode, systemDark),
+    );
+  }, [settings.appearance, mode, systemDark]);
 
   useEffect(() => {
     try {
@@ -217,7 +279,9 @@ export function App() {
   const applyTheme = (m: ThemeMode) => {
     setMode(m);
     // применяем синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
-    document.documentElement.dataset.theme = resolveTheme(m, systemDark);
+    const resolved = resolveTheme(m, systemDark);
+    document.documentElement.dataset.theme = resolved;
+    applyAppearance(settings.appearance ?? defaultAppearance(), resolved);
     try {
       localStorage.setItem(THEME_KEY, m);
     } catch {
@@ -574,8 +638,12 @@ export function App() {
         onSave={(s) => {
           setSettings(s);
           saveSettings(s);
+          // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
+          applyAppearance(s.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
         }}
         onSync={runSync}
+        plugins={registryRef.current ? registryRef.current.list() : []}
+        onTogglePlugin={togglePlugin}
       />
 
       <AiPanel
