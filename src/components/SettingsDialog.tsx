@@ -18,14 +18,15 @@ import {
   type Density,
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
+import { Icon, type IconName } from './Icon';
 
 type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins';
 
-const SECTIONS: { id: SectionId; label: string }[] = [
-  { id: 'sync', label: 'Синхронизация' },
-  { id: 'appearance', label: 'Внешний вид' },
-  { id: 'ai', label: 'ИИ-помощник' },
-  { id: 'plugins', label: 'Плагины' },
+const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
+  { id: 'sync', label: 'Синхронизация', icon: 'cloud' },
+  { id: 'appearance', label: 'Внешний вид', icon: 'palette' },
+  { id: 'ai', label: 'ИИ-помощник', icon: 'sparkles' },
+  { id: 'plugins', label: 'Плагины', icon: 'puzzle' },
 ];
 
 export interface SettingsDialogProps {
@@ -161,7 +162,8 @@ export function SettingsDialog({
                 class={tab === s.id ? 'settings-nav__item is-active' : 'settings-nav__item'}
                 onClick={() => setTab(s.id)}
               >
-                {s.label}
+                <Icon name={s.icon} size={16} />
+                <span>{s.label}</span>
               </button>
             ))}
           </nav>

@@ -160,8 +160,15 @@ function renderBlockHtml(b: Block): string {
     }
     case 'canvas':
       return `<p${id} class="md-placeholder">✏️ Рисунок на канвасе</p>`;
-    case 'pdf':
-      return `<p${id} class="md-placeholder">📄 PDF: ${escapeHtml(b.src || '')}</p>`;
+    case 'pdf': {
+      const src = b.src ?? '';
+      if (/^(data:application\/pdf|blob:|https?:\/\/)/i.test(src)) {
+        return `<iframe${id} class="preview__pdf" src="${escapeHtml(src)}" title="${escapeHtml(
+          b.caption || 'PDF',
+        )}"></iframe>`;
+      }
+      return `<p${id} class="md-placeholder">📄 PDF: ${escapeHtml(src)}</p>`;
+    }
     case 'db': {
       const db = parseDatabase(b.text);
       const name = db && db.name ? `: ${escapeHtml(db.name)}` : '';

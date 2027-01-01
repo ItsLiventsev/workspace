@@ -3535,6 +3535,9 @@
 .settings-nav__item {
   border: 0;
   background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   text-align: left;
   color: var(--hn-muted);
   font: inherit;
@@ -3671,4 +3674,277 @@
 
 .dialog__btn--danger:hover {
   background: var(--hn-clay-soft);
+}
+
+/* ============================================================
+   Чистое меню и иконки (после референсов) + анимации
+   ============================================================ */
+
+/* Иконочные кнопки тулбара редактора */
+.editor__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--hn-muted);
+  cursor: pointer;
+  transition:
+    background 140ms var(--hn-ease),
+    color 140ms var(--hn-ease),
+    border-color 140ms var(--hn-ease),
+    transform 120ms var(--hn-ease);
+}
+
+.editor__icon:hover {
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-color: var(--hn-line);
+}
+
+.editor__icon:active {
+  transform: scale(0.94);
+}
+
+.editor__icon.is-active {
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent);
+}
+
+/* Быстрые действия в меню (как в Docmost: Search / New page) */
+.sidebar__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.sidebar__action {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  background: transparent;
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 13.5px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms var(--hn-ease), color 140ms var(--hn-ease);
+}
+
+.sidebar__action:hover {
+  background: var(--hn-surface);
+}
+
+.sidebar__action .icon {
+  color: var(--hn-muted);
+}
+
+.sidebar__action-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sidebar__action kbd {
+  font-family: var(--hn-mono);
+  font-size: 11px;
+  color: var(--hn-muted);
+  border: 1px solid var(--hn-line);
+  border-radius: 6px;
+  padding: 1px 5px;
+  background: var(--hn-bg);
+}
+
+/* Заголовок секции с компактными иконками действий */
+.sidebar__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sidebar__section-head .sidebar__h {
+  margin: 0;
+}
+
+.sidebar__section-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sidebar__viewbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  color: var(--hn-muted);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 140ms var(--hn-ease), color 140ms var(--hn-ease);
+}
+
+.sidebar__viewbtn:hover {
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+}
+
+.sidebar__sort-select {
+  border: 0;
+  background: transparent;
+  color: var(--hn-muted);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+  outline: none;
+  max-width: 110px;
+}
+
+.sidebar__sort-select:hover {
+  color: var(--hn-ink);
+}
+
+.sidebar__section {
+  margin-top: 2px;
+}
+
+.sidebar__foot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sidebar__foot .sidebar__foot-link {
+  flex: 1 1 auto;
+  height: 42px;
+  padding: 0 10px;
+  box-sizing: border-box;
+}
+
+/* ============================================================
+   v0.4: View Transitions и анимации
+   ============================================================ */
+
+.editor,
+.start {
+  view-transition-name: main-view;
+}
+
+::view-transition-old(main-view) {
+  animation: vt-out 160ms var(--hn-ease) both;
+}
+
+::view-transition-new(main-view) {
+  animation: vt-in 220ms var(--hn-ease) both;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Микро-анимации кнопок */
+.btn,
+.sketch__btn,
+.editor__link,
+.template-chip,
+.side__link,
+.sidebar__action,
+.sidebar__viewbtn,
+.cloud-btn,
+.topbar__icon {
+  transition:
+    background 140ms var(--hn-ease),
+    color 140ms var(--hn-ease),
+    border-color 140ms var(--hn-ease),
+    transform 120ms var(--hn-ease);
+}
+
+.btn:active,
+.sketch__btn:active,
+.editor__link:active,
+.template-chip:active,
+.sidebar__action:active,
+.sidebar__cta:active {
+  transform: scale(0.97);
+}
+
+/* Плавное появление строк списка лесенкой */
+.sidebar .side__item {
+  animation: fade-up 180ms var(--hn-ease) both;
+}
+
+.sidebar .side__item:nth-child(2) {
+  animation-delay: 25ms;
+}
+
+.sidebar .side__item:nth-child(3) {
+  animation-delay: 50ms;
+}
+
+.sidebar .side__item:nth-child(4) {
+  animation-delay: 75ms;
+}
+
+.sidebar .side__item:nth-child(5) {
+  animation-delay: 100ms;
+}
+
+.sidebar .side__item:nth-child(n + 6) {
+  animation-delay: 120ms;
+}
+
+/* Плавное раскрытие секций */
+.sidebar__section,
+.sidebar__actions {
+  animation: fade-in 160ms ease-out;
+}
+
+/* PDF в блоке и просмотре */
+.block__pdf,
+.preview__pdf {
+  display: block;
+  width: 100%;
+  height: 520px;
+  max-height: 70vh;
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-sm);
+  background: var(--hn-bg);
+}
+
+.sketch__btn.is-active {
+  background: var(--hn-ink);
+  border-color: var(--hn-ink);
+  color: var(--hn-bg);
+}
+
+/* Уважение к настройке «уменьшить движение» */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
 }

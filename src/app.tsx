@@ -111,6 +111,24 @@ interface DocState {
   history: HistoryState<Page>;
 }
 
+/** Переход с View Transitions API (если поддерживается и не отключён prefers-reduced-motion). */
+function withViewTransition(fn: () => void): void {
+  const doc = document as Document & {
+    startViewTransition?: (cb: () => void | Promise<void>) => void;
+  };
+  const reduce =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof doc.startViewTransition === 'function' && !reduce) {
+    doc.startViewTransition(async () => {
+      fn();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  } else {
+    fn();
+  }
+}
+
 export function App() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme);
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
@@ -124,6 +142,7 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [aiBlockText, setAiBlockText] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -389,10 +408,12 @@ export function App() {
   };
 
   const openPage = (p: Page) => {
-    setDoc({ page: p, history: createHistory(p) });
-    setView('editor');
-    closeSidebarOnMobile();
-    setRecent(pushRecent(keyOf(p)));
+    withViewTransition(() => {
+      setDoc({ page: p, history: createHistory(p) });
+      setView('editor');
+      closeSidebarOnMobile();
+      setRecent(pushRecent(keyOf(p)));
+    });
   };
 
   const openNew = (templateId?: string) => {
@@ -849,14 +870,21 @@ export function App() {
             <BlockEditor
               page={doc.page}
               onChange={applyPage}
-              onBack={() => setView('start')}
+              onBack={() => withViewTransition(() => setView('start'))}
               onNewPage={() => openNew()}
               onHistory={() => setHistoryOpen(true)}
               onExportZip={() => void exportZip()}
               backlinks={backlinksOf(pages, doc.page)}
               onOpenPage={openPage}
               onWikiClick={(t) => void openWiki(t)}
-              onAi={() => setAiOpen(true)}
+              onAi={() => {
+                setAiBlockText(null);
+                setAiOpen(true);
+              }}
+              onAiBlock={(text) => {
+                setAiBlockText(text);
+                setAiOpen(true);
+              }}
               breadcrumbs={breadcrumbs}
             />
           )}
@@ -891,10 +919,15 @@ export function App() {
         open={aiOpen}
         ai={settings.ai}
         page={doc.page}
-        onClose={() => setAiOpen(false)}
+        textOverride={aiBlockText ?? undefined}
+        onClose={() => {
+          setAiOpen(false);
+          setAiBlockText(null);
+        }}
         onApply={(next) => applyPage(next)}
         onOpenSettings={() => {
           setAiOpen(false);
+          setAiBlockText(null);
           setSettingsOpen(true);
         }}
       />

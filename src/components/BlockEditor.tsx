@@ -14,6 +14,7 @@ import { DatabaseBlock } from './DatabaseBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { newId } from '../core/ids';
 import { ContextMenu, type CtxItem } from './ContextMenu';
+import { Icon } from './Icon';
 
 export interface BlockEditorProps {
   page: Page;
@@ -29,6 +30,8 @@ export interface BlockEditorProps {
   onWikiClick?: (title: string) => void;
   /** Открыть панель ИИ-помощника. */
   onAi?: () => void;
+  /** Открыть панель ИИ с текстом выбранного блока. */
+  onAiBlock?: (text: string) => void;
   /** Предки страницы от корня до родителя (хлебные крошки). */
   breadcrumbs?: Page[];
 }
@@ -155,6 +158,7 @@ export function BlockEditor({
   onOpenPage,
   onWikiClick,
   onAi,
+  onAiBlock,
   breadcrumbs,
 }: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
@@ -296,14 +300,21 @@ export function BlockEditor({
     updateBlock(block.id, { text });
   };
 
-  /** Вставляет изображение из файла (data URL) блоком после указанного индекса. */
-  const insertImageFromFile = (file: File, afterIndex: number) => {
+  /** Вставляет изображение или PDF из файла (data URL) блоком после указанного индекса. */
+  const insertFileBlock = (file: File, afterIndex: number) => {
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
+    const isImage = file.type.startsWith('image/');
+    if (!isPdf && !isImage) return;
     const reader = new FileReader();
     reader.onload = () => {
       const src = String(reader.result ?? '');
       if (!src) return;
-      const img: Block = { ...createBlock('image'), src, caption: file.name || '' };
-      setBlocks([...blocks.slice(0, afterIndex + 1), img, ...blocks.slice(afterIndex + 1)]);
+      const blk: Block = {
+        ...createBlock(isPdf ? 'pdf' : 'image'),
+        src,
+        caption: file.name || '',
+      };
+      setBlocks([...blocks.slice(0, afterIndex + 1), blk, ...blocks.slice(afterIndex + 1)]);
     };
     reader.readAsDataURL(file);
   };
@@ -314,10 +325,15 @@ export function BlockEditor({
     e: JSX.TargetedClipboardEvent<HTMLDivElement>,
   ) => {
     const files = Array.from(e.clipboardData?.files ?? []);
-    const imageFile = files.find((f) => f.type.startsWith('image/'));
-    if (imageFile) {
+    const attFile = files.find(
+      (f) =>
+        f.type.startsWith('image/') ||
+        f.type === 'application/pdf' ||
+        /\.pdf$/i.test(f.name || ''),
+    );
+    if (attFile) {
       e.preventDefault();
-      insertImageFromFile(imageFile, index);
+      insertFileBlock(attFile, index);
       return;
     }
     const text = e.clipboardData?.getData('text/plain') ?? '';
@@ -416,12 +432,17 @@ export function BlockEditor({
 
   const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
     const files = Array.from(e.dataTransfer?.files ?? []);
-    const imageFile = files.find((f) => f.type.startsWith('image/'));
-    if (imageFile) {
+    const attFile = files.find(
+      (f) =>
+        f.type.startsWith('image/') ||
+        f.type === 'application/pdf' ||
+        /\.pdf$/i.test(f.name || ''),
+    );
+    if (attFile) {
       e.preventDefault();
       setDragId(null);
       const idx = blocks.findIndex((b) => b.id === targetId);
-      if (idx >= 0) insertImageFromFile(imageFile, idx);
+      if (idx >= 0) insertFileBlock(attFile, idx);
       return;
     }
     e.preventDefault();
@@ -507,6 +528,16 @@ export function BlockEditor({
         },
       },
     ];
+    if (onAiBlock) {
+      items.unshift({
+        label: 'ИИ: обработать блок',
+        disabled: !(b.text ?? '').trim(),
+        onClick: () => {
+          onAiBlock(b.text ?? '');
+          close();
+        },
+      });
+    }
     const converts: { type: BlockType; label: string }[] = [
       { type: 'p', label: 'Текст' },
       { type: 'h1', label: 'Заголовок 1' },
@@ -555,50 +586,91 @@ export function BlockEditor({
   return (
     <div class="editor">
       <div class="editor__bar">
-        <button type="button" class="editor__link" onClick={onBack}>
-          ← К старту
+        <button
+          type="button"
+          class="editor__icon"
+          onClick={onBack}
+          title="К старту"
+          aria-label="К старту"
+        >
+          <Icon name="arrow-left" />
         </button>
         <button
           type="button"
-          class="editor__link"
-          title="Закрепить в избранных"
+          class={page.pinned ? 'editor__icon is-active' : 'editor__icon'}
+          title={page.pinned ? 'Убрать из избранного' : 'В избранное'}
+          aria-label={page.pinned ? 'Убрать из избранного' : 'В избранное'}
+          aria-pressed={!!page.pinned}
           onClick={() => onChange({ ...page, pinned: !page.pinned })}
         >
-          {page.pinned ? '★ В избранном' : '☆ В избранное'}
+          <Icon name="star" />
         </button>
-        <button type="button" class="editor__link" onClick={onNewPage}>
-          Новая страница
+        <button
+          type="button"
+          class="editor__icon"
+          onClick={onNewPage}
+          title="Новая страница"
+          aria-label="Новая страница"
+        >
+          <Icon name="plus" />
         </button>
         <span class="editor__spacer" />
         {onAi && (
           <button
             type="button"
-            class="editor__link"
+            class="editor__icon"
             title="ИИ-помощник: сводка, улучшение текста…"
+            aria-label="ИИ-помощник"
             onClick={onAi}
           >
-            ИИ
+            <Icon name="sparkles" />
           </button>
         )}
         <button
           type="button"
-          class={preview ? 'editor__link is-active' : 'editor__link'}
-          title="Переключить режим просмотра (рендер markdown)"
+          class={preview ? 'editor__icon is-active' : 'editor__icon'}
+          title={preview ? 'Редактировать' : 'Просмотр (рендер markdown)'}
+          aria-label={preview ? 'Редактировать' : 'Просмотр'}
+          aria-pressed={preview}
           onClick={() => setPreview((v) => !v)}
         >
-          {preview ? 'Редактировать' : 'Просмотр'}
+          <Icon name={preview ? 'pencil' : 'eye'} />
         </button>
-        <button type="button" class="editor__link" title="Скачать текущую страницу в Markdown" onClick={() => downloadPageMd(page)}>
-          MD
+        <button
+          type="button"
+          class="editor__icon"
+          title="Скачать страницу в Markdown"
+          aria-label="Скачать страницу в Markdown"
+          onClick={() => downloadPageMd(page)}
+        >
+          <Icon name="download" />
         </button>
-        <button type="button" class="editor__link" title="Печать / PDF" onClick={() => printPage(page)}>
-          PDF
+        <button
+          type="button"
+          class="editor__icon"
+          title="Печать / PDF"
+          aria-label="Печать или PDF"
+          onClick={() => printPage(page)}
+        >
+          <Icon name="printer" />
         </button>
-        <button type="button" class="editor__link" title="Скачать весь vault в ZIP" onClick={onExportZip}>
-          ZIP
+        <button
+          type="button"
+          class="editor__icon"
+          title="Скачать весь vault в ZIP"
+          aria-label="Скачать весь vault в ZIP"
+          onClick={onExportZip}
+        >
+          <Icon name="archive" />
         </button>
-        <button type="button" class="editor__link" title="История версий" onClick={onHistory}>
-          История
+        <button
+          type="button"
+          class="editor__icon"
+          title="История версий"
+          aria-label="История версий"
+          onClick={onHistory}
+        >
+          <Icon name="history" />
         </button>
       </div>
 
@@ -829,7 +901,13 @@ export function BlockEditor({
                 />
               )}
 
-              {block.type === 'image' && block.src && /^(data:image\/|https?:\/\/|blob:)/i.test(block.src) ? (
+              {block.type === 'pdf' &&
+              block.src &&
+              /^(data:application\/pdf|blob:|https?:\/\/)/i.test(block.src) ? (
+                <iframe class="block__pdf" src={block.src} title={block.caption || 'PDF'} />
+              ) : block.type === 'image' &&
+                block.src &&
+                /^(data:image\/|https?:\/\/|blob:)/i.test(block.src) ? (
                 <figure class="block__image">
                   <img src={block.src} alt={block.caption ?? ''} />
                   {block.caption ? <figcaption>{block.caption}</figcaption> : null}
@@ -841,7 +919,8 @@ export function BlockEditor({
                   <div class="block__placeholder">
                     {block.type === 'image' &&
                       'Изображение — вставьте из буфера (Ctrl+V) или перетащите файл'}
-                    {block.type === 'pdf' && 'PDF-файл — вставка появится в WP4'}
+                    {block.type === 'pdf' &&
+                      'PDF — вставьте файл (Ctrl+V) или перетащите сюда'}
                   </div>
                 )
               )}

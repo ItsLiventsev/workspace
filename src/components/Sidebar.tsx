@@ -10,6 +10,7 @@ export interface SidebarProps {
   currentId?: string;
   mode: 'tree' | 'library';
   onModeChange: (m: 'tree' | 'library') => void;
+  /** Недавние страницы (оставлено для совместимости; в меню больше не дублируется). */
   recent: string[];
   sortMode: SortMode;
   onSortChange: (m: SortMode) => void;
@@ -37,7 +38,6 @@ export function Sidebar({
   currentId,
   mode,
   onModeChange,
-  recent,
   sortMode,
   onSortChange,
   onOpen,
@@ -51,33 +51,16 @@ export function Sidebar({
   themeResolved,
   onToggleTheme,
 }: SidebarProps) {
-  const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
 
-  const f = filter.trim().toLowerCase();
-  const matches = (p: Page) =>
-    !f ||
-    (p.title ?? '').toLowerCase().includes(f) ||
-    (p.tags ?? []).some((t) => t.toLowerCase().includes(f));
-
-  const pinned = sortPages(
-    pages.filter((p) => p.pinned && matches(p)),
-    sortMode,
-  );
-  const byKey = new Map(pages.map((p) => [keyOf(p), p]));
-  const recentPages = recent
-    .map((k) => byKey.get(k))
-    .filter((p): p is Page => !!p && matches(p));
-
-  const allSorted = sortPages(pages.filter(matches), sortMode);
-  const allTags = [...new Set(pages.flatMap((p) => p.tags ?? []))].sort((a, b) =>
-    a.localeCompare(b, 'ru'),
-  );
+  const allSorted = sortPages(pages, sortMode);
+  const pinned = allSorted.filter((p) => p.pinned);
+  const unpinned = allSorted.filter((p) => !p.pinned);
 
   const keys = new Set(pages.map(keyOf));
-  const roots = allSorted.filter((p) => !p.parent || !keys.has(p.parent));
+  const roots = unpinned.filter((p) => !p.parent || !keys.has(p.parent));
 
   const toggleNode = (k: string) =>
     setCollapsed((prev) => {
@@ -207,102 +190,33 @@ export function Sidebar({
       </div>
 
       <div class="sidebar__scroll">
-        <div class="sidebar__titlebar">
-          <h2 class="sidebar__heading">{mode === 'tree' ? 'Дерево' : 'Библиотека'}</h2>
-          <div class="sidebar__titlebar-actions">
+        <nav class="sidebar__actions" aria-label="Быстрые действия">
+          {onSearch && (
             <button
               type="button"
-              class="sidebar__iconbtn"
-              title={mode === 'tree' ? 'Открыть библиотеку' : 'Открыть дерево'}
-              aria-label="Переключить вид"
-              onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
+              class="sidebar__action"
+              onClick={onSearch}
+              title="Поиск по страницам (Ctrl+P)"
             >
-              <Icon name="arrow-right" />
+              <Icon name="search" size={16} />
+              <span class="sidebar__action-label">Поиск</span>
+              <kbd>Ctrl+P</kbd>
             </button>
-            <button
-              type="button"
-              class="sidebar__iconbtn"
-              title="Новая страница"
-              aria-label="Новая страница"
-              onClick={onNew}
-            >
-              <Icon name="plus" />
-            </button>
-          </div>
-        </div>
-
-        {onSearch && (
+          )}
           <button
             type="button"
-            class="sidebar__search"
-            onClick={onSearch}
-            title="Поиск по страницам (Ctrl+P)"
+            class="sidebar__action"
+            onClick={onNew}
+            title="Новая страница"
           >
-            <Icon name="search" size={16} />
-            <span class="sidebar__search-text">Поиск по страницам</span>
-            <kbd>Ctrl+P</kbd>
+            <Icon name="plus" size={16} />
+            <span class="sidebar__action-label">Новая страница</span>
           </button>
-        )}
-
-        <div class="sidebar__modes" role="group" aria-label="Режим навигации" data-mode={mode}>
-          <span class="sidebar__modes-thumb" aria-hidden="true" />
-          <button
-            type="button"
-            class={mode === 'tree' ? 'sidebar__mode is-active' : 'sidebar__mode'}
-            aria-pressed={mode === 'tree'}
-            onClick={() => onModeChange('tree')}
-          >
-            Дерево
-          </button>
-          <button
-            type="button"
-            class={mode === 'library' ? 'sidebar__mode is-active' : 'sidebar__mode'}
-            aria-pressed={mode === 'library'}
-            onClick={() => onModeChange('library')}
-          >
-            Библиотека
-          </button>
-        </div>
-
-        {mode === 'library' && (
-          <>
-            <input
-              class="sidebar__filter"
-              placeholder="Фильтр: название или тег…"
-              value={filter}
-              onInput={(e) => setFilter(e.currentTarget.value)}
-            />
-            <label class="sidebar__sort">
-              <span>Сортировка</span>
-              <select
-                value={sortMode}
-                onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
-              >
-                <option value="title">По названию</option>
-                <option value="edited">По изменению</option>
-                <option value="created">По созданию</option>
-              </select>
-            </label>
-            {allTags.length > 0 && (
-              <div class="sidebar__tags">
-                {allTags.map((t) => (
-                  <button
-                    type="button"
-                    key={t}
-                    class={filter === t ? 'tag-chip is-active' : 'tag-chip'}
-                    onClick={() => setFilter(filter === t ? '' : t)}
-                  >
-                    #{t}
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
+        </nav>
 
         {pinned.length > 0 && (
           <section class="sidebar__section">
-            <h3 class="sidebar__h">Избранные</h3>
+            <h3 class="sidebar__h">Закреплённые</h3>
             <ul class="side__list">
               {pinned.map((p) => (
                 <li key={keyOf(p)} class="side__item">
@@ -321,29 +235,39 @@ export function Sidebar({
           </section>
         )}
 
-        {recentPages.length > 0 && (
-          <section class="sidebar__section">
-            <h3 class="sidebar__h">Недавние</h3>
-            <ul class="side__list">
-              {recentPages.map((p) => (
-                <li key={keyOf(p)} class="side__item">
-                  <button
-                    type="button"
-                    class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
-                    onClick={() => onOpen(p)}
-                    onContextMenu={(e) => openMenu(e, p)}
-                  >
-                    <Icon name="file" size={15} class="row-icon" />
-                    <span class="side__link-title">{p.title || 'Без названия'}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
         <section class="sidebar__section">
-          <h3 class="sidebar__h">{mode === 'tree' ? 'Страницы' : 'Все страницы'}</h3>
+          <div class="sidebar__section-head">
+            <h3 class="sidebar__h">Страницы</h3>
+            <span class="sidebar__section-actions">
+              {mode === 'library' && (
+                <select
+                  class="sidebar__sort-select"
+                  title="Сортировка"
+                  aria-label="Сортировка"
+                  value={sortMode}
+                  onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
+                >
+                  <option value="title">По названию</option>
+                  <option value="edited">По изменению</option>
+                  <option value="created">По созданию</option>
+                </select>
+              )}
+              <button
+                type="button"
+                class="sidebar__viewbtn"
+                title={
+                  mode === 'tree'
+                    ? 'Вид: дерево — переключить на список'
+                    : 'Вид: список — переключить на дерево'
+                }
+                aria-label="Переключить вид"
+                onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
+              >
+                <Icon name={mode === 'tree' ? 'tree' : 'list'} size={16} />
+              </button>
+            </span>
+          </div>
+
           {pages.length === 0 ? (
             <div class="sidebar__empty-state">
               <p class="sidebar__empty-text">
@@ -366,8 +290,8 @@ export function Sidebar({
                 </div>
               )}
             </div>
-          ) : allSorted.length === 0 ? (
-            <p class="sidebar__empty">Ничего не найдено</p>
+          ) : unpinned.length === 0 && pinned.length > 0 ? (
+            <p class="sidebar__empty">Других страниц нет</p>
           ) : mode === 'tree' ? (
             <ul
               class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
@@ -397,7 +321,7 @@ export function Sidebar({
             </ul>
           ) : (
             <ul class="side__list">
-              {allSorted.map((p) => (
+              {unpinned.map((p) => (
                 <li key={keyOf(p)} class="side__item">
                   <button
                     type="button"
@@ -405,11 +329,7 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    {p.pinned ? (
-                      <Icon name="star" size={15} class="row-icon row-icon--star" />
-                    ) : (
-                      <Icon name="file" size={15} class="row-icon" />
-                    )}
+                    <Icon name="file" size={15} class="row-icon" />
                     <span class="side__link-title">{p.title || 'Без названия'}</span>
                     <span class="side__meta">{shortDate(p.edited)}</span>
                   </button>
@@ -421,15 +341,15 @@ export function Sidebar({
       </div>
 
       <div class="sidebar__foot">
-        <button
-          type="button"
-          class="sidebar__foot-link"
-          onClick={() => onOpenSettings?.()}
-        >
-          <Icon name="sliders" size={17} />
-          <span>Настройки</span>
-        </button>
         <div class="sidebar__foot-row">
+          <button
+            type="button"
+            class="sidebar__foot-link"
+            onClick={() => onOpenSettings?.()}
+          >
+            <Icon name="sliders" size={17} />
+            <span>Настройки</span>
+          </button>
           <button
             type="button"
             class="sidebar__theme"
@@ -438,10 +358,6 @@ export function Sidebar({
             aria-label="Переключить тему"
           >
             <Icon name={themeResolved === 'dark' ? 'sun' : 'moon'} size={18} />
-          </button>
-          <button type="button" class="sidebar__cta" onClick={onNew}>
-            <Icon name="plus" size={17} />
-            <span>Новая страница</span>
           </button>
         </div>
       </div>

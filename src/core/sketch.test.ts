@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   addImage,
   addItem,
+  bringToFront,
+  cloneItems,
   createSketch,
   deleteItems,
+  duplicateSelection,
   eraseAt,
   exportSelectionSvg,
   getBackground,
@@ -14,9 +17,12 @@ import {
   layerOpacity,
   layerVisible,
   moveItems,
+  pointInPolygon,
   renameLayer,
   selectItems,
+  selectItemsLasso,
   selectionBounds,
+  sendToBack,
   setActiveLayer,
   setBackground,
   setLayerLocked,
@@ -625,5 +631,274 @@ describe('exportSelectionSvg', () => {
     expect(svg).not.toContain('M500 500');
     // image bounds 50,60,100,80 with 8px padding
     expect(svg).toContain('viewBox="42 52 116 96"');
+  });
+});
+
+describe('pointInPolygon', () => {
+  const square = [
+    { x: 0, y: 0 },
+    { x: 100, y: 0 },
+    { x: 100, y: 100 },
+    { x: 0, y: 100 },
+  ];
+
+  it('detects inside and outside points of a convex polygon', () => {
+    expect(pointInPolygon(50, 50, square)).toBe(true);
+    expect(pointInPolygon(1, 99, square)).toBe(true);
+    expect(pointInPolygon(150, 50, square)).toBe(false);
+    expect(pointInPolygon(-1, 50, square)).toBe(false);
+    expect(pointInPolygon(50, 150, square)).toBe(false);
+    expect(pointInPolygon(50, -1, square)).toBe(false);
+  });
+
+  it('treats points on the border as inside', () => {
+    expect(pointInPolygon(0, 50, square)).toBe(true);
+    expect(pointInPolygon(50, 0, square)).toBe(true);
+    expect(pointInPolygon(100, 100, square)).toBe(true);
+  });
+
+  it('handles a concave polygon', () => {
+    // «буква П»: верхняя перекладина и две ножки, между ножками — вырез
+    const u = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 70, y: 100 },
+      { x: 70, y: 30 },
+      { x: 30, y: 30 },
+      { x: 30, y: 100 },
+      { x: 0, y: 100 },
+    ];
+    expect(pointInPolygon(50, 15, u)).toBe(true);
+    expect(pointInPolygon(15, 60, u)).toBe(true);
+    expect(pointInPolygon(85, 60, u)).toBe(true);
+    expect(pointInPolygon(50, 70, u)).toBe(false);
+    expect(pointInPolygon(50, 105, u)).toBe(false);
+    expect(pointInPolygon(-5, 50, u)).toBe(false);
+  });
+
+  it('returns false for degenerate polygons', () => {
+    expect(pointInPolygon(0, 0, [])).toBe(false);
+    expect(pointInPolygon(0, 0, [{ x: 0, y: 0 }, { x: 10, y: 0 }])).toBe(false);
+  });
+});
+
+describe('selectItemsLasso', () => {
+  const box = (x1: number, y1: number, x2: number, y2: number) => [
+    { x: x1, y: y1 },
+    { x: x2, y: y1 },
+    { x: x2, y: y2 },
+    { x: x1, y: y2 },
+  ];
+
+  it('selects a stroke when one of its points is inside the polygon', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 10], [90, 10], [90, 40]]));
+    const items = s.layers[0].items;
+    // полигон накрывает только угол (90, 40)
+    expect(selectItemsLasso(s, box(80, 30, 100, 50))).toEqual([items[0].id]);
+    // полигон в стороне
+    expect(selectItemsLasso(s, box(200, 200, 260, 260))).toEqual([]);
+  });
+
+  it('selects an item whose bounding-box center is inside even if points are outside', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[0, 50], [100, 50]]));
+    expect(selectItemsLasso(s, box(40, 40, 60, 60))).toEqual([s.layers[0].items[0].id]);
+  });
+
+  it('selects a shape via its corner points', () => {
+    let s = createSketch();
+    s = addItem(s, { kind: 'shape', shape: 'rect', x1: 300, y1: 300, x2: 360, y2: 360, color: '#000', size: 2 });
+    s = addItem(s, { kind: 'shape', shape: 'line', x1: 400, y1: 300, x2: 460, y2: 360, color: '#000', size: 2 });
+    const [rect, line] = s.layers[0].items;
+    // угол (300, 300) прямоугольника
+    expect(selectItemsLasso(s, box(290, 290, 310, 310))).toEqual([rect.id]);
+    // конец (460, 360) линии
+    expect(selectItemsLasso(s, box(450, 350, 470, 370))).toEqual([line.id]);
+  });
+
+  it('selects text and image items via their bounds', () => {
+    let s = createSketch();
+    s = addItem(s, { kind: 'text', x: 500, y: 500, text: 'hi', color: '#000', size: 20 });
+    s = addImage(s, { x: 700, y: 500, w: 60, h: 40, src: PNG_SRC });
+    const [text, image] = s.layers[0].items;
+    expect(selectItemsLasso(s, box(495, 495, 510, 510))).toEqual([text.id]);
+    expect(selectItemsLasso(s, box(695, 495, 710, 510))).toEqual([image.id]);
+    expect(selectItemsLasso(s, box(400, 400, 450, 450))).toEqual([]);
+  });
+
+  it('selects multiple items across visible layers and skips locked/hidden layers', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 10], [90, 10]]));
+    s = setActiveLayer(s, 1);
+    s = addImage(s, { x: 30, y: 30, w: 40, h: 40, src: PNG_SRC });
+    const big = box(0, 0, 200, 200);
+    const ids = selectItemsLasso(s, big);
+    expect(ids).toHaveLength(2);
+
+    let locked = setLayerLocked(s, s.layers[0].id, true);
+    expect(selectItemsLasso(locked, big)).toEqual([s.layers[1].items[0].id]);
+
+    locked = setLayerLocked(locked, s.layers[1].id, true);
+    expect(selectItemsLasso(locked, big)).toEqual([]);
+
+    const hidden = setLayerVisible(s, s.layers[0].id, false);
+    expect(selectItemsLasso(hidden, big)).toEqual([s.layers[1].items[0].id]);
+  });
+
+  it('returns an empty list for degenerate polygons and empty strokes', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([]));
+    s = addItem(s, stroke([[10, 10], [20, 10]]));
+    expect(selectItemsLasso(s, [])).toEqual([]);
+    expect(selectItemsLasso(s, [{ x: 0, y: 0 }, { x: 100, y: 100 }])).toEqual([]);
+    expect(selectItemsLasso(s, box(0, 0, 100, 100))).toEqual([s.layers[0].items[1].id]);
+  });
+});
+
+describe('cloneItems / duplicateSelection', () => {
+  it('clones items with new ids shifted into the active layer without mutating the original', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 10], [20, 10]]));
+    s = addItem(s, { kind: 'shape', shape: 'line', x1: 0, y1: 0, x2: 10, y2: 10, color: '#000', size: 2 });
+    s = addImage(s, { x: 30, y: 30, w: 40, h: 40, src: PNG_SRC });
+    s = addItem(s, { kind: 'text', x: 5, y: 5, text: 'a', color: '#000', size: 12 });
+    s = setActiveLayer(s, 1);
+    const srcIds = s.layers[0].items.map((it) => it.id!);
+    const before = JSON.stringify(s);
+
+    const cloned = cloneItems(s, srcIds, 10, -5);
+    expect(cloned).not.toBe(s);
+    expect(JSON.stringify(s)).toBe(before);
+    expect(cloned.activeLayer).toBe(1);
+    expect(cloned.layers[0].items).toHaveLength(4);
+    expect(cloned.layers[1].items).toHaveLength(4);
+    expect(cloned.layers[2]).toBe(s.layers[2]);
+
+    const copies = cloned.layers[1].items;
+    for (const c of copies) expect(srcIds).not.toContain(c.id);
+    expect(new Set(copies.map((c) => c.id)).size).toBe(4);
+
+    const st = copies[0] as Stroke;
+    expect(st.points).toEqual([[20, 5], [30, 5]]);
+    const sh = copies[1] as Shape;
+    expect([sh.x1, sh.y1, sh.x2, sh.y2]).toEqual([10, -5, 20, 5]);
+    const img = copies[2] as ImageItem;
+    expect([img.x, img.y, img.w, img.h, img.src]).toEqual([40, 25, 40, 40, PNG_SRC]);
+    const tx = copies[3] as TextItem;
+    expect([tx.x, tx.y, tx.text]).toEqual([15, 0, 'a']);
+  });
+
+  it('returns the original sketch when nothing matches or the active layer is locked', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 10], [20, 10]]));
+    const id = s.layers[0].items[0].id!;
+    expect(cloneItems(s, ['missing'], 10, 10)).toBe(s);
+    expect(cloneItems(s, [], 10, 10)).toBe(s);
+
+    const withLockedActive = setActiveLayer(setLayerLocked(s, s.layers[1].id, true), 1);
+    expect(cloneItems(withLockedActive, [id], 10, 10)).toBe(withLockedActive);
+
+    const lockedSource = setActiveLayer(setLayerLocked(s, s.layers[0].id, true), 1);
+    expect(cloneItems(lockedSource, [id], 10, 10)).toBe(lockedSource);
+  });
+
+  it('duplicateSelection shifts by +16/+16 and returns the new ids', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 10], [20, 10]]));
+    s = addImage(s, { x: 5, y: 5, w: 20, h: 20, src: PNG_SRC });
+    const [strokeItem, imageItem] = s.layers[0].items;
+
+    const res = duplicateSelection(s, [strokeItem.id!, imageItem.id!]);
+    expect(res.ids).toHaveLength(2);
+    expect(res.ids).not.toContain(strokeItem.id);
+    expect(res.ids).not.toContain(imageItem.id);
+    expect(res.sketch.layers[0].items).toHaveLength(4);
+
+    const copies = res.sketch.layers[0].items.slice(2);
+    expect(copies.map((c) => c.id)).toEqual(res.ids);
+    const st = copies[0] as Stroke;
+    expect(st.points).toEqual([[26, 26], [36, 26]]);
+    const img = copies[1] as ImageItem;
+    expect([img.x, img.y, img.w, img.h, img.src]).toEqual([21, 21, 20, 20, PNG_SRC]);
+
+    // оригинал не изменён
+    expect((s.layers[0].items[0] as Stroke).points).toEqual([[10, 10], [20, 10]]);
+    expect((s.layers[0].items[1] as ImageItem).x).toBe(5);
+
+    // повторное дублирование по новым id
+    const again = duplicateSelection(res.sketch, res.ids);
+    expect(again.ids).toHaveLength(2);
+    for (const id of again.ids) expect(res.ids).not.toContain(id);
+    expect((again.sketch.layers[0].items[4] as Stroke).points).toEqual([[42, 42], [52, 42]]);
+
+    // пустой выбор ничего не меняет
+    const empty = duplicateSelection(s, []);
+    expect(empty.sketch).toBe(s);
+    expect(empty.ids).toEqual([]);
+  });
+});
+
+describe('bringToFront / sendToBack', () => {
+  it('reorders items within their layer and leaves other layers untouched', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[0, 0], [1, 0]])); // a
+    s = addItem(s, stroke([[2, 0], [3, 0]])); // b
+    s = addItem(s, stroke([[4, 0], [5, 0]])); // c
+    s = setActiveLayer(s, 1);
+    s = addItem(s, stroke([[6, 0], [7, 0]])); // d
+    const [a, b, c] = s.layers[0].items;
+    const [d] = s.layers[1].items;
+
+    const front = bringToFront(s, [a.id!]);
+    expect(front.layers[0].items.map((i) => i.id)).toEqual([b.id, c.id, a.id]);
+    expect(front.layers[1].items).toEqual([d]);
+    expect(front.layers[1]).toBe(s.layers[1]);
+
+    const back = sendToBack(s, [c.id!]);
+    expect(back.layers[0].items.map((i) => i.id)).toEqual([c.id, a.id, b.id]);
+    expect(back.layers[1]).toBe(s.layers[1]);
+
+    // несколько id сохраняют относительный порядок
+    const multi = bringToFront(s, [b.id!, a.id!]);
+    expect(multi.layers[0].items.map((i) => i.id)).toEqual([c.id, a.id, b.id]);
+
+    // исходный sketch не мутирован
+    expect(s.layers[0].items.map((i) => i.id)).toEqual([a.id, b.id, c.id]);
+  });
+
+  it('reorders selected items independently in each layer', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[0, 0], [1, 0]])); // a, layer 0
+    s = addItem(s, stroke([[2, 0], [3, 0]])); // b, layer 0
+    s = setActiveLayer(s, 1);
+    s = addItem(s, stroke([[4, 0], [5, 0]])); // c, layer 1
+    s = addItem(s, stroke([[6, 0], [7, 0]])); // d, layer 1
+    const [a, b] = s.layers[0].items;
+    const [c, d] = s.layers[1].items;
+
+    const front = bringToFront(s, [a.id!, c.id!]);
+    expect(front.layers[0].items.map((i) => i.id)).toEqual([b.id, a.id]);
+    expect(front.layers[1].items.map((i) => i.id)).toEqual([d.id, c.id]);
+
+    const back = sendToBack(s, [b.id!, d.id!]);
+    expect(back.layers[0].items.map((i) => i.id)).toEqual([b.id, a.id]);
+    expect(back.layers[1].items.map((i) => i.id)).toEqual([d.id, c.id]);
+  });
+
+  it('returns the same sketch when order does not change or layer is locked', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[0, 0], [1, 0]]));
+    s = addItem(s, stroke([[2, 0], [3, 0]]));
+    const [a, b] = s.layers[0].items;
+    expect(bringToFront(s, [b.id!])).toBe(s);
+    expect(sendToBack(s, [a.id!])).toBe(s);
+    expect(bringToFront(s, [])).toBe(s);
+    expect(sendToBack(s, ['missing'])).toBe(s);
+
+    const locked = setLayerLocked(s, s.layers[0].id, true);
+    expect(bringToFront(locked, [a.id!])).toBe(locked);
+    expect(sendToBack(locked, [b.id!])).toBe(locked);
   });
 });

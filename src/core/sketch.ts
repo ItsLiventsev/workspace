@@ -428,6 +428,198 @@ export function moveItems(sketch: Sketch, ids: string[], dx: number, dy: number)
   return { ...sketch, layers };
 }
 
+/**
+ * Проверяет, лежит ли точка (x, y) внутри многоугольника pts (ray casting).
+ * Точки на границе считаются принадлежащими многоугольнику.
+ */
+export function pointInPolygon(
+  x: number,
+  y: number,
+  pts: readonly { x: number; y: number }[],
+): boolean {
+  const n = pts.length;
+  if (n < 3) return false;
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = pts[i].x;
+    const yi = pts[i].y;
+    const xj = pts[j].x;
+    const yj = pts[j].y;
+    // Точка на ребре — считаем внутри.
+    const cross = (x - xi) * (yj - yi) - (y - yi) * (xj - xi);
+    if (Math.abs(cross) <= 1e-9) {
+      const minX = Math.min(xi, xj);
+      const maxX = Math.max(xi, xj);
+      const minY = Math.min(yi, yj);
+      const maxY = Math.max(yi, yj);
+      if (x >= minX - 1e-9 && x <= maxX + 1e-9 && y >= minY - 1e-9 && y <= maxY + 1e-9) return true;
+    }
+    const intersects = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    if (intersects) inside = !inside;
+  }
+  return inside;
+}
+
+function anyPointInPolygon(
+  polygon: readonly { x: number; y: number }[],
+  points: readonly { x: number; y: number }[],
+): boolean {
+  for (const p of points) {
+    if (pointInPolygon(p.x, p.y, polygon)) return true;
+  }
+  return false;
+}
+
+/**
+ * Выделяет элементы лассо (произвольным многоугольником).
+ * Элемент попадает в выборку, если центр его bounding box внутри многоугольника
+ * ИЛИ хотя бы одна его точка/вершина внутри: штрихи — по точкам, фигуры — по углам,
+ * текст и картинки — по углам bounding box.
+ * Скрытые и заблокированные слои не участвуют в выделении.
+ */
+export function selectItemsLasso(sketch: Sketch, polygon: { x: number; y: number }[]): string[] {
+  if (!polygon || polygon.length < 3) return [];
+  const ids: string[] = [];
+  for (const layer of sketch.layers) {
+    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    layer.items.forEach((item, itemIndex) => {
+      if (item.kind === 'stroke' && item.points.length === 0) return;
+      const b = itemBounds(item);
+      let hit = pointInPolygon(b.x + b.w / 2, b.y + b.h / 2, polygon);
+      if (!hit) {
+        if (item.kind === 'stroke') {
+          hit = anyPointInPolygon(
+            polygon,
+            item.points.map(([px, py]) => ({ x: px, y: py })),
+          );
+        } else if (item.kind === 'shape') {
+          const corners: { x: number; y: number }[] = [
+            { x: item.x1, y: item.y1 },
+            { x: item.x2, y: item.y2 },
+          ];
+          if (item.shape === 'rect' || item.shape === 'ellipse') {
+            corners.push({ x: item.x1, y: item.y2 }, { x: item.x2, y: item.y1 });
+          }
+          hit = anyPointInPolygon(polygon, corners);
+        } else {
+          hit = anyPointInPolygon(polygon, [
+            { x: b.x, y: b.y },
+            { x: b.x + b.w, y: b.y },
+            { x: b.x, y: b.y + b.h },
+            { x: b.x + b.w, y: b.y + b.h },
+          ]);
+        }
+      }
+      if (hit) ids.push(itemKey(layer, item, itemIndex));
+    });
+  }
+  return ids;
+}
+
+function shiftedCopy(item: SketchItem, id: string, dx: number, dy: number): SketchItem {
+  if (item.kind === 'stroke') {
+    return {
+      ...item,
+      id,
+      points: item.points.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+    };
+  }
+  if (item.kind === 'shape') {
+    return { ...item, id, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+  }
+  return { ...item, id, x: item.x + dx, y: item.y + dy };
+}
+
+function cloneItemsInternal(
+  sketch: Sketch,
+  ids: string[],
+  dx: number,
+  dy: number,
+): { sketch: Sketch; ids: string[] } {
+  if (!ids.length || !sketch.layers.length) return { sketch, ids: [] };
+  const requested = sketch.activeLayer;
+  const activeIndex = Math.max(
+    0,
+    Math.min(sketch.layers.length - 1, Math.trunc(Number.isFinite(requested) ? requested : 0)),
+  );
+  const active = sketch.layers[activeIndex];
+  if (!active || layerLocked(active)) return { sketch, ids: [] };
+  const wanted = new Set(ids);
+  const clones: SketchItem[] = [];
+  const newIds: string[] = [];
+  for (const layer of sketch.layers) {
+    if (layerLocked(layer)) continue;
+    layer.items.forEach((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return;
+      const id = newId('i');
+      clones.push(shiftedCopy(item, id, dx, dy));
+      newIds.push(id);
+    });
+  }
+  if (!clones.length) return { sketch, ids: [] };
+  return {
+    sketch: {
+      ...sketch,
+      layers: sketch.layers.map((layer, i) =>
+        i === activeIndex ? { ...layer, items: [...layer.items, ...clones] } : layer,
+      ),
+    },
+    ids: newIds,
+  };
+}
+
+/**
+ * Копирует элементы с указанными id в активный слой со сдвигом (dx, dy).
+ * Копии получают новые id; картинки сохраняют тот же src. Исходный sketch не изменяется.
+ * Элементы заблокированных слоёв не копируются; в заблокированный активный слой копировать нельзя.
+ */
+export function cloneItems(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
+  return cloneItemsInternal(sketch, ids, dx, dy).sketch;
+}
+
+/** Дублирует выделение со сдвигом +16,+16 и возвращает новые id скопированных элементов. */
+export function duplicateSelection(sketch: Sketch, ids: string[]): { sketch: Sketch; ids: string[] } {
+  return cloneItemsInternal(sketch, ids, 16, 16);
+}
+
+function reorderItems(sketch: Sketch, ids: string[], toFront: boolean): Sketch {
+  if (!ids.length) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    const matched: SketchItem[] = [];
+    const rest: SketchItem[] = [];
+    layer.items.forEach((item, itemIndex) => {
+      if (wanted.has(itemKey(layer, item, itemIndex))) matched.push(item);
+      else rest.push(item);
+    });
+    if (!matched.length || !rest.length) return layer;
+    const items = toFront ? [...rest, ...matched] : [...matched, ...rest];
+    let same = true;
+    for (let i = 0; i < items.length; i++) {
+      if (items[i] !== layer.items[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
+/** Поднимает выбранные элементы на передний план внутри своих слоёв. Заблокированные слои не трогаются. */
+export function bringToFront(sketch: Sketch, ids: string[]): Sketch {
+  return reorderItems(sketch, ids, true);
+}
+
+/** Опускает выбранные элементы на задний план внутри своих слоёв. Заблокированные слои не трогаются. */
+export function sendToBack(sketch: Sketch, ids: string[]): Sketch {
+  return reorderItems(sketch, ids, false);
+}
+
 /** Удаляет элементы с указанными id. Элементы заблокированных слоёв не удаляются. */
 export function deleteItems(sketch: Sketch, ids: string[]): Sketch {
   if (!ids.length) return sketch;

@@ -14,6 +14,8 @@ export interface AiPanelProps {
   open: boolean;
   ai: AiSettings;
   page: Page;
+  /** Если задан — обрабатывается текст этого блока вместо всей страницы. */
+  textOverride?: string;
   onClose: () => void;
   onApply: (next: Page) => void;
   onOpenSettings: () => void;
@@ -24,7 +26,15 @@ function pageText(page: Page): string {
   return [page.title, '', ...lines].join('\n').trim();
 }
 
-export function AiPanel({ open, ai, page, onClose, onApply, onOpenSettings }: AiPanelProps) {
+export function AiPanel({
+  open,
+  ai,
+  page,
+  textOverride,
+  onClose,
+  onApply,
+  onOpenSettings,
+}: AiPanelProps) {
   const [busy, setBusy] = useState(false);
   const [actionId, setActionId] = useState<AiActionId | null>(null);
   const [result, setResult] = useState('');
@@ -50,7 +60,7 @@ export function AiPanel({ open, ai, page, onClose, onApply, onOpenSettings }: Ai
       setError('ИИ не включён или не настроен — откройте настройки.');
       return;
     }
-    const text = pageText(page);
+    const text = textOverride && textOverride.trim() ? textOverride.trim() : pageText(page);
     if (!text) {
       setError('Страница пуста — нечего обрабатывать.');
       return;
@@ -107,6 +117,10 @@ export function AiPanel({ open, ai, page, onClose, onApply, onOpenSettings }: Ai
             Закрыть
           </button>
         </div>
+
+        {textOverride && textOverride.trim() ? (
+          <div class="ai-hint">Источник: выбранный блок.</div>
+        ) : null}
 
         {!configured && (
           <div class="ai-hint">

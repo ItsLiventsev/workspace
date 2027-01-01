@@ -1,12 +1,15 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { newId } from '../core/ids';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
   addImage,
   addItem,
+  bringToFront,
   deleteItems,
   drawSelection,
   drawSketch,
+  duplicateSelection,
   eraseAt,
   exportSelectionSvg,
   getBackground,
@@ -19,8 +22,10 @@ import {
   preloadImages,
   renameLayer,
   selectItems,
+  selectItemsLasso,
   SELECTION_PADDING,
   selectionBounds,
+  sendToBack,
   setActiveLayer,
   setBackground,
   setImageLoadListener,
@@ -56,9 +61,51 @@ const BACKGROUNDS: { id: SketchBackground; label: string }[] = [
   { id: 'lines', label: 'Линии' },
 ];
 
+type CanvasPoint = { x: number; y: number };
+
 type SelectDrag =
   | { mode: 'marquee'; startX: number; startY: number }
+  | { mode: 'lasso'; points: CanvasPoint[] }
   | { mode: 'move'; startX: number; startY: number; ids: string[]; base: Sketch };
+
+/** Внутренний буфер обмена холста (сохраняется между экземплярами компонента). */
+let clipboardItems: SketchItem[] = [];
+
+function snapshotItem(item: SketchItem): SketchItem {
+  if (item.kind === 'stroke') {
+    return { ...item, points: item.points.map(([x, y]) => [x, y] as [number, number]) };
+  }
+  return { ...item };
+}
+
+function shiftSnapshot(item: SketchItem, dx: number, dy: number): SketchItem {
+  if (item.kind === 'stroke') {
+    return {
+      ...item,
+      points: item.points.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+    };
+  }
+  if (item.kind === 'shape') {
+    return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+  }
+  return { ...item, x: item.x + dx, y: item.y + dy };
+}
+
+function selectedItemSnapshots(sketch: Sketch, ids: string[]): SketchItem[] {
+  const wanted = new Set(ids);
+  const out: SketchItem[] = [];
+  for (const layer of sketch.layers) {
+    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    layer.items.forEach((item, itemIndex) => {
+      const key = item.id ?? `~${layer.id}:${itemIndex}`;
+      if (!wanted.has(key)) return;
+      const snap = snapshotItem(item);
+      delete snap.id;
+      out.push(snap);
+    });
+  }
+  return out;
+}
 
 function rectFromPoints(x1: number, y1: number, x2: number, y2: number): SketchRect {
   return {
@@ -102,6 +149,9 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const [textEdit, setTextEdit] = useState<{ x: number; y: number; value: string } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<SketchRect | null>(null);
+  const [lasso, setLasso] = useState<CanvasPoint[] | null>(null);
+  const [lassoMode, setLassoMode] = useState(false);
+  const [hasClipboard, setHasClipboard] = useState(clipboardItems.length > 0);
   const [imageTick, setImageTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -110,8 +160,12 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const draftRef = useRef<SketchItem | null>(null);
   const selectDragRef = useRef<SelectDrag | null>(null);
   const marqueeRef = useRef<SketchRect | null>(null);
+  const lassoRef = useRef<CanvasPoint[] | null>(null);
   const selectedRef = useRef<string[]>([]);
   const sketchRef = useRef(sketch);
+  const copyRef = useRef<() => void>(() => {});
+  const pasteRef = useRef<() => void>(() => {});
+  const duplicateRef = useRef<() => void>(() => {});
 
   sketchRef.current = sketch;
   selectedRef.current = selectedIds;
@@ -124,6 +178,11 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const putMarquee = (rect: SketchRect | null) => {
     marqueeRef.current = rect;
     setMarquee(rect);
+  };
+
+  const putLasso = (pts: CanvasPoint[] | null) => {
+    lassoRef.current = pts;
+    setLasso(pts);
   };
 
   const putDraft = (d: SketchItem | null) => {
@@ -163,7 +222,23 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       ctx.strokeRect(marquee.x, marquee.y, marquee.w, marquee.h);
       ctx.restore();
     }
-  }, [sketch, draft, selectedIds, marquee, imageTick]);
+    if (lasso && lasso.length) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(lasso[0].x, lasso[0].y);
+      for (let i = 1; i < lasso.length; i++) ctx.lineTo(lasso[i].x, lasso[i].y);
+      if (lasso.length >= 3) {
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(59, 108, 246, 0.08)';
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(59, 108, 246, 0.9)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5, 3]);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }, [sketch, draft, selectedIds, marquee, lasso, imageTick]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -177,6 +252,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       if (e.key === 'Escape') {
         if (selectedRef.current.length) putSelection([]);
         putMarquee(null);
+        putLasso(null);
         selectDragRef.current = null;
         draggingRef.current = false;
         return;
@@ -187,6 +263,24 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         const ids = selectedRef.current;
         onChange(deleteItems(sketchRef.current, ids));
         putSelection([]);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (e.code === 'KeyC' && selectedRef.current.length) {
+          e.preventDefault();
+          copyRef.current();
+          return;
+        }
+        if (e.code === 'KeyV' && clipboardItems.length) {
+          e.preventDefault();
+          pasteRef.current();
+          return;
+        }
+        if (e.code === 'KeyD' && selectedRef.current.length) {
+          e.preventDefault();
+          duplicateRef.current();
+          return;
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -209,14 +303,37 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   };
 
   const chooseTool = (next: SketchTool) => {
+    if (next === 'select' && lassoMode) {
+      // Повторное нажатие «Выделение» возвращает прямоугольное выделение.
+      setLassoMode(false);
+      putLasso(null);
+      return;
+    }
     if (next === tool) return;
     putSelection([]);
     putMarquee(null);
+    putLasso(null);
     selectDragRef.current = null;
     draggingRef.current = false;
     eraserPointsRef.current = [];
     putDraft(null);
+    setLassoMode(false);
     setTool(next);
+  };
+
+  const toggleLasso = () => {
+    const next = !lassoMode;
+    if (tool !== 'select') {
+      putSelection([]);
+      putMarquee(null);
+      selectDragRef.current = null;
+      draggingRef.current = false;
+      eraserPointsRef.current = [];
+      putDraft(null);
+      setTool('select');
+    }
+    putLasso(null);
+    setLassoMode(next);
   };
 
   const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
@@ -236,6 +353,10 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       const b = ids.length ? selectionBounds(current, ids) : null;
       if (b && x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) {
         selectDragRef.current = { mode: 'move', startX: x, startY: y, ids: [...ids], base: current };
+      } else if (lassoMode) {
+        if (ids.length) putSelection([]);
+        selectDragRef.current = { mode: 'lasso', points: [{ x, y }] };
+        putLasso([{ x, y }]);
       } else {
         if (ids.length) putSelection([]);
         selectDragRef.current = { mode: 'marquee', startX: x, startY: y };
@@ -273,6 +394,11 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       if (!drag) return;
       if (drag.mode === 'marquee') {
         putMarquee(rectFromPoints(drag.startX, drag.startY, x, y));
+      } else if (drag.mode === 'lasso') {
+        const last = drag.points[drag.points.length - 1];
+        if (last && last.x === x && last.y === y) return;
+        drag.points.push({ x, y });
+        putLasso([...drag.points]);
       } else {
         const dx = x - drag.startX;
         const dy = y - drag.startY;
@@ -311,6 +437,19 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         putMarquee(null);
         if (rect.w >= 3 || rect.h >= 3) {
           putSelection(selectItems(sketchRef.current, rect));
+        }
+        return;
+      }
+      if (drag.mode === 'lasso') {
+        const pts = [...drag.points];
+        if (e) {
+          const [x, y] = toCanvas(e);
+          const last = pts[pts.length - 1];
+          if (!last || last.x !== x || last.y !== y) pts.push({ x, y });
+        }
+        putLasso(null);
+        if (pts.length >= 3) {
+          putSelection(selectItemsLasso(sketchRef.current, pts));
         }
         return;
       }
@@ -417,6 +556,68 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     if (!svg) return;
     downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'sketch-selection.svg');
   };
+
+  const copySelection = () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const snaps = selectedItemSnapshots(sketchRef.current, ids);
+    if (!snaps.length) return;
+    clipboardItems = snaps;
+    setHasClipboard(true);
+  };
+
+  const pasteFromClipboard = () => {
+    if (!clipboardItems.length) return;
+    const current = sketchRef.current;
+    const active = current.layers[current.activeLayer];
+    if (!active || layerLocked(active)) return;
+    let next = current;
+    const newIds: string[] = [];
+    const pastedSnapshots: SketchItem[] = [];
+    for (const src of clipboardItems) {
+      const base = shiftSnapshot(src, 16, 16);
+      const id = newId('i');
+      next = addItem(next, { ...base, id } as SketchItem);
+      newIds.push(id);
+      pastedSnapshots.push(base);
+    }
+    clipboardItems = pastedSnapshots;
+    sketchRef.current = next;
+    onChange(next);
+    putSelection(newIds);
+  };
+
+  const duplicateCurrentSelection = () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const res = duplicateSelection(sketchRef.current, ids);
+    if (res.sketch === sketchRef.current) return;
+    sketchRef.current = res.sketch;
+    onChange(res.sketch);
+    putSelection(res.ids);
+  };
+
+  const bringSelectionToFront = () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const next = bringToFront(sketchRef.current, ids);
+    if (next === sketchRef.current) return;
+    sketchRef.current = next;
+    onChange(next);
+  };
+
+  const sendSelectionToBack = () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const next = sendToBack(sketchRef.current, ids);
+    if (next === sketchRef.current) return;
+    sketchRef.current = next;
+    onChange(next);
+  };
+
+  copyRef.current = copySelection;
+  pasteRef.current = pasteFromClipboard;
+  duplicateRef.current = duplicateCurrentSelection;
 
   const openImageDialog = () => {
     if (activeLocked) return;
@@ -542,6 +743,16 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
           >
             Картинка
           </button>
+          <button
+            type="button"
+            class={lassoMode ? 'sketch__btn sk__lasso-btn is-active' : 'sketch__btn sk__lasso-btn'}
+            aria-label="Лассо"
+            aria-pressed={lassoMode}
+            title="Выделение лассо"
+            onClick={toggleLasso}
+          >
+            Лассо
+          </button>
           <input
             ref={fileInputRef}
             type="file"
@@ -611,7 +822,46 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
               >
                 SVG выделения
               </button>
+              <button
+                type="button"
+                class="sketch__btn sk__copy-btn"
+                aria-label="Копировать выделение"
+                title="Копировать (Ctrl+C)"
+                onClick={copySelection}
+              >
+                Копировать
+              </button>
+              <button
+                type="button"
+                class="sketch__btn sk__z-front"
+                aria-label="На передний план"
+                title="На передний план"
+                onClick={bringSelectionToFront}
+              >
+                На передний план
+              </button>
+              <button
+                type="button"
+                class="sketch__btn sk__z-back"
+                aria-label="На задний план"
+                title="На задний план"
+                onClick={sendSelectionToBack}
+              >
+                На задний план
+              </button>
             </>
+          )}
+          {(selectedIds.length > 0 || hasClipboard) && (
+            <button
+              type="button"
+              class="sketch__btn sk__paste-btn"
+              aria-label="Вставить"
+              title="Вставить (Ctrl+V)"
+              disabled={!hasClipboard || activeLocked}
+              onClick={pasteFromClipboard}
+            >
+              Вставить
+            </button>
           )}
         </div>
       </div>
