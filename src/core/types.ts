@@ -19,6 +19,7 @@ export type BlockType =
   | 'db'
   | 'mermaid'
   | 'children'
+  | 'tags'
   | 'pagebreak'
   | 'audio'
   | 'video'

@@ -73,6 +73,8 @@ export function serializeBlock(b: Block): string {
       return '```mermaid\n' + (b.text ?? '') + '\n```';
     case 'children':
       return '<!-- itsnotes:children -->';
+    case 'tags':
+      return '<!-- itsnotes:tags -->';
     case 'pagebreak':
       return '<!-- itsnotes:pagebreak -->';
     case 'audio':
@@ -228,6 +230,12 @@ export function parseMarkdown(body: string): Block[] {
 
     if (trimmed === '<!-- itsnotes:children -->') {
       blocks.push({ id: newId(), type: 'children', text: '' });
+      i += 1;
+      continue;
+    }
+
+    if (trimmed === '<!-- itsnotes:tags -->') {
+      blocks.push({ id: newId(), type: 'tags', text: '' });
       i += 1;
       continue;
     }

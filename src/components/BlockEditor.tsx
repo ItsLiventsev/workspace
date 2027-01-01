@@ -106,6 +106,7 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'pdf', type: 'pdf', group: 'Медиа', label: 'PDF', icon: '📄', keywords: 'pdf документ', description: 'Вставить PDF из буфера или перетащить файл' },
   { id: 'toggle', type: 'toggle', group: 'Структура', label: 'Сворачиваемый блок', icon: '▾', keywords: 'toggle details сворачиваемый спойлер', description: 'Блок с заголовком и скрываемым содержимым', previewTitle: 'Подробнее…' },
   { id: 'children', type: 'children', group: 'Структура', label: 'Вложенные документы', icon: '🗂', keywords: 'children вложенные документы подстраницы дочерние', description: 'Показать список всех дочерних страниц этой страницы', previewTitle: 'Вложенные документы' },
+  { id: 'tags', type: 'tags', group: 'Структура', label: 'Теги', icon: '🏷', keywords: 'tags теги метки облако чипы', description: 'Кликабельные теги всех страниц со счётчиком — клик открывает страницы с этим тегом', previewTitle: 'Теги' },
   { id: 'columns-2', type: 'columns-2', group: 'Структура', label: '2 колонки', icon: '▥', keywords: 'columns колонки две 2', description: 'Разделить блок на две колонки' },
   { id: 'columns-3', type: 'columns-3', group: 'Структура', label: '3 колонки', icon: '▥', keywords: 'columns колонки три 3', description: 'Разделить блок на три колонки' },
   { id: 'columns-4', type: 'columns-4', group: 'Структура', label: '4 колонки', icon: '▥', keywords: 'columns колонки четыре 4', description: 'Разделить блок на четыре колонки' },
@@ -128,7 +129,7 @@ function filterMenu(query: string): MenuItem[] {
 }
 
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
-const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'metric', 'columns'];
+const CUSTOM_BLOCKS: BlockType[] = ['children', 'tags', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'metric', 'columns'];
 
 const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
@@ -594,6 +595,52 @@ function MathBlock({
   );
 }
 
+/** Блок тегов: кликабельные чипы всех тегов страниц со счётчиком; клик открывает страницы с тегом. */
+function TagsBlock({
+  page,
+  pages,
+  onTagClick,
+}: {
+  page: Page;
+  pages?: Page[];
+  onTagClick?: (tag: string) => void;
+}) {
+  const list = pages ?? [];
+  const hasSelf = list.some((p) => p.id === page.id || keyOf(p) === keyOf(page));
+  const src = hasSelf ? list : [page, ...list];
+  const tags = collectTagIndex(src);
+  return (
+    <div class="block__tags">
+      <div class="block__tags-head">
+        <span aria-hidden="true">🏷</span>
+        <span>Теги</span>
+        <span class="block__tags-count">{tags.length}</span>
+      </div>
+      {tags.length === 0 ? (
+        <div class="block__hint">
+          Тегов пока нет — добавьте тег к любой странице (поле под заголовком или #тег в тексте), и
+          он появится здесь.
+        </div>
+      ) : (
+        <div class="block__tags-list" role="group" aria-label="Теги страниц">
+          {tags.map((t) => (
+            <button
+              type="button"
+              key={t.tag}
+              class={`block__tag ${tagColorClass(t.tag)}`}
+              title={`Показать страницы с тегом #${t.tag} (${t.count})`}
+              onClick={() => onTagClick?.(t.tag)}
+            >
+              <span class="block__tag-name">#{t.tag}</span>
+              <span class="block__tag-count">{t.count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Живой блок-показатель: JSON со значением/историей и inline SVG-график. */
 function MetricBlock({
   block,
@@ -916,7 +963,7 @@ export function BlockEditor({
       updateBlock(block.id, { type: realType, text: '', caption: 'Подробнее' });
       return;
     }
-    if (realType === 'children' || realType === 'pagebreak') {
+    if (realType === 'children' || realType === 'pagebreak' || realType === 'tags') {
       updateBlock(block.id, { type: realType, text: '', caption: undefined });
       return;
     }
@@ -1936,6 +1983,10 @@ export function BlockEditor({
 
                 {block.type === 'children' && (
                   <ChildrenBlock page={page} pages={pages} onOpenPage={onOpenPage} />
+                )}
+
+                {block.type === 'tags' && (
+                  <TagsBlock page={page} pages={pages} onTagClick={onTagClick} />
                 )}
 
                 {(block.type === 'audio' || block.type === 'video' || block.type === 'link') && (

@@ -88,6 +88,9 @@ export function pageToHtml(page: Page): string {
       case 'canvas':
         out.push(`<p><em>[рисунок: ${esc(b.sketchFile || b.id)}]</em></p>`);
         break;
+      case 'tags':
+        out.push('<p><em>[блок тегов]</em></p>');
+        break;
       case 'pdf': {
         const src = b.src ?? '';
         if (/^(data:application\/pdf|blob:|https?:\/\/)/i.test(src)) {

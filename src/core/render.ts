@@ -5,6 +5,7 @@ import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
 import { renderMath, renderMathBlock } from './math';
 import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from './live';
 import { parseColumns } from './columns';
+import { collectTagIndex } from './tagSync';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -351,6 +352,28 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
           (kids.length
             ? `<ul>${items}</ul>`
             : `<p class="md-placeholder">${opts.pages ? 'Вложенных документов нет' : 'Вложенные документы'}</p>`) +
+          '</div>',
+      );
+      i += 1;
+      continue;
+    }
+
+    // Блок тегов: кликабельные чипы всех тегов страниц со счётчиком (клик — поиск страниц с тегом).
+    if (b.type === 'tags') {
+      const src = opts.pages && opts.pages.length ? opts.pages : [page];
+      const tags = collectTagIndex(src);
+      const chips = tags
+        .map(
+          (t) =>
+            `<button type="button" class="md-tag" data-tag="${escapeHtml(t.tag)}" title="Показать страницы с тегом #${escapeHtml(t.tag)}">` +
+            `<span>#${escapeHtml(t.tag)}</span><span class="md-tag__count">${t.count}</span></button>`,
+        )
+        .join('');
+      out.push(
+        `<div data-block-id="${b.id}" class="md-tags"><div class="md-tags__head">Теги</div>` +
+          (tags.length
+            ? `<div class="md-tags__list">${chips}</div>`
+            : '<p class="md-placeholder">Тегов пока нет</p>') +
           '</div>',
       );
       i += 1;
