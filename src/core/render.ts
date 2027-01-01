@@ -1,9 +1,19 @@
 import type { Block, Page } from './types';
 import { parseDatabase } from './db';
+import { parseBaseEmbed } from './db2';
+import { renderBaseEmbedHtml } from './baseEmbed';
 import { renderMermaidSvg } from './mermaid';
 import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
 import { renderMath, renderMathBlock } from './math';
-import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from './live';
+import {
+  buildPageVars,
+  parseLogLines,
+  parseMetricSpec,
+  renderLineChartSvg,
+  renderSparklineSvg,
+  substituteVars,
+  type PageVars,
+} from './live';
 import { parseColumns } from './columns';
 import { collectTagIndex } from './tagSync';
 import { highlightCode, normalizeLang } from './highlight';
@@ -159,7 +169,7 @@ export function renderTableHtml(text: string): string {
   return `<div class="md-table"><table>${head}${body}</table></div>`;
 }
 
-function renderBlockHtml(b: Block): string {
+function renderBlockHtml(b: Block, vars?: PageVars): string {
   const id = ` data-block-id="${b.id}"`;
   switch (b.type) {
     case 'h1':
@@ -260,7 +270,8 @@ function renderBlockHtml(b: Block): string {
       return html ? `<div${id} class="md-math">${html}</div>` : `<p${id} class="md-placeholder">∑ Формула (пусто)</p>`;
     }
     case 'metric': {
-      const spec = parseMetricSpec(b.text ?? '');
+      const metricText = vars ? substituteVars(b.text ?? '', vars) : (b.text ?? '');
+      const spec = parseMetricSpec(metricText);
       if (spec) {
         const chart =
           spec.series.length >= 2
@@ -277,7 +288,7 @@ function renderBlockHtml(b: Block): string {
           '</div>'
         );
       }
-      const series = parseLogLines(b.text ?? '');
+      const series = parseLogLines(metricText);
       if (series.length >= 2) {
         return `<div${id} class="md-metric"><div class="md-metric__chart">${renderLineChartSvg(series)}</div></div>`;
       }
@@ -304,6 +315,10 @@ function renderBlockHtml(b: Block): string {
 export interface RenderPageOptions {
   /** Все страницы — нужны для встраиваний ![[Страница]] (наследование содержимого). */
   pages?: Page[];
+  /** Sidecar-файлы `.base` (путь/имя → JSON) для встраиваний `![[Имя.base#View]]`. */
+  baseFiles?: Record<string, string>;
+  /** Дополнительные переменные `$key` (перекрывают контекст страницы). */
+  vars?: PageVars;
   /** Глубина вложенности встраиваний (0 — верхний уровень). */
   depth?: number;
   /** Заголовки в цепочке встраивания (в нижнем регистре) — защита от циклов. */
@@ -316,9 +331,26 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
   const blocks = page.blocks ?? [];
   const depth = opts.depth ?? 0;
   const stack = opts.stack ?? [(page.title ?? '').trim().toLowerCase()];
+  const vars: PageVars = { ...buildPageVars(page), ...(opts.vars ?? {}) };
   let i = 0;
   while (i < blocks.length) {
     const b = blocks[i];
+
+    // Встраивание .base: ![[Имя.base#View]] — таблица базы из db-блока и её представлений.
+    if (b.type !== 'code' && b.type !== 'canvas') {
+      const baseRef = parseBaseEmbed((b.text ?? '').trim());
+      if (baseRef) {
+        out.push(
+          renderBaseEmbedHtml(baseRef, {
+            pages: opts.pages ?? [page],
+            baseFiles: opts.baseFiles,
+            blockId: b.id,
+          }),
+        );
+        i += 1;
+        continue;
+      }
+    }
 
     // Встраивание страницы целиком: ![[Страница]] — содержимое «наследуется» на месте блока.
     if (opts.pages && depth < EMBED_MAX_DEPTH && b.type !== 'code' && b.type !== 'canvas') {
@@ -333,6 +365,7 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
               `<div class="md-embed__head">↳ ${escapeHtml(target.title || title)}</div>` +
               renderPageHtml(target, {
                 pages: opts.pages,
+                baseFiles: opts.baseFiles,
                 depth: depth + 1,
                 stack: [...stack, key],
               }) +
@@ -397,7 +430,7 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
       out.push(ordered ? '</ol>' : '</ul>');
       continue;
     }
-    out.push(renderBlockHtml(b));
+    out.push(renderBlockHtml(b, vars));
     i += 1;
   }
   return out.join('\n');

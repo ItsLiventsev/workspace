@@ -211,6 +211,27 @@ export class FolderStore implements Store {
       const raw = await this.api.readFile(`${this.root}/sketches/${e.name}`);
       if (raw != null) out[`sketches/${e.name}`] = raw;
     }
+    // Sidecar-файлы `.base`: в корне vault и в папке bases/.
+    try {
+      const rootEntries = await this.api.listDir(this.root);
+      for (const e of rootEntries) {
+        if (e.isDir || !/\.base$/i.test(e.name)) continue;
+        const raw = await this.api.readFile(`${this.root}/${e.name}`);
+        if (raw != null) out[e.name] = raw;
+      }
+    } catch {
+      /* папка могла быть недоступна */
+    }
+    try {
+      const baseEntries = await this.api.listDir(`${this.root}/bases`);
+      for (const e of baseEntries) {
+        if (e.isDir || !/\.base$/i.test(e.name)) continue;
+        const raw = await this.api.readFile(`${this.root}/bases/${e.name}`);
+        if (raw != null) out[`bases/${e.name}`] = raw;
+      }
+    } catch {
+      /* папки bases/ может не быть */
+    }
     return out;
   }
 

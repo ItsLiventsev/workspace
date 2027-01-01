@@ -8512,3 +8512,56 @@ select:focus {
   opacity: 0;
   pointer-events: none;
 }
+
+/* ——— Встраивания .base ——— */
+.md-base-embed {
+  margin: 10px 0;
+  border: 1px solid var(--hn-line);
+  border-radius: 10px;
+  background: var(--hn-surface, #fff);
+  overflow: hidden;
+}
+.md-base-embed__head {
+  padding: 7px 12px;
+  background: var(--hn-panel);
+  border-bottom: 1px solid var(--hn-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hn-ink-2);
+}
+.md-base-embed__table {
+  overflow-x: auto;
+}
+.md-base-embed__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.md-base-embed__table th,
+.md-base-embed__table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--hn-line);
+  text-align: left;
+  vertical-align: top;
+}
+.md-base-embed__table th {
+  font-weight: 600;
+  color: var(--hn-ink-2);
+  background: var(--hn-surface, #fff);
+  white-space: nowrap;
+}
+.md-base-embed__table tr:last-child td {
+  border-bottom: 0;
+}
+.md-base-embed__more {
+  padding: 6px 12px;
+  border-top: 1px solid var(--hn-line);
+  font-size: 12px;
+  color: var(--hn-ink-2);
+}
+.block__embed--base {
+  margin-top: 6px;
+}
+.block__embed--base .md-base-embed {
+  margin: 0;
+}

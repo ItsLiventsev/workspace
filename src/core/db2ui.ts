@@ -558,12 +558,26 @@ function pickRelatedTable(
   const base = (col.relatedBase ?? '').trim();
   if (!base) return { rows, columns };
   const related = opts.related;
-  if (related && Object.prototype.hasOwnProperty.call(related, base)) {
-    const table = related[base];
+  if (related) {
+    let table: Db2RelatedTable | undefined = Object.prototype.hasOwnProperty.call(related, base)
+      ? related[base]
+      : undefined;
+    if (!table) {
+      const needle = base.toLowerCase();
+      const key = Object.keys(related).find(
+        (k) => k.trim().toLowerCase() === needle || k.trim().toLowerCase().replace(/\.base$/i, '') === needle.replace(/\.base$/i, ''),
+      );
+      if (key) table = related[key];
+    }
     if (table) return { rows: table.rows ?? [], columns: table.columns };
   }
-  if (opts.self && (base === opts.self.id || base === opts.self.name)) {
-    return { rows, columns };
+  if (opts.self) {
+    const needle = base.toLowerCase();
+    const selfId = String(opts.self.id ?? '').trim().toLowerCase();
+    const selfName = String(opts.self.name ?? '').trim().toLowerCase();
+    if ((selfId && needle === selfId) || (selfName && needle === selfName)) {
+      return { rows, columns };
+    }
   }
   return null;
 }

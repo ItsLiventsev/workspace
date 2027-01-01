@@ -37,6 +37,9 @@ import {
   type SelectionState,
 } from '../core/blockselection';
 import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
+import { parseBaseEmbed } from '../core/db2';
+import { renderBaseEmbedHtml } from '../core/baseEmbed';
+import { collectRelatedTables } from '../core/dbLinks';
 import { DatabaseBlock } from './DatabaseBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { TableBlock } from './TableBlock';
@@ -46,7 +49,14 @@ import { Icon } from './Icon';
 import { addComment, commentAtOffset, openComments } from '../core/comments';
 import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
 import { renderMathBlock } from '../core/math';
-import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from '../core/live';
+import {
+  buildPageVars,
+  parseLogLines,
+  parseMetricSpec,
+  renderLineChartSvg,
+  renderSparklineSvg,
+  substituteVars,
+} from '../core/live';
 import {
   addColumn as addColumnCol,
   createColumnsModel,
@@ -66,6 +76,8 @@ export interface BlockEditorProps {
   page: Page;
   /** Все страницы — для @-упоминаний и встраивания ![[Страница]]. */
   pages?: Page[];
+  /** Sidecar-файлы `.base` (имя/путь → JSON) для встраиваний `![[Имя.base#View]]`. */
+  baseFiles?: Record<string, string>;
   onChange: (next: Page) => void;
   onBack: () => void;
   onHistory: () => void;
@@ -957,13 +969,16 @@ function TagsBlock({
 /** Живой блок-показатель: JSON со значением/историей и inline SVG-график. */
 function MetricBlock({
   block,
+  vars,
   onPatch,
 }: {
   block: Block;
+  vars: Record<string, string>;
   onPatch: (patch: Partial<Block>) => void;
 }) {
   const text = block.text ?? '';
-  const spec = parseMetricSpec(text);
+  const rendered = substituteVars(text, vars);
+  const spec = parseMetricSpec(rendered);
   let chart = '';
   let title = '';
   let valueText = '';
@@ -977,7 +992,7 @@ function MetricBlock({
           ? renderSparklineSvg(spec.history)
           : '';
   } else {
-    const series = parseLogLines(text);
+    const series = parseLogLines(rendered);
     if (series.length >= 2) {
       chart = renderLineChartSvg(series);
       title = 'Лог';
@@ -1239,6 +1254,7 @@ function CodeBlock({
 export function BlockEditor({
   page,
   pages,
+  baseFiles,
   onChange,
   onBack,
   onHistory,
@@ -1330,6 +1346,8 @@ export function BlockEditor({
   const pastePlainRef = useRef(false);
 
   const blocks = page.blocks;
+  const pageVars = buildPageVars(page);
+  const relatedTables = collectRelatedTables(pages ?? [page]);
   const comments = page.comments ?? [];
   const openCount = openComments(page).length;
   // Актуальное состояние мультивыбора (без устаревших id после удаления/перестановки блоков).
@@ -2345,7 +2363,7 @@ export function BlockEditor({
     setIconPicker({ x: r ? r.left : 40, y: r ? r.bottom + 6 : 80 });
   };
 
-  const previewHtml = preview ? renderPageHtml(page, { pages }) : '';
+  const previewHtml = preview ? renderPageHtml(page, { pages, baseFiles }) : '';
 
   const blockMenuItems = (): CtxItem[] => {
     if (!blockMenu) return [];
@@ -3064,6 +3082,17 @@ export function BlockEditor({
               embedMatch && block.type !== 'code' && block.type !== 'canvas'
                 ? findPageByTitle(pages ?? [], embedMatch[1])
                 : undefined;
+            const baseEmbedRef =
+              block.type !== 'code' && block.type !== 'canvas'
+                ? parseBaseEmbed((block.text ?? '').trim())
+                : null;
+            const baseEmbedHtml = baseEmbedRef
+              ? renderBaseEmbedHtml(baseEmbedRef, {
+                  pages: pages ?? [page],
+                  baseFiles,
+                  blockId: block.id,
+                })
+              : '';
 
             return (
               <div
@@ -3209,7 +3238,11 @@ export function BlockEditor({
                 )}
 
                 {block.type === 'metric' && (
-                  <MetricBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
+                  <MetricBlock
+                    block={block}
+                    vars={pageVars}
+                    onPatch={(patch) => updateBlock(block.id, patch)}
+                  />
                 )}
 
                 {block.type === 'pagebreak' && (
@@ -3255,6 +3288,7 @@ export function BlockEditor({
                 {block.type === 'db' ? (
                   <DatabaseBlock
                     db={parseDatabase(block.text) ?? createDatabase()}
+                    related={relatedTables}
                     onChange={(next) => updateBlock(block.id, { text: serializeDatabase(next) })}
                   />
                 ) : block.type === 'mermaid' ? (
@@ -3308,6 +3342,7 @@ export function BlockEditor({
                       dangerouslySetInnerHTML={{
                         __html: renderPageHtml(embedPage, {
                           pages,
+                          baseFiles,
                           depth: 1,
                           stack: [
                             (page.title ?? '').trim().toLowerCase(),
@@ -3317,6 +3352,14 @@ export function BlockEditor({
                       }}
                     />
                   </div>
+                )}
+
+                {baseEmbedRef && (
+                  <div
+                    class="block__embed block__embed--base"
+                    data-base={baseEmbedRef.name}
+                    dangerouslySetInnerHTML={{ __html: baseEmbedHtml }}
+                  />
                 )}
                   </>
                 )}

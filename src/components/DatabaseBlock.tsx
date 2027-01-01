@@ -39,6 +39,7 @@ import type {
   Db2Column,
   Db2FilterCond,
   Db2PropType,
+  Db2RelatedTable,
   Db2Row,
   Db2UiModel,
   Db2ViewType,
@@ -49,6 +50,8 @@ import type { FormField } from '../core/db2';
 
 export interface DatabaseBlockProps {
   db: Database;
+  /** Таблицы других баз vault для cross-base lookup (имя/id → строки и колонки). */
+  related?: Record<string, Db2RelatedTable>;
   onChange: (next: Database) => void;
 }
 
@@ -391,8 +394,8 @@ function FormFieldInput({ field, value, onChange }: FormFieldProps): JSX.Element
   );
 }
 
-export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element {
-  const model = dbToUi(db);
+export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JSX.Element {
+  const model = dbToUi(db, { related });
   const commit = (next: Db2UiModel): void => onChange(uiToDb(next));
 
   const [calendar, setCalendar] = useState(() => {

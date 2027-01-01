@@ -4,6 +4,7 @@
  *
  * Только чистые функции: DOM не используется, SVG собирается строками.
  */
+import type { Page } from './types';
 
 /* ------------------------------------------------------------------ */
 /* Метрики и логи                                                      */
@@ -195,6 +196,47 @@ export function substituteVars(
       return value === null || value === undefined ? match : String(value);
     },
   );
+}
+
+/** Переменные контекста страницы для подстановки `$key` в живых блоках. */
+export type PageVars = Record<string, string>;
+
+/**
+ * Строит карту переменных `$key` из контекста страницы: заголовок, id,
+ * файл, теги, даты и пользовательские свойства frontmatter. Встроенные
+ * ключи (`title`, `id`, `file`, `date`, `time`, `datetime`, `year`, `today`)
+ * не перезаписываются свойствами. `now` можно подменить для тестов.
+ */
+export function buildPageVars(page: Page | null | undefined, now: Date = new Date()): PageVars {
+  const p = page ?? ({ id: '', title: '', tags: [], blocks: [] } as unknown as Page);
+  const dt = Number.isNaN(now.getTime()) ? new Date() : now;
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const ymd = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  const hm = `${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+  const vars: PageVars = {};
+  vars.title = p.title ?? '';
+  vars.id = p.id ?? '';
+  vars.file = p.fileName ?? '';
+  vars.fileName = p.fileName ?? '';
+  vars.parent = p.parent ?? '';
+  vars.created = p.created ?? '';
+  vars.edited = p.edited ?? '';
+  vars.tags = Array.isArray(p.tags) ? p.tags.join(', ') : '';
+  vars.today = ymd;
+  vars.date = ymd;
+  vars.time = hm;
+  vars.datetime = `${ymd} ${hm}`;
+  vars.year = String(dt.getFullYear());
+  const props = p.properties && typeof p.properties === 'object' ? p.properties : {};
+  for (const [rawKey, rawValue] of Object.entries(props)) {
+    const key = String(rawKey ?? '').trim();
+    if (!key) continue;
+    const value = rawValue === null || rawValue === undefined ? '' : String(rawValue);
+    if (!Object.prototype.hasOwnProperty.call(vars, key)) vars[key] = value;
+    const lower = key.toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(vars, lower)) vars[lower] = value;
+  }
+  return vars;
 }
 
 /* ------------------------------------------------------------------ */

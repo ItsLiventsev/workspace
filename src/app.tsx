@@ -37,6 +37,7 @@ import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parseMarkdown, parsePage, serializePage } from './core/md';
 import { downloadPageMd, downloadText, downloadVaultZip } from './core/export';
 import { exportStandaloneHtml } from './core/standalone';
+import { baseFilesFromDump } from './core/baseEmbed';
 import { setTodoChecked } from './core/today';
 import { TodayPanel } from './components/TodayPanel';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
@@ -206,6 +207,7 @@ export function App() {
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
   const [view, setView] = useState<'start' | 'editor'>('start');
   const [pages, setPages] = useState<Page[]>([]);
+  const [baseFiles, setBaseFiles] = useState<Record<string, string>>({});
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [frecency, setFrecency] = useState<Record<string, FrecencyEntry>>(loadFrecency);
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
@@ -429,6 +431,12 @@ export function App() {
         list = [saved];
       }
       if (alive) setPages(list);
+      try {
+        const bases = baseFilesFromDump(await store.dump());
+        if (alive) setBaseFiles(bases);
+      } catch {
+        /* vault может не отдавать .base-файлы */
+      }
       if (alive) await loadPlugins2();
     })();
     return () => {
@@ -648,8 +656,14 @@ export function App() {
   };
 
   const reloadPages = async (): Promise<Page[]> => {
-    const list = await storeRef.current!.listPages();
+    const store = storeRef.current!;
+    const list = await store.listPages();
     setPages(list);
+    try {
+      setBaseFiles(baseFilesFromDump(await store.dump()));
+    } catch {
+      /* ignore */
+    }
     return list;
   };
 
@@ -1453,6 +1467,7 @@ export function App() {
             <BlockEditor
               page={doc.page}
               pages={pages}
+              baseFiles={baseFiles}
               onChange={applyPage}
               onBack={() => withViewTransition(() => setView('start'))}
               onHistory={() => setHistoryOpen(true)}
