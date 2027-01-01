@@ -5,6 +5,7 @@ import { createBlock, matchMarkdownShortcut, splitBlock, mergeBlocks } from '../
 import { createSketch } from '../core/sketch';
 import { SketchCanvas } from './SketchCanvas';
 import { downloadPageMd, printPage } from '../core/export';
+import { parseMarkdown } from '../core/md';
 
 export interface BlockEditorProps {
   page: Page;
@@ -63,9 +64,10 @@ interface EditableProps {
   placeholder?: string;
   onInput: (text: string) => void;
   onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
+  onPaste?: (e: JSX.TargetedClipboardEvent<HTMLDivElement>) => void;
 }
 
-function EditableBlock({ block, placeholder, onInput, onKeyDown }: EditableProps) {
+function EditableBlock({ block, placeholder, onInput, onKeyDown, onPaste }: EditableProps) {
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -90,6 +92,7 @@ function EditableBlock({ block, placeholder, onInput, onKeyDown }: EditableProps
         onInput(text);
       }}
       onKeyDown={(e) => onKeyDown(e)}
+      onPaste={(e) => onPaste?.(e)}
     />
   );
 }
@@ -202,6 +205,28 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
     }
 
     updateBlock(block.id, { text });
+  };
+
+  const handlePaste = (
+    block: Block,
+    index: number,
+    e: JSX.TargetedClipboardEvent<HTMLDivElement>,
+  ) => {
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    if (!text.includes('\n')) return; // одиночная строка — обычная вставка
+    e.preventDefault();
+    const parsed = parseMarkdown(text);
+    if (!parsed.length) return;
+    const keepCurrent = (block.text ?? '').trim() !== '';
+    const next = [
+      ...blocks.slice(0, index),
+      ...(keepCurrent ? [block] : []),
+      ...parsed,
+      ...blocks.slice(index + 1),
+    ];
+    setBlocks(next);
+    const last = parsed[parsed.length - 1];
+    setPending({ id: last.id, at: 'end' });
   };
 
   const handleKeyDown = (
@@ -345,6 +370,39 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
         onInput={(e) => onChange({ ...page, title: e.currentTarget.value })}
       />
 
+      <div class="tags">
+        {page.tags.map((t) => (
+          <span class="tag" key={t}>
+            #{t}
+            <button
+              type="button"
+              class="tag__del"
+              title="Убрать тег"
+              aria-label={`Убрать тег ${t}`}
+              onClick={() =>
+                onChange({ ...page, tags: page.tags.filter((x) => x !== t) })
+              }
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          class="tags__input"
+          placeholder="+ тег"
+          aria-label="Добавить тег"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const v = e.currentTarget.value.trim().replace(/^#/, '');
+            if (v && !page.tags.includes(v)) {
+              onChange({ ...page, tags: [...page.tags, v] });
+            }
+            e.currentTarget.value = '';
+          }}
+        />
+      </div>
+
       <div class="blocks">
         {blocks.map((block, index) => {
           const isThin = THIN_BLOCKS.includes(block.type);
@@ -411,6 +469,7 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
                   placeholder={block.type === 'p' ? 'Текст…  / — меню блоков' : undefined}
                   onInput={(text) => handleInput(block, text)}
                   onKeyDown={(e) => handleKeyDown(block, index, e)}
+                  onPaste={(e) => handlePaste(block, index, e)}
                 />
               )}
 

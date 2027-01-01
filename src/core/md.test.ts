@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePage, serializeBlock, serializePage, slugifyTitle, uniqueFileName } from './md';
+import { parseMarkdown, parsePage, serializeBlock, serializePage, slugifyTitle, uniqueFileName } from './md';
 import type { Page } from './types';
 
 const page = (): Page => ({
@@ -112,5 +112,18 @@ describe('uniqueFileName', () => {
     expect(uniqueFileName('Заметка', used)).toBe('Заметка');
     expect(uniqueFileName('Заметка', used)).toBe('Заметка 2');
     expect(uniqueFileName('Заметка', used)).toBe('Заметка 3');
+  });
+});
+
+describe('parseMarkdown', () => {
+  it('parses pasted markdown into blocks', () => {
+    const blocks = parseMarkdown(['# Заголовок', '', '- пункт', '- [ ] задача', '> цитата'].join('\n'));
+    expect(blocks.map((b) => b.type)).toEqual(['h1', 'bullets', 'todo', 'quote']);
+    expect(blocks[0].text).toBe('Заголовок');
+    expect(blocks[2].checked).toBe(false);
+  });
+
+  it('returns empty array for empty input', () => {
+    expect(parseMarkdown('')).toEqual([]);
   });
 });

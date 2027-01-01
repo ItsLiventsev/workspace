@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isThemeMode, resolveTheme, type ThemeMode } from './core/theme';
 import { createPage } from './core/blocks';
+import { newId } from './core/ids';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
 import { createLocalStore, makeDemoPage, type Store } from './core/store';
@@ -8,17 +9,21 @@ import { FolderStore, desktopApi } from './core/fsstore';
 import { loadRecent, pushRecent } from './core/recent';
 import { BlockEditor } from './components/BlockEditor';
 import { Sidebar } from './components/Sidebar';
+import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
-import { downloadVaultZip } from './core/export';
+import { downloadPageMd, downloadVaultZip } from './core/export';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
 import { syncWithWebDav } from './core/sync';
+import { canMoveTo, keyOf, type SortMode } from './core/pages';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
+const SORT_KEY = 'itsnotes.sort';
+const SIDEBAR_KEY = 'itsnotes.sidebar';
 
 const MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const LABELS: Record<ThemeMode, string> = {
@@ -26,8 +31,6 @@ const LABELS: Record<ThemeMode, string> = {
   dark: 'Тёмная',
   system: 'Системная',
 };
-
-const keyOf = (p: Page): string => p.fileName ?? p.id;
 
 function loadTheme(): ThemeMode {
   try {
@@ -45,6 +48,27 @@ function loadNavMode(): 'tree' | 'library' {
   } catch {
     return 'tree';
   }
+}
+
+function loadSort(): SortMode {
+  try {
+    const v = localStorage.getItem(SORT_KEY);
+    if (v === 'edited' || v === 'created' || v === 'title') return v;
+  } catch {
+    /* ignore */
+  }
+  return 'title';
+}
+
+function loadSidebarOpen(): boolean {
+  try {
+    const v = localStorage.getItem(SIDEBAR_KEY);
+    if (v === '0') return false;
+    if (v === '1') return true;
+  } catch {
+    /* ignore */
+  }
+  return typeof window === 'undefined' ? true : window.innerWidth > 760;
 }
 
 function systemPrefersDark(): boolean {
@@ -67,11 +91,14 @@ export function App() {
   const [pages, setPages] = useState<Page[]>([]);
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
+  const [sortMode, setSortMode] = useState<SortMode>(loadSort);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
+  const [moveTarget, setMoveTarget] = useState<Page | null>(null);
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
     return { page: p, history: createHistory(p) };
@@ -139,6 +166,22 @@ export function App() {
   }, [navMode]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(SORT_KEY, sortMode);
+    } catch {
+      /* игнорируем */
+    }
+  }, [sortMode]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? '1' : '0');
+    } catch {
+      /* игнорируем */
+    }
+  }, [sidebarOpen]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
@@ -146,6 +189,11 @@ export function App() {
       if (k === 'p') {
         e.preventDefault();
         setSearchOpen(true);
+        return;
+      }
+      if (k === 'b' && e.shiftKey) {
+        e.preventDefault();
+        setSidebarOpen((v) => !v);
         return;
       }
       if (view !== 'editor') return;
@@ -162,6 +210,23 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, [view]);
 
+  const applyTheme = (m: ThemeMode) => {
+    setMode(m);
+    // применяем синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
+    document.documentElement.dataset.theme = resolveTheme(m, systemDark);
+    try {
+      localStorage.setItem(THEME_KEY, m);
+    } catch {
+      /* игнорируем */
+    }
+  };
+
+  const reloadPages = async (): Promise<Page[]> => {
+    const list = await storeRef.current!.listPages();
+    setPages(list);
+    return list;
+  };
+
   const persist = async (p: Page) => {
     const store = storeRef.current!;
     const saved = await store.savePage(p);
@@ -173,8 +238,7 @@ export function App() {
       if (s.page.fileName === saved.fileName) return s;
       return { ...s, page: { ...s.page, fileName: saved.fileName } };
     });
-    const list = await store.listPages();
-    setPages(list);
+    await reloadPages();
   };
 
   const applyPage = (next: Page) => {
@@ -203,10 +267,18 @@ export function App() {
     });
   };
 
+  const closeSidebarOnMobile = () => {
+    try {
+      if (window.innerWidth <= 760) setSidebarOpen(false);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const openPage = (p: Page) => {
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
-    setSidebarOpen(false);
+    closeSidebarOnMobile();
     setRecent(pushRecent(keyOf(p)));
   };
 
@@ -214,8 +286,105 @@ export function App() {
     const p = createPage();
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
-    setSidebarOpen(false);
+    closeSidebarOnMobile();
   };
+
+  // ——— Операции над страницами (контекстное меню) ———
+
+  const createChild = async (parent: Page) => {
+    const child = createPage();
+    child.parent = keyOf(parent);
+    const saved = await storeRef.current!.savePage(child);
+    await reloadPages();
+    openPage(saved);
+  };
+
+  const renamePage = async (p: Page, title: string) => {
+    const t = title.trim() || 'Без названия';
+    if (t === (p.title || '')) return;
+    await storeRef.current!.savePage({ ...p, title: t, edited: new Date().toISOString() });
+    await reloadPages();
+    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
+      setDoc((s) => ({ ...s, page: { ...s.page, title: t } }));
+    }
+  };
+
+  const togglePinPage = async (p: Page) => {
+    const pinned = !p.pinned;
+    await storeRef.current!.savePage({ ...p, pinned });
+    await reloadPages();
+    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
+      setDoc((s) => ({ ...s, page: { ...s.page, pinned } }));
+    }
+  };
+
+  const movePage = async (p: Page, parentKey: string | null) => {
+    await storeRef.current!.savePage({
+      ...p,
+      parent: parentKey ?? '',
+      edited: new Date().toISOString(),
+    });
+    await reloadPages();
+    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
+      setDoc((s) => ({ ...s, page: { ...s.page, parent: parentKey ?? '' } }));
+    }
+    setMoveTarget(null);
+  };
+
+  const deletePage = async (p: Page) => {
+    const title = p.title || 'Без названия';
+    if (!window.confirm(`Удалить страницу «${title}»?`)) return;
+    await storeRef.current!.deletePage(p);
+    await reloadPages();
+    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
+  };
+
+  const duplicatePage = async (p: Page) => {
+    const now = new Date().toISOString();
+    const copy: Page = {
+      ...p,
+      id: newId('p'),
+      fileName: undefined,
+      title: `${p.title || 'Без названия'} (копия)`,
+      pinned: false,
+      created: now,
+      edited: now,
+      blocks: p.blocks.map((b) => ({
+        ...b,
+        id: newId(),
+        ...(b.type === 'canvas' ? { sketchFile: undefined } : {}),
+      })),
+    };
+    const saved = await storeRef.current!.savePage(copy);
+    await reloadPages();
+    openPage(saved);
+  };
+
+  const ctxItems: CtxItem[] = ctx
+    ? [
+        { label: 'Открыть', onClick: () => openPage(ctx.page) },
+        { label: 'Новая подстраница', onClick: () => void createChild(ctx.page) },
+        {
+          label: 'Переименовать…',
+          onClick: () => {
+            const v = window.prompt('Новое название', ctx.page.title);
+            if (v != null) void renamePage(ctx.page, v);
+          },
+        },
+        {
+          label: ctx.page.pinned ? 'Убрать из избранного' : 'В избранное',
+          onClick: () => void togglePinPage(ctx.page),
+        },
+        { label: 'Переместить в…', onClick: () => setMoveTarget(ctx.page) },
+        { label: 'Дублировать', onClick: () => void duplicatePage(ctx.page) },
+        { label: 'Скачать .md', onClick: () => downloadPageMd(ctx.page) },
+        { label: 'Удалить', danger: true, onClick: () => void deletePage(ctx.page) },
+      ]
+    : [];
+
+  const moveOptions = moveTarget
+    ? pages.filter((p) => canMoveTo(pages, moveTarget, keyOf(p)))
+    : [];
 
   const restoreSnapshot = (snap: Snapshot) => {
     const p = parsePage(snap.md, doc.page.id);
@@ -242,8 +411,7 @@ export function App() {
           return ok ? 'local' : 'remote';
         },
       });
-      const list = await store.listPages();
-      setPages(list);
+      await reloadPages();
       const parts = [`загружено ${res.uploaded}`, `скачано ${res.downloaded}`];
       if (res.skipped) parts.push(`без изменений ${res.skipped}`);
       if (res.conflicts) parts.push(`конфликтов ${res.conflicts}`);
@@ -261,6 +429,7 @@ export function App() {
           type="button"
           class="topbar__menu"
           aria-label="Показать/скрыть навигацию"
+          title="Показать/скрыть панель (Ctrl+Shift+B)"
           onClick={() => setSidebarOpen((v) => !v)}
         >
           ☰
@@ -280,9 +449,16 @@ export function App() {
         >
           ⚙
         </button>
-        <div class="theme-switch" role="group" aria-label="Оформление">
+        <div class="theme-switch" role="group" aria-label="Оформление" data-mode={mode}>
+          <span class="theme-switch__thumb" aria-hidden="true" />
           {MODES.map((m) => (
-            <button type="button" key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+            <button
+              type="button"
+              key={m}
+              class={mode === m ? 'theme-switch__btn is-active' : 'theme-switch__btn'}
+              aria-pressed={mode === m}
+              onClick={() => applyTheme(m)}
+            >
               {LABELS[m]}
             </button>
           ))}
@@ -297,8 +473,12 @@ export function App() {
             mode={navMode}
             onModeChange={setNavMode}
             recent={recent}
+            sortMode={sortMode}
+            onSortChange={setSortMode}
             onOpen={openPage}
             onNew={openNew}
+            onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
+            onCollapse={() => setSidebarOpen(false)}
           />
         </div>
 
@@ -318,7 +498,8 @@ export function App() {
                 </button>
               </div>
               <p class="start__hint">
-                Ctrl+P — поиск. Слева: дерево страниц, библиотека, избранные и недавние.
+                Ctrl+P — поиск. Слева: дерево страниц, библиотека, избранные и недавние. Правая
+                кнопка мыши на странице — меню действий.
               </p>
             </div>
           ) : (
@@ -351,6 +532,43 @@ export function App() {
         }}
         onSync={runSync}
       />
+
+      {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}
+
+      {moveTarget && (
+        <div class="search-backdrop" onMouseDown={() => setMoveTarget(null)}>
+          <div class="search" onMouseDown={(e) => e.stopPropagation()}>
+            <div class="history__head">
+              <strong>Переместить «{moveTarget.title || 'Без названия'}»</strong>
+              <button type="button" class="editor__link" onClick={() => setMoveTarget(null)}>
+                Закрыть
+              </button>
+            </div>
+            <ul class="move__list">
+              <li>
+                <button
+                  type="button"
+                  class="move__item"
+                  onClick={() => void movePage(moveTarget, null)}
+                >
+                  — В корень —
+                </button>
+              </li>
+              {moveOptions.map((p) => (
+                <li key={keyOf(p)}>
+                  <button
+                    type="button"
+                    class="move__item"
+                    onClick={() => void movePage(moveTarget, keyOf(p))}
+                  >
+                    {p.title || 'Без названия'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

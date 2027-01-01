@@ -109,8 +109,8 @@ function parseFrontmatter(md: string): { meta: Record<string, unknown>; body: st
   return { meta, body };
 }
 
-export function parsePage(md: string, id = newId('p')): Page {
-  const { meta, body } = parseFrontmatter(md);
+/** Тело markdown → массив блоков (используется в parsePage и при вставке markdown). */
+export function parseMarkdown(body: string): Block[] {
   const blocks: Block[] = [];
   const lines = body.split(/\r?\n/);
   let i = 0;
@@ -224,6 +224,13 @@ export function parsePage(md: string, id = newId('p')): Page {
     blocks.push({ id: newId(), type: 'p', text: line });
     i += 1;
   }
+
+  return blocks;
+}
+
+export function parsePage(md: string, id = newId('p')): Page {
+  const { meta, body } = parseFrontmatter(md);
+  const blocks = parseMarkdown(body);
 
   const title = typeof meta.title === 'string' && meta.title ? meta.title : 'Без названия';
   const tags = Array.isArray(meta.tags) ? (meta.tags as unknown[]).map(String) : [];
