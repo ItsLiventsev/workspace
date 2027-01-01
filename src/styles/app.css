@@ -482,3 +482,68 @@
   background: var(--hn-surface);
   color: var(--hn-ink);
 }
+
+/* WP4: библиотека страниц на стартовой */
+.library {
+  width: 100%;
+  max-width: 640px;
+  margin-top: 28px;
+  text-align: left;
+}
+
+.library__title {
+  font-family: var(--hn-display);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 10px;
+  color: var(--hn-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.library__empty {
+  color: var(--hn-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.library__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.library__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-sm);
+  background: var(--hn-surface);
+  padding: 10px 12px;
+}
+
+.library__open {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--hn-ink);
+}
+
+.library__open:hover {
+  text-decoration: underline;
+}
+
+.library__file {
+  font-family: var(--hn-mono);
+  font-size: 11.5px;
+  color: var(--hn-muted);
+  white-space: nowrap;
+}

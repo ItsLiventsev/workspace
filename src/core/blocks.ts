@@ -1,5 +1,4 @@
 import { newId } from './ids';
-import { createSketch } from './sketch';
 import type { Block, BlockType, Page } from './types';
 
 export function createBlock(type: BlockType = 'p', text = ''): Block {
@@ -53,28 +52,4 @@ export function splitBlock(block: Block, offset: number): { left: Block; right: 
 /** Склеивает текущий блок с предыдущим (Backspace в начале). */
 export function mergeBlocks(prev: Block, cur: Block): Block {
   return { ...prev, text: (prev.text ?? '') + (cur.text ?? '') };
-}
-
-export function demoPage(): Page {
-  return {
-    id: newId('p'),
-    title: 'Добро пожаловать в itsnotes',
-    tags: [],
-    blocks: [
-      createBlock('h1', 'itsnotes'),
-      createBlock(
-        'p',
-        'Печатайте / — откроется меню блоков. Работают Markdown-сокращения: # заголовок, - список, 1. нумерация, [] задача, > цитата, ``` код, --- разделитель.',
-      ),
-      createBlock('h2', 'Что уже умеет редактор'),
-      createBlock('bullets', 'Заголовки h1–h3, списки, задачи, цитаты'),
-      createBlock('bullets', 'Код, callout, разделитель'),
-      createBlock('todo', 'Попробовать меню блоков через /'),
-      createBlock('quote', 'Ctrl+Z и Ctrl+Shift+Z — отмена и повтор'),
-      createBlock('code', 'node build.mjs\nnpm test'),
-      createBlock('callout', 'Канвас для рисования — ниже. Попробуйте перо, фигуры и слои.'),
-      { ...createBlock('canvas', ''), sketch: createSketch() },
-      createBlock('divider', ''),
-    ],
-  };
 }

@@ -22,7 +22,13 @@ export interface Block {
   text: string;
   checked?: boolean;
   indent?: number;
+  /** Канвас: скетч в памяти. */
   sketch?: Sketch;
+  /** Канвас: путь к JSON-файлу скетча в сторежке. */
+  sketchFile?: string;
+  /** Изображение / PDF: путь к файлу. */
+  src?: string;
+  caption?: string;
 }
 
 export interface Page {
@@ -31,4 +37,10 @@ export interface Page {
   icon?: string;
   tags: string[];
   blocks: Block[];
+  created?: string;
+  edited?: string;
+  parent?: string;
+  pinned?: boolean;
+  /** Имя .md-файла страницы в сторежке (заголовок.md). */
+  fileName?: string;
 }

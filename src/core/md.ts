@@ -1,0 +1,241 @@
+import { newId } from './ids';
+import type { Block, Page } from './types';
+
+/** Безопасное имя файла страницы: заголовок = имя файла. */
+export function slugifyTitle(title: string): string {
+  const cleaned = (title || 'Без названия')
+    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/g, '');
+  const base = cleaned || 'Без названия';
+  return base.slice(0, 80);
+}
+
+export function uniqueFileName(base: string, used: Set<string>): string {
+  if (!used.has(base)) {
+    used.add(base);
+    return base;
+  }
+  let i = 2;
+  while (used.has(`${base} ${i}`)) i += 1;
+  const name = `${base} ${i}`;
+  used.add(name);
+  return name;
+}
+
+function yamlValue(v: unknown): string {
+  if (v === undefined || v === null) return '""';
+  if (typeof v === 'boolean' || typeof v === 'number') return String(v);
+  if (Array.isArray(v)) return `[${v.map((x) => yamlValue(x)).join(', ')}]`;
+  return JSON.stringify(String(v));
+}
+
+export function serializeBlock(b: Block): string {
+  const text = b.text ?? '';
+  const indent = '  '.repeat(b.indent ?? 0);
+  switch (b.type) {
+    case 'h1':
+      return `# ${text}`;
+    case 'h2':
+      return `## ${text}`;
+    case 'h3':
+      return `### ${text}`;
+    case 'bullets':
+      return `${indent}- ${text}`;
+    case 'ordered':
+      return `${indent}1. ${text}`;
+    case 'todo':
+      return `${indent}- [${b.checked ? 'x' : ' '}] ${text}`;
+    case 'quote':
+      return `> ${text}`;
+    case 'callout':
+      return `> [!note] ${text}`;
+    case 'code':
+      return '```\n' + text + '\n```';
+    case 'divider':
+      return '---';
+    case 'image':
+      return `![${b.caption ?? ''}](${b.src ?? ''})`;
+    case 'canvas':
+      return `<!-- itsnotes:canvas ${b.sketchFile ?? `sketches/${b.id}.json`} -->`;
+    case 'pdf':
+      return `<!-- itsnotes:pdf ${b.src ?? ''} -->`;
+    default:
+      return text;
+  }
+}
+
+export function serializePage(page: Page): string {
+  const fm = [
+    '---',
+    `title: ${yamlValue(page.title)}`,
+    `icon: ${yamlValue(page.icon ?? '')}`,
+    `tags: ${yamlValue(page.tags ?? [])}`,
+    `created: ${yamlValue(page.created ?? '')}`,
+    `edited: ${yamlValue(page.edited ?? '')}`,
+    `parent: ${yamlValue(page.parent ?? '')}`,
+    `pinned: ${yamlValue(page.pinned ?? false)}`,
+    '---',
+  ].join('\n');
+
+  const blocks = page.blocks.map(serializeBlock).filter((s) => s !== '');
+  return `${fm}\n\n${blocks.join('\n\n')}\n`;
+}
+
+function parseFrontmatter(md: string): { meta: Record<string, unknown>; body: string } {
+  if (!md.startsWith('---')) return { meta: {}, body: md };
+  const end = md.indexOf('\n---', 3);
+  if (end < 0) return { meta: {}, body: md };
+  const head = md.slice(3, end).trim();
+  const body = md.slice(end + 4).replace(/^\r?\n/, '');
+  const meta: Record<string, unknown> = {};
+  for (const line of head.split(/\r?\n/)) {
+    const m = /^([\w-]+):\s*(.*)$/.exec(line.trim());
+    if (!m) continue;
+    const key = m[1];
+    const raw = m[2].trim();
+    if (raw === 'true') meta[key] = true;
+    else if (raw === 'false') meta[key] = false;
+    else if (/^-?\d+(\.\d+)?$/.test(raw)) meta[key] = Number(raw);
+    else if (raw.startsWith('[') || raw.startsWith('"')) {
+      try {
+        meta[key] = JSON.parse(raw);
+      } catch {
+        meta[key] = raw;
+      }
+    } else meta[key] = raw;
+  }
+  return { meta, body };
+}
+
+export function parsePage(md: string, id = newId('p')): Page {
+  const { meta, body } = parseFrontmatter(md);
+  const blocks: Block[] = [];
+  const lines = body.split(/\r?\n/);
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i] ?? '';
+    if (line.trim() === '') {
+      i += 1;
+      continue;
+    }
+
+    if (line.startsWith('```')) {
+      const buf: string[] = [];
+      i += 1;
+      while (i < lines.length && !lines[i].startsWith('```')) {
+        buf.push(lines[i]);
+        i += 1;
+      }
+      i += 1;
+      blocks.push({ id: newId(), type: 'code', text: buf.join('\n') });
+      continue;
+    }
+
+    const trimmed = line.trim();
+
+    const canvas = /^<!--\s*itsnotes:canvas\s+(.+?)\s*-->$/.exec(trimmed);
+    if (canvas) {
+      blocks.push({ id: newId(), type: 'canvas', text: '', sketchFile: canvas[1] });
+      i += 1;
+      continue;
+    }
+
+    const pdf = /^<!--\s*itsnotes:pdf\s+(.+?)\s*-->$/.exec(trimmed);
+    if (pdf) {
+      blocks.push({ id: newId(), type: 'pdf', text: '', src: pdf[1] });
+      i += 1;
+      continue;
+    }
+
+    const img = /^!\[(.*?)\]\((.*?)\)$/.exec(trimmed);
+    if (img) {
+      blocks.push({ id: newId(), type: 'image', text: '', caption: img[1], src: img[2] });
+      i += 1;
+      continue;
+    }
+
+    if (trimmed === '---') {
+      blocks.push({ id: newId(), type: 'divider', text: '' });
+      i += 1;
+      continue;
+    }
+
+    const h = /^(#{1,3})\s+(.*)$/.exec(line);
+    if (h) {
+      blocks.push({ id: newId(), type: (`h${h[1].length}`) as Block['type'], text: h[2] });
+      i += 1;
+      continue;
+    }
+
+    const todo = /^(\s*)[-*]\s+\[([ xX])\]\s?(.*)$/.exec(line);
+    if (todo) {
+      blocks.push({
+        id: newId(),
+        type: 'todo',
+        text: todo[3],
+        checked: todo[2].toLowerCase() === 'x',
+        indent: Math.floor(todo[1].length / 2),
+      });
+      i += 1;
+      continue;
+    }
+
+    const bullets = /^(\s*)[-*]\s+(.*)$/.exec(line);
+    if (bullets) {
+      blocks.push({
+        id: newId(),
+        type: 'bullets',
+        text: bullets[2],
+        indent: Math.floor(bullets[1].length / 2),
+      });
+      i += 1;
+      continue;
+    }
+
+    const ordered = /^(\s*)\d+[.)]\s+(.*)$/.exec(line);
+    if (ordered) {
+      blocks.push({
+        id: newId(),
+        type: 'ordered',
+        text: ordered[2],
+        indent: Math.floor(ordered[1].length / 2),
+      });
+      i += 1;
+      continue;
+    }
+
+    const callout = /^>\s*\[!note\]\s?(.*)$/i.exec(line);
+    if (callout) {
+      blocks.push({ id: newId(), type: 'callout', text: callout[1] });
+      i += 1;
+      continue;
+    }
+
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (quote) {
+      blocks.push({ id: newId(), type: 'quote', text: quote[1] });
+      i += 1;
+      continue;
+    }
+
+    blocks.push({ id: newId(), type: 'p', text: line });
+    i += 1;
+  }
+
+  const title = typeof meta.title === 'string' && meta.title ? meta.title : 'Без названия';
+  const tags = Array.isArray(meta.tags) ? (meta.tags as unknown[]).map(String) : [];
+  return {
+    id,
+    title,
+    icon: typeof meta.icon === 'string' ? meta.icon : undefined,
+    tags,
+    blocks: blocks.length ? blocks : [{ id: newId(), type: 'p', text: '' }],
+    created: typeof meta.created === 'string' ? meta.created : undefined,
+    edited: typeof meta.edited === 'string' ? meta.edited : undefined,
+    parent: typeof meta.parent === 'string' ? meta.parent : undefined,
+    pinned: meta.pinned === true,
+  };
+}

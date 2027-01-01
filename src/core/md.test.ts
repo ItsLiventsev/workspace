@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { parsePage, serializeBlock, serializePage, slugifyTitle, uniqueFileName } from './md';
+import type { Page } from './types';
+
+const page = (): Page => ({
+  id: 'p1',
+  title: 'Заметка о чём-то',
+  tags: ['работа', 'личное'],
+  created: '2027-01-01T12:00:00+03:00',
+  edited: '2027-01-01T12:30:00+03:00',
+  pinned: true,
+  blocks: [
+    { id: '1', type: 'h1', text: 'Заголовок' },
+    { id: '2', type: 'p', text: 'Обычный текст' },
+    { id: '3', type: 'bullets', text: 'пункт' },
+    { id: '4', type: 'ordered', text: 'первый' },
+    { id: '5', type: 'todo', text: 'сделать', checked: true },
+    { id: '6', type: 'quote', text: 'цитата' },
+    { id: '7', type: 'callout', text: 'важное' },
+    { id: '8', type: 'code', text: 'npm test' },
+    { id: '9', type: 'divider', text: '' },
+    { id: '10', type: 'canvas', text: '', sketchFile: 'sketches/abc.json' },
+    { id: '11', type: 'image', text: '', caption: 'схема', src: 'files/scheme.png' },
+    { id: '12', type: 'pdf', text: '', src: 'pdf/scan.pdf' },
+  ],
+});
+
+describe('serializeBlock', () => {
+  it('writes each block type as markdown', () => {
+    const p = page();
+    expect(serializeBlock(p.blocks[0])).toBe('# Заголовок');
+    expect(serializeBlock(p.blocks[2])).toBe('- пункт');
+    expect(serializeBlock(p.blocks[3])).toBe('1. первый');
+    expect(serializeBlock(p.blocks[4])).toBe('- [x] сделать');
+    expect(serializeBlock(p.blocks[5])).toBe('> цитата');
+    expect(serializeBlock(p.blocks[6])).toBe('> [!note] важное');
+    expect(serializeBlock(p.blocks[7])).toBe('```\nnpm test\n```');
+    expect(serializeBlock(p.blocks[8])).toBe('---');
+    expect(serializeBlock(p.blocks[9])).toBe('<!-- itsnotes:canvas sketches/abc.json -->');
+    expect(serializeBlock(p.blocks[10])).toBe('![схема](files/scheme.png)');
+    expect(serializeBlock(p.blocks[11])).toBe('<!-- itsnotes:pdf pdf/scan.pdf -->');
+  });
+});
+
+describe('serializePage / parsePage', () => {
+  it('starts with frontmatter', () => {
+    const md = serializePage(page());
+    expect(md.startsWith('---\n')).toBe(true);
+    expect(md).toContain('title: "Заметка о чём-то"');
+    expect(md).toContain('tags: ["работа", "личное"]');
+    expect(md).toContain('pinned: true');
+  });
+
+  it('round-trips through parsePage', () => {
+    const md = serializePage(page());
+    const back = parsePage(md);
+    expect(back.title).toBe('Заметка о чём-то');
+    expect(back.tags).toEqual(['работа', 'личное']);
+    expect(back.pinned).toBe(true);
+    expect(back.created).toBe('2027-01-01T12:00:00+03:00');
+    const types = back.blocks.map((b) => b.type);
+    expect(types).toEqual([
+      'h1',
+      'p',
+      'bullets',
+      'ordered',
+      'todo',
+      'quote',
+      'callout',
+      'code',
+      'divider',
+      'canvas',
+      'image',
+      'pdf',
+    ]);
+    const todo = back.blocks[4];
+    expect(todo.checked).toBe(true);
+    expect(back.blocks[9].sketchFile).toBe('sketches/abc.json');
+    expect(back.blocks[11].src).toBe('pdf/scan.pdf');
+  });
+
+  it('keeps text with colons and quotes intact', () => {
+    const md = serializePage({
+      id: 'p2',
+      title: 'Кейс: "автотест"',
+      tags: [],
+      blocks: [{ id: '1', type: 'p', text: 'Время: 12:30, кто: я' }],
+    });
+    const back = parsePage(md);
+    expect(back.title).toBe('Кейс: "автотест"');
+    expect(back.blocks[0].text).toBe('Время: 12:30, кто: я');
+  });
+
+  it('reads a hand-written markdown page without frontmatter', () => {
+    const back = parsePage('# Заголовок\n\nТекст\n\n- [ ] задача\n\n- пункт');
+    expect(back.title).toBe('Без названия');
+    expect(back.blocks.map((b) => b.type)).toEqual(['h1', 'p', 'todo', 'bullets']);
+  });
+});
+
+describe('slugifyTitle', () => {
+  it('removes forbidden file-name characters', () => {
+    expect(slugifyTitle('Кейс: "a/b"?')).toBe('Кейс a b');
+    expect(slugifyTitle('  точки...  ')).toBe('точки');
+    expect(slugifyTitle('')).toBe('Без названия');
+  });
+});
+
+describe('uniqueFileName', () => {
+  it('deduplicates names', () => {
+    const used = new Set<string>();
+    expect(uniqueFileName('Заметка', used)).toBe('Заметка');
+    expect(uniqueFileName('Заметка', used)).toBe('Заметка 2');
+    expect(uniqueFileName('Заметка', used)).toBe('Заметка 3');
+  });
+});
