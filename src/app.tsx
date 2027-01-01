@@ -426,9 +426,11 @@ export function App() {
   };
 
   const applyPage = (next: Page) => {
-    // Переякориваем цитаты комментариев, если текст блока поправили: комментарий
-    // следует за сохранившимся фрагментом, а не «повисает» на старом месте.
-    const fixed = reanchorComments(next);
+    // Переякориваем цитаты комментариев при правке текста, но без «усечения»
+    // по сохранившимся словам: при посимвольном вводе цитата может временно не
+    // находиться, и приближённый поиск обрезал бы её. Приближённое переякоривание
+    // выполняется один раз при открытии страницы (openPage).
+    const fixed = reanchorComments(next, { approximate: false });
     const stamped: Page = { ...fixed, edited: new Date().toISOString() };
     setDoc((s) => ({ page: stamped, history: pushHistory(s.history, stamped) }));
     void persist(stamped);
@@ -463,12 +465,15 @@ export function App() {
   };
 
   const openPage = (p: Page, opts?: { commentId?: string | null }) => {
+    // Приближённое переякоривание комментариев — один раз при открытии страницы,
+    // когда текст стабилен (при вводе в редакторе оно отключено).
+    const page = reanchorComments(p);
     withViewTransition(() => {
-      setDoc({ page: p, history: createHistory(p) });
+      setDoc({ page, history: createHistory(page) });
       setView('editor');
       closeSidebarOnMobile();
-      setRecent(pushRecent(keyOf(p)));
-      setFrecency(recordVisit(keyOf(p)));
+      setRecent(pushRecent(keyOf(page)));
+      setFrecency(recordVisit(keyOf(page)));
       const cid = opts?.commentId ?? null;
       setActiveCommentId(cid);
       if (cid) {

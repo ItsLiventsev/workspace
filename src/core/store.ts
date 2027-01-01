@@ -67,6 +67,8 @@ function writeFiles(files: Record<string, string>): void {
  */
 export class LocalStore implements Store {
   readonly kind = 'local';
+  /** Имя файла, уже выделенное новой странице в этой сессии (page.id → fileName). */
+  private assigned = new Map<string, string>();
 
   private hydrate(page: Page, fileName: string): Page {
     const files = readFiles();
@@ -106,20 +108,19 @@ export class LocalStore implements Store {
 
     const md = serializePage({ ...page, title, blocks });
 
-    const idx = all.findIndex(
-      (p) => p.fileName === page.fileName || p.fileName === `${title}.md`,
-    );
-
-    let fileName: string;
-    if (page.fileName) {
-      fileName = page.fileName;
-    } else if (idx >= 0) {
-      fileName = all[idx].fileName;
-    } else {
+    // Новая страница (без fileName) всегда получает свободное имя файла:
+    // раньше две страницы «Без названия» перезаписывали один и тот же файл.
+    // Повторное сохранение той же новой страницы до присвоения fileName
+    // переиспользует уже выделенное имя через карту assigned.
+    let fileName = page.fileName;
+    if (!fileName) fileName = this.assigned.get(page.id);
+    if (!fileName) {
       const used = new Set(all.map((p) => p.fileName.replace(/\.md$/i, '')));
       fileName = `${uniqueFileName(title, used)}.md`;
     }
+    if (page.id) this.assigned.set(page.id, fileName);
 
+    const idx = all.findIndex((p) => p.fileName === fileName);
     const stored: StoredPage = { fileName, md };
     if (idx >= 0) all[idx] = stored;
     else all.push(stored);
@@ -135,6 +136,7 @@ export class LocalStore implements Store {
         p.fileName !== page.fileName && p.fileName !== `${slugifyTitle(page.title)}.md`,
     );
     writeAll(all);
+    if (page.id) this.assigned.delete(page.id);
   }
 
   async dump(): Promise<Record<string, string>> {

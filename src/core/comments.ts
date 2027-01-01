@@ -63,8 +63,12 @@ export function approximateQuoteRange(text: string, quote: string): QuoteRange |
  * больше не находится, но сохранился похожий фрагмент — цитата обновляется
  * под фактический текст (и подсветка снова работает). Возвращает страницу
  * без изменений, если переякоривать нечего.
+ *
+ * `approximate: false` отключает усечение цитаты по сохранившимся словам —
+ * используется при вводе текста в редакторе, чтобы промежуточный набор не
+ * «обрезал» цитату; приближённое переякоривание выполняется при открытии страницы.
  */
-export function reanchorComments(page: Page): Page {
+export function reanchorComments(page: Page, opts: { approximate?: boolean } = {}): Page {
   const list = commentsOf(page);
   if (!list.length) return page;
   const blocks = page.blocks ?? [];
@@ -74,6 +78,14 @@ export function reanchorComments(page: Page): Page {
     const block = blocks.find((b) => b.id === c.blockId);
     if (!block) return c;
     const text = block.text ?? '';
+    const exact = findQuoteRange(text, c.quote);
+    if (exact) {
+      const matched = text.slice(exact.start, exact.end);
+      if (matched === c.quote) return c;
+      changed = true;
+      return { ...c, quote: matched };
+    }
+    if (opts.approximate === false) return c;
     const r = approximateQuoteRange(text, c.quote);
     if (!r) return c;
     const matched = text.slice(r.start, r.end);

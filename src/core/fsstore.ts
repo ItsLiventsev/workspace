@@ -23,6 +23,8 @@ export function desktopApi(): ItsnotesDesktopApi | null {
 /** Файловое хранилище Electron: папка vault на диске (pages/*.md + sketches/*.json). */
 export class FolderStore implements Store {
   readonly kind = 'folder';
+  /** Имя файла, уже выделенное новой странице в этой сессии (page.id → fileName). */
+  private assigned = new Map<string, string>();
 
   constructor(
     private root: string,
@@ -69,14 +71,15 @@ export class FolderStore implements Store {
     const title = slugifyTitle(page.title || 'Без названия');
     const names = await this.listMdNames();
 
+    // Новая страница всегда получает свободное имя файла: совпадение названий
+    // («Без названия», «Встреча» и т.п.) не должно перезаписывать чужой файл.
     let fileName = page.fileName;
+    if (!fileName) fileName = this.assigned.get(page.id);
     if (!fileName) {
-      if (names.includes(`${title}.md`)) fileName = `${title}.md`;
-      else {
-        const used = new Set(names.map((n) => n.replace(/\.md$/i, '')));
-        fileName = `${uniqueFileName(title, used)}.md`;
-      }
+      const used = new Set(names.map((n) => n.replace(/\.md$/i, '')));
+      fileName = `${uniqueFileName(title, used)}.md`;
     }
+    if (page.id) this.assigned.set(page.id, fileName);
 
     const blocks = page.blocks.map((b) => {
       if (b.type === 'canvas' && b.sketch) {

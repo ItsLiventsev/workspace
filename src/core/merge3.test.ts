@@ -109,12 +109,14 @@ describe('merge3: трёхстороннее слияние', () => {
     expect(res.text).toBe(base);
   });
 
-  it('конфликт при вставке внутрь изменённого диапазона', () => {
-    const local = 'a\nX\nc';
-    const remote = 'a\nX\nY\nc';
+  it('вставки в одну позицию с разным текстом дают конфликт', () => {
+    // LCS сохраняет строку «c», поэтому обе правки — вставки перед ней (start=end=2).
+    const local = 'a\nb\nX\nc';
+    const remote = 'a\nb\nY\nc';
     const res = merge3('a\nb\nc', local, remote);
-    // Обе стороны изменили строку 1 по-разному (удаление b и вставка X/Y) — возможен конфликт.
-    expect(res.conflicts.length).toBeGreaterThanOrEqual(0);
+    expect(res.clean).toBe(false);
+    expect(res.conflicts).toHaveLength(1);
+    expect(res.conflicts[0]).toMatchObject({ start: 2, end: 2, local: 'X', remote: 'Y' });
   });
 });
 

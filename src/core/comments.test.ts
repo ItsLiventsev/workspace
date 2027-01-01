@@ -214,6 +214,29 @@ describe('comments: переякоривание цитат после прав�
     expect(commentAnchorLost(edited, c)).toBe(true);
     expect(commentAnchorLost(p, { ...c, blockId: 'нет' })).toBe(true);
   });
+
+  it('reanchorComments с approximate:false не усекает цитату при вводе текста', () => {
+    let p = addComment(page(), { blockId: 'b1', quote: 'Второе предложение про важное', text: 'к' });
+    p = {
+      ...p,
+      blocks: p.blocks.map((b) =>
+        b.id === 'b1' ? { ...b, text: 'Первое предложение. Второе предложение про очень важное.' } : b,
+      ),
+    };
+    // При вводе (approximate:false) цитата остаётся прежней и не «обрезается».
+    const duringTyping = reanchorComments(p, { approximate: false });
+    expect(duringTyping).toBe(p);
+    expect(duringTyping.comments![0].quote).toBe('Второе предложение про важное');
+    // При открытии страницы (approximate по умолчанию) — приближённое переякоривание.
+    const onOpen = reanchorComments(p);
+    expect(onOpen.comments![0].quote).toBe('Второе предложение про');
+  });
+
+  it('reanchorComments с approximate:false всё же уточняет регистр/пробелы точного совпадения', () => {
+    const p = addComment(page(), { blockId: 'b1', quote: 'второе   предложение', text: 'к' });
+    const next = reanchorComments(p, { approximate: false });
+    expect(next.comments![0].quote).toBe('Второе предложение');
+  });
 });
 
 describe('comments: deep-link', () => {
