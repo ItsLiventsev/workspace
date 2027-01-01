@@ -39,3 +39,79 @@ export function allTags(pages: Page[]): string[] {
   for (const p of pages) for (const t of p.tags ?? []) set.add(t);
   return [...set].sort((a, b) => a.localeCompare(b, 'ru'));
 }
+
+export interface SearchMatch {
+  where: 'title' | 'text' | 'tag';
+  snippet: string;
+  blockId?: string;
+}
+
+export interface SearchGroup {
+  page: Page;
+  matches: SearchMatch[];
+}
+
+export interface SearchGroupsResult {
+  groups: SearchGroup[];
+  total: number;
+}
+
+export function makeSnippet(text: string, query: string, radius = 40): string {
+  const limit = 2 * radius;
+  if (!query) return text.slice(0, limit);
+  const idx = text.toLowerCase().indexOf(query.toLowerCase());
+  if (idx === -1) return text.slice(0, limit);
+  const start = Math.max(0, idx - radius);
+  const end = Math.min(text.length, idx + query.length + radius);
+  const prefix = idx - radius > 0 ? '…' : '';
+  const suffix = idx + query.length + radius < text.length ? '…' : '';
+  return prefix + text.slice(start, end) + suffix;
+}
+
+export function searchGroups(
+  pages: Page[],
+  query: string,
+  opts?: { tag?: string },
+): SearchGroupsResult {
+  const raw = query.trim();
+  const q = raw.toLowerCase();
+  const list = pages.filter((p) => !opts?.tag || (p.tags ?? []).includes(opts.tag));
+  if (!q) {
+    const groups = list.map((p) => ({
+      page: p,
+      matches: [{ where: 'title' as const, snippet: p.title }],
+    }));
+    return { groups, total: groups.length };
+  }
+
+  const groups: SearchGroup[] = [];
+  let total = 0;
+  for (const page of list) {
+    const matches: SearchMatch[] = [];
+    if ((page.title ?? '').toLowerCase().includes(q)) {
+      matches.push({ where: 'title', snippet: page.title });
+    }
+    const seenBlocks = new Set<string>();
+    for (const b of page.blocks) {
+      const text = b.text ?? '';
+      if (!text.toLowerCase().includes(q)) continue;
+      if (seenBlocks.has(b.id)) continue;
+      seenBlocks.add(b.id);
+      matches.push({ where: 'text', snippet: makeSnippet(text, raw), blockId: b.id });
+    }
+    const matchedTags = (page.tags ?? []).filter((t) => t.toLowerCase().includes(q));
+    if (matchedTags.length > 0) {
+      matches.push({ where: 'tag', snippet: matchedTags.join(', ') });
+    }
+    if (matches.length > 0) {
+      groups.push({ page, matches });
+      total += matches.length;
+    }
+  }
+  groups.sort((a, b) => {
+    const aTitle = a.matches.some((m) => m.where === 'title') ? 1 : 0;
+    const bTitle = b.matches.some((m) => m.where === 'title') ? 1 : 0;
+    return bTitle - aTitle;
+  });
+  return { groups, total };
+}

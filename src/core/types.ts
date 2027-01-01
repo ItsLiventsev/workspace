@@ -1,4 +1,4 @@
-import type { Sketch } from './sketch';
+﻿import type { Sketch } from './sketch';
 
 export type BlockType =
   | 'p'
@@ -14,7 +14,8 @@ export type BlockType =
   | 'divider'
   | 'image'
   | 'canvas'
-  | 'pdf';
+  | 'pdf'
+  | 'table';
 
 export interface Block {
   id: string;

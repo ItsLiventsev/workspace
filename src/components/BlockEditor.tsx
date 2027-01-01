@@ -6,6 +6,8 @@ import { createSketch } from '../core/sketch';
 import { SketchCanvas } from './SketchCanvas';
 import { downloadPageMd, printPage } from '../core/export';
 import { parseMarkdown } from '../core/md';
+import { renderPageHtml } from '../core/render';
+import { keyOf } from '../core/pages';
 
 export interface BlockEditorProps {
   page: Page;
@@ -14,6 +16,11 @@ export interface BlockEditorProps {
   onNewPage: () => void;
   onHistory: () => void;
   onExportZip: () => void;
+  /** Страницы, ссылающиеся на текущую через [[…]] (обратные ссылки). */
+  backlinks?: Page[];
+  onOpenPage?: (p: Page) => void;
+  /** Переход по wiki-ссылке [[…]] из режима просмотра. */
+  onWikiClick?: (title: string) => void;
 }
 
 const MENU_ITEMS: { type: BlockType; label: string }[] = [
@@ -27,6 +34,7 @@ const MENU_ITEMS: { type: BlockType; label: string }[] = [
   { type: 'quote', label: 'Цитата' },
   { type: 'code', label: 'Код' },
   { type: 'callout', label: 'Заметка (callout)' },
+  { type: 'table', label: 'Таблица' },
   { type: 'divider', label: 'Разделитель' },
   { type: 'image', label: 'Изображение' },
   { type: 'canvas', label: 'Канвас' },
@@ -34,6 +42,8 @@ const MENU_ITEMS: { type: BlockType; label: string }[] = [
 ];
 
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
+
+const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
 type MenuState = { blockId: string; query: string; active: number } | null;
 type PendingFocus = { id: string; at: 'start' | 'end' } | null;
@@ -122,10 +132,21 @@ function SlashMenu({ items, active, onPick }: SlashMenuProps) {
   );
 }
 
-export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onExportZip }: BlockEditorProps) {
+export function BlockEditor({
+  page,
+  onChange,
+  onBack,
+  onNewPage,
+  onHistory,
+  onExportZip,
+  backlinks,
+  onOpenPage,
+  onWikiClick,
+}: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
   const [pending, setPending] = useState<PendingFocus>(null);
   const [dragId, setDragId] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
 
   const blocks = page.blocks;
 
@@ -155,6 +176,10 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
   const pickMenu = (block: Block, type: BlockType) => {
     setMenu(null);
     const idx = blocks.findIndex((b) => b.id === block.id);
+    if (type === 'table') {
+      updateBlock(block.id, { type, text: TABLE_DEFAULT });
+      return;
+    }
     if (THIN_BLOCKS.includes(type)) {
       const after = createBlock('p');
       const converted: Block = {
@@ -320,6 +345,25 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
     setBlocks(next);
   };
 
+  const headings = blocks.filter(
+    (b) => (b.type === 'h1' || b.type === 'h2' || b.type === 'h3') && (b.text ?? '').trim() !== '',
+  );
+  const previewHtml = preview ? renderPageHtml(page) : '';
+
+  const scrollToBlock = (id: string) => {
+    const el = document.querySelector<HTMLElement>(`[data-block-id="${id}"]`);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const handlePreviewClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    const a = target?.closest?.('a[data-wiki]') as HTMLAnchorElement | null;
+    if (!a) return;
+    e.preventDefault();
+    const title = a.getAttribute('data-wiki') ?? '';
+    if (title) onWikiClick?.(title);
+  };
+
   const numbers = new Map<string, number>();
   let orderedCounter = 0;
   for (const b of blocks) {
@@ -349,6 +393,14 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
           Новая страница
         </button>
         <span class="editor__spacer" />
+        <button
+          type="button"
+          class={preview ? 'editor__link is-active' : 'editor__link'}
+          title="Переключить режим просмотра (рендер markdown)"
+          onClick={() => setPreview((v) => !v)}
+        >
+          {preview ? 'Редактировать' : 'Просмотр'}
+        </button>
         <button type="button" class="editor__link" title="Скачать текущую страницу в Markdown" onClick={() => downloadPageMd(page)}>
           MD
         </button>
@@ -403,6 +455,46 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
         />
       </div>
 
+      {headings.length >= 2 && (
+        <details class="toc" open>
+          <summary class="toc__summary">
+            Оглавление <span class="toc__count">{headings.length}</span>
+          </summary>
+          <ol class="toc__list">
+            {headings.map((b) => (
+              <li key={b.id} class={`toc__item toc__item--${b.type}`}>
+                <button type="button" class="toc__link" onClick={() => scrollToBlock(b.id)}>
+                  {b.text}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
+
+      {backlinks && backlinks.length > 0 && (
+        <div class="backlinks">
+          <span class="backlinks__label">Упоминается в:</span>
+          {backlinks.map((p) => (
+            <button
+              type="button"
+              key={keyOf(p)}
+              class="backlinks__link"
+              onClick={() => onOpenPage?.(p)}
+            >
+              {p.title || 'Без названия'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {preview ? (
+        <div
+          class="preview"
+          onClick={handlePreviewClick}
+          dangerouslySetInnerHTML={{ __html: previewHtml }}
+        />
+      ) : (
       <div class="blocks">
         {blocks.map((block, index) => {
           const isThin = THIN_BLOCKS.includes(block.type);
@@ -463,14 +555,25 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
 
               {block.type === 'callout' && <span class="block__callout-icon">💡</span>}
 
-              {!isThin && (
-                <EditableBlock
-                  block={block}
-                  placeholder={block.type === 'p' ? 'Текст…  / — меню блоков' : undefined}
-                  onInput={(text) => handleInput(block, text)}
-                  onKeyDown={(e) => handleKeyDown(block, index, e)}
-                  onPaste={(e) => handlePaste(block, index, e)}
+              {block.type === 'table' ? (
+                <textarea
+                  class="block__table"
+                  spellcheck={false}
+                  rows={Math.max(3, (block.text ?? '').split('\n').length)}
+                  value={block.text ?? ''}
+                  placeholder={'| a | b |\n| --- | --- |\n|  |  |'}
+                  onInput={(e) => updateBlock(block.id, { text: e.currentTarget.value })}
                 />
+              ) : (
+                !isThin && (
+                  <EditableBlock
+                    block={block}
+                    placeholder={block.type === 'p' ? 'Текст…  / — меню блоков' : undefined}
+                    onInput={(text) => handleInput(block, text)}
+                    onKeyDown={(e) => handleKeyDown(block, index, e)}
+                    onPaste={(e) => handlePaste(block, index, e)}
+                  />
+                )
               )}
 
               {menu && menu.blockId === block.id && (
@@ -484,6 +587,7 @@ export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onEx
           );
         })}
       </div>
+      )}
     </div>
   );
 }

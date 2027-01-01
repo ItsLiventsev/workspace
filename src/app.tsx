@@ -19,6 +19,8 @@ import { downloadPageMd, downloadVaultZip } from './core/export';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
 import { syncWithWebDav } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
+import { TEMPLATES, createPageFromTemplate } from './core/templates';
+import { backlinksOf, findPageByTitle } from './core/wiki';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
@@ -282,11 +284,32 @@ export function App() {
     setRecent(pushRecent(keyOf(p)));
   };
 
-  const openNew = () => {
-    const p = createPage();
+  const openNew = (templateId?: string) => {
+    const now = new Date().toISOString();
+    const p = templateId ? createPageFromTemplate(templateId, now) : createPage();
+    if (!templateId) {
+      p.created = now;
+      p.edited = now;
+    }
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
     closeSidebarOnMobile();
+  };
+
+  /** Переход по wiki-ссылке [[…]]: открыть существующую или создать новую страницу. */
+  const openWiki = async (title: string) => {
+    const found = findPageByTitle(pages, title);
+    if (found) {
+      openPage(found);
+      return;
+    }
+    const now = new Date().toISOString();
+    const p = createPage(title.trim() || 'Без названия');
+    p.created = now;
+    p.edited = now;
+    const saved = await storeRef.current!.savePage(p);
+    await reloadPages();
+    openPage(saved);
   };
 
   // ——— Операции над страницами (контекстное меню) ———
@@ -476,7 +499,7 @@ export function App() {
             sortMode={sortMode}
             onSortChange={setSortMode}
             onOpen={openPage}
-            onNew={openNew}
+            onNew={() => openNew()}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
           />
@@ -493,13 +516,29 @@ export function App() {
                 синхронизация через Яндекс.Диск или WebDAV.
               </p>
               <div class="start__actions">
-                <button type="button" class="btn btn--primary" onClick={openNew}>
+                <button type="button" class="btn btn--primary" onClick={() => openNew()}>
                   Новая страница
                 </button>
               </div>
+              <div class="start__templates">
+                <span class="start__templates-label">Шаблоны:</span>
+                {TEMPLATES.map((t) => (
+                  <button
+                    type="button"
+                    key={t.id}
+                    class="template-chip"
+                    title={t.hint}
+                    onClick={() => openNew(t.id)}
+                  >
+                    {t.title}
+                  </button>
+                ))}
+              </div>
               <p class="start__hint">
                 Ctrl+P — поиск. Слева: дерево страниц, библиотека, избранные и недавние. Правая
-                кнопка мыши на странице — меню действий.
+                кнопка мыши на странице — меню действий. В редакторе: «Просмотр» — рендер
+                markdown, <code>[[Страница]]</code> — wiki-ссылка, <code>| a | b |</code> —
+                таблица.
               </p>
             </div>
           ) : (
@@ -507,9 +546,12 @@ export function App() {
               page={doc.page}
               onChange={applyPage}
               onBack={() => setView('start')}
-              onNewPage={openNew}
+              onNewPage={() => openNew()}
               onHistory={() => setHistoryOpen(true)}
               onExportZip={() => void exportZip()}
+              backlinks={backlinksOf(pages, doc.page)}
+              onOpenPage={openPage}
+              onWikiClick={(t) => void openWiki(t)}
             />
           )}
         </main>

@@ -1,7 +1,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
-import { allTags, searchPages, type SearchHit } from '../core/search';
+import { allTags, searchGroups, type SearchGroup, type SearchMatch } from '../core/search';
 
 export interface SearchDialogProps {
   pages: Page[];
@@ -11,6 +11,25 @@ export interface SearchDialogProps {
 }
 
 const keyOf = (p: Page): string => p.fileName ?? p.id;
+
+function plural(n: number, one: string, few: string, many: string): string {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+function matchLabel(m: SearchMatch): string {
+  if (m.where === 'title') return 'заголовок';
+  if (m.where === 'tag') return `тег: ${m.snippet}`;
+  return m.snippet;
+}
+
+interface FlatRow {
+  page: Page;
+  match: SearchMatch;
+}
 
 export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps) {
   const [q, setQ] = useState('');
@@ -30,12 +49,19 @@ export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps
   if (!open) return null;
 
   const tags = allTags(pages);
-  const hits: SearchHit[] = searchPages(pages, q, tag ? { tag } : undefined);
+  const { groups, total } = searchGroups(pages, q, tag ? { tag } : undefined);
+
+  const rows: FlatRow[] = [];
+  const groupStarts: { group: SearchGroup; start: number }[] = [];
+  for (const g of groups) {
+    groupStarts.push({ group: g, start: rows.length });
+    for (const m of g.matches) rows.push({ page: g.page, match: m });
+  }
 
   const pick = (i: number) => {
-    const h = hits[i];
-    if (h) {
-      onOpen(h.page);
+    const r = rows[i];
+    if (r) {
+      onOpen(r.page);
       onClose();
     }
   };
@@ -46,7 +72,7 @@ export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps
       onClose();
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setActive((a) => Math.min(a + 1, Math.max(0, hits.length - 1)));
+      setActive((a) => Math.min(a + 1, Math.max(0, rows.length - 1)));
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
@@ -55,6 +81,8 @@ export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps
       pick(active);
     }
   };
+
+  const query = q.trim();
 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
@@ -90,25 +118,41 @@ export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps
           </div>
         )}
 
+        {query !== '' && (
+          <div class="search__meta">
+            {total === 0
+              ? 'Ничего не найдено'
+              : `${total} ${plural(total, 'совпадение', 'совпадения', 'совпадений')} на ${groups.length} ${plural(
+                  groups.length,
+                  'странице',
+                  'страницах',
+                  'страницах',
+                )}`}
+          </div>
+        )}
+
         <ul class="search__results">
-          {hits.length === 0 && <li class="search__empty">Ничего не найдено</li>}
-          {hits.map((h, i) => (
-            <li key={keyOf(h.page) + i}>
-              <button
-                type="button"
-                class={i === active ? 'search__hit is-active' : 'search__hit'}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => pick(i)}
-              >
-                <span class="search__hit-title">{h.page.title || 'Без названия'}</span>
-                <span class="search__hit-snip">
-                  {h.where === 'title'
-                    ? 'заголовок'
-                    : h.where === 'tag'
-                      ? `тег: ${h.snippet}`
-                      : h.snippet}
-                </span>
-              </button>
+          {rows.length === 0 && <li class="search__empty">Ничего не найдено</li>}
+          {groupStarts.map(({ group, start }) => (
+            <li key={keyOf(group.page)} class="search__group">
+              <div class="search__group-title">{group.page.title || 'Без названия'}</div>
+              <ul class="search__matches">
+                {group.matches.map((m, mi) => {
+                  const i = start + mi;
+                  return (
+                    <li key={`${keyOf(group.page)}:${mi}`}>
+                      <button
+                        type="button"
+                        class={i === active ? 'search__hit is-active' : 'search__hit'}
+                        onMouseEnter={() => setActive(i)}
+                        onClick={() => pick(i)}
+                      >
+                        <span class="search__hit-snip">{matchLabel(m)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </li>
           ))}
         </ul>

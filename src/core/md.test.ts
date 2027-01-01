@@ -126,4 +126,41 @@ describe('parseMarkdown', () => {
   it('returns empty array for empty input', () => {
     expect(parseMarkdown('')).toEqual([]);
   });
+
+  it('parses markdown tables into a table block', () => {
+    const blocks = parseMarkdown(
+      ['До', '', '| A | B |', '| --- | ---: |', '| 1 | 2 |', '', 'После'].join('\n'),
+    );
+    expect(blocks.map((b) => b.type)).toEqual(['p', 'table', 'p']);
+    expect(blocks[1].text).toBe('| A | B |\n| --- | ---: |\n| 1 | 2 |');
+  });
+
+  it('does not treat a lone pipe line as a table', () => {
+    const blocks = parseMarkdown('| просто текст |');
+    expect(blocks.map((b) => b.type)).toEqual(['p']);
+  });
+});
+
+describe('table block serialization', () => {
+  it('writes table as raw markdown lines', () => {
+    expect(serializeBlock({ id: 't', type: 'table', text: '| a | b |\n| --- | --- |\n| 1 | 2 |' })).toBe(
+      '| a | b |\n| --- | --- |\n| 1 | 2 |',
+    );
+  });
+
+  it('round-trips a table through serializePage / parsePage', () => {
+    const md = serializePage({
+      id: 'p9',
+      title: 'Таблица',
+      tags: [],
+      blocks: [
+        { id: '1', type: 'p', text: 'Вступление' },
+        { id: '2', type: 'table', text: '| a | b |\n| --- | --- |\n| 1 | 2 |' },
+        { id: '3', type: 'p', text: 'Вывод' },
+      ],
+    });
+    const back = parsePage(md);
+    expect(back.blocks.map((b) => b.type)).toEqual(['p', 'table', 'p']);
+    expect(back.blocks[1].text).toBe('| a | b |\n| --- | --- |\n| 1 | 2 |');
+  });
 });

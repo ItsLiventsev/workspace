@@ -1,6 +1,7 @@
 import { serializePage, slugifyTitle } from './md';
 import type { Page } from './types';
 import { makeZip } from './zip';
+import { renderInline, renderTableHtml } from './render';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -32,7 +33,7 @@ export function pageToHtml(page: Page): string {
       const ordered = b.type === 'ordered';
       out.push(ordered ? '<ol>' : '<ul>');
       while (i < blocks.length && blocks[i].type === b.type) {
-        out.push(`<li>${esc(blocks[i].text ?? '')}</li>`);
+        out.push(`<li>${renderInline(blocks[i].text ?? '')}</li>`);
         i += 1;
       }
       out.push(ordered ? '</ol>' : '</ul>');
@@ -40,28 +41,31 @@ export function pageToHtml(page: Page): string {
     }
     switch (b.type) {
       case 'h1':
-        out.push(`<h2>${esc(b.text)}</h2>`);
+        out.push(`<h2>${renderInline(b.text)}</h2>`);
         break;
       case 'h2':
-        out.push(`<h3>${esc(b.text)}</h3>`);
+        out.push(`<h3>${renderInline(b.text)}</h3>`);
         break;
       case 'h3':
-        out.push(`<h4>${esc(b.text)}</h4>`);
+        out.push(`<h4>${renderInline(b.text)}</h4>`);
         break;
       case 'p':
-        out.push(`<p>${esc(b.text)}</p>`);
+        out.push(`<p>${renderInline(b.text)}</p>`);
         break;
       case 'todo':
-        out.push(`<p>${b.checked ? '☑' : '☐'} ${esc(b.text)}</p>`);
+        out.push(`<p>${b.checked ? '☑' : '☐'} ${renderInline(b.text)}</p>`);
         break;
       case 'quote':
-        out.push(`<blockquote>${esc(b.text)}</blockquote>`);
+        out.push(`<blockquote>${renderInline(b.text)}</blockquote>`);
         break;
       case 'callout':
-        out.push(`<div class="callout">💡 ${esc(b.text)}</div>`);
+        out.push(`<div class="callout">💡 ${renderInline(b.text)}</div>`);
         break;
       case 'code':
         out.push(`<pre><code>${esc(b.text)}</code></pre>`);
+        break;
+      case 'table':
+        out.push(renderTableHtml(b.text));
         break;
       case 'divider':
         out.push('<hr>');

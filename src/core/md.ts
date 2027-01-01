@@ -61,6 +61,8 @@ export function serializeBlock(b: Block): string {
       return `<!-- itsnotes:canvas ${b.sketchFile ?? `sketches/${b.id}.json`} -->`;
     case 'pdf':
       return `<!-- itsnotes:pdf ${b.src ?? ''} -->`;
+    case 'table':
+      return (b.text ?? '').trim();
     default:
       return text;
   }
@@ -107,6 +109,16 @@ function parseFrontmatter(md: string): { meta: Record<string, unknown>; body: st
     } else meta[key] = raw;
   }
   return { meta, body };
+}
+
+/** Строка markdown-таблицы: начинается и заканчивается `|`. */
+function isTableRow(line: string): boolean {
+  return /^\s*\|.*\|\s*$/.test(line);
+}
+
+/** Строка-разделитель markdown-таблицы: `| --- | :---: | ---: |`. */
+function isTableSeparator(line: string): boolean {
+  return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(line);
 }
 
 /** Тело markdown → массив блоков (используется в parsePage и при вставке markdown). */
@@ -218,6 +230,18 @@ export function parseMarkdown(body: string): Block[] {
     if (quote) {
       blocks.push({ id: newId(), type: 'quote', text: quote[1] });
       i += 1;
+      continue;
+    }
+
+    // Markdown-таблица: строка `| a | b |`, под ней разделитель `| --- | --- |`.
+    if (isTableRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+      const buf: string[] = [line, lines[i + 1]];
+      i += 2;
+      while (i < lines.length && isTableRow(lines[i])) {
+        buf.push(lines[i]);
+        i += 1;
+      }
+      blocks.push({ id: newId(), type: 'table', text: buf.join('\n') });
       continue;
     }
 
