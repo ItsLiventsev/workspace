@@ -22,11 +22,11 @@ export interface PageTemplate {
 export const TEMPLATES: PageTemplate[] = [
   {
     id: 'meeting',
-    title: 'Встреча',
+    title: 'Встреча {{date}}',
     hint: 'Цель, повестка, решения и задачи после встречи',
     tags: ['встречи'],
     blocks: [
-      { type: 'h1', text: 'Встреча: тема и дата' },
+      { type: 'h1', text: 'Встреча: тема и дата ({{date}})' },
       { type: 'h2', text: 'Цель' },
       { type: 'p', text: 'Зачем собираемся и какой результат нужен по итогам.' },
       { type: 'h2', text: 'Повестка' },
@@ -69,12 +69,12 @@ export const TEMPLATES: PageTemplate[] = [
   },
   {
     id: 'checklist',
-    title: 'Чек-лист дня',
+    title: 'Чек-лист дня {{date}}',
     hint: 'Главные задачи на день и установка на результат',
     tags: ['планирование'],
     blocks: [
       { type: 'h1', text: 'Чек-лист дня' },
-      { type: 'p', text: 'Дата: укажите день и главный фокус.' },
+      { type: 'p', text: '{{title}} — укажите главный фокус на сегодня.' },
       { type: 'h2', text: 'Главное' },
       { type: 'todo', text: 'Первая задача', checked: false },
       { type: 'todo', text: 'Вторая задача', checked: false },
@@ -84,12 +84,12 @@ export const TEMPLATES: PageTemplate[] = [
   },
   {
     id: 'diary',
-    title: 'Дневник',
+    title: 'Дневник {{date}}',
     hint: 'События дня, настроение и вывод',
     tags: ['дневник'],
     blocks: [
       { type: 'h1', text: 'Дневник' },
-      { type: 'p', text: 'Дата, место, настроение.' },
+      { type: 'p', text: '{{date}} — место, настроение.' },
       { type: 'h2', text: 'Что произошло сегодня' },
       { type: 'p', text: 'Опишите главные события дня своими словами.' },
       { type: 'h2', text: 'Благодарность и выводы' },
@@ -114,12 +114,60 @@ export const TEMPLATES: PageTemplate[] = [
   },
 ];
 
+export interface PlaceholderContext {
+  now?: Date;
+  /** Значение для {{title}} (обычно уже подставленный заголовок страницы). */
+  title?: string;
+}
+
+/**
+ * Подставляет плейсхолдеры шаблона: {{date}}, {{time}}, {{datetime}}, {{title}}.
+ * Регистр и пробелы внутри фигурных скобок не важны; неизвестные токены остаются как есть.
+ */
+export function applyTemplatePlaceholders(text: string, ctx: PlaceholderContext = {}): string {
+  const now = ctx.now ?? new Date();
+  const date = now.toLocaleDateString('ru-RU');
+  const time = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const title = ctx.title ?? '';
+  return (text ?? '').replace(/\{\{\s*(date|time|datetime|title)\s*\}\}/gi, (_m, key: string) => {
+    switch (key.toLowerCase()) {
+      case 'date':
+        return date;
+      case 'time':
+        return time;
+      case 'datetime':
+        return `${date} ${time}`;
+      case 'title':
+        return title;
+      default:
+        return _m;
+    }
+  });
+}
+
+/** Подставляет плейсхолдеры в заголовок и тексты/подписи блоков страницы. */
+export function applyPlaceholdersToPage(page: Page, now: Date = new Date()): Page {
+  const title = applyTemplatePlaceholders(page.title, { now });
+  return {
+    ...page,
+    title,
+    blocks: page.blocks.map((b) => ({
+      ...b,
+      ...(b.text ? { text: applyTemplatePlaceholders(b.text, { now, title }) } : {}),
+      ...(b.caption && (b.type === 'toggle' || b.type === 'callout')
+        ? { caption: applyTemplatePlaceholders(b.caption, { now, title }) }
+        : {}),
+    })),
+  };
+}
+
 /**
  * Создаёт новую страницу по шаблону.
  * Идентификатор шаблона ищется без учёта регистра; если шаблон не найден,
  * возвращается пустая страница с одним пустым абзацем.
  * Все блоки копируются и получают свежие id, поэтому результат одного вызова
- * не зависит от другого.
+ * не зависит от другого. Плейсхолдеры {{date}}, {{time}}, {{datetime}}, {{title}}
+ * подставляются по времени now.
  */
 export function createPageFromTemplate(
   id: string,
@@ -137,7 +185,7 @@ export function createPageFromTemplate(
       edited: now,
     };
   }
-  return {
+  const page: Page = {
     id: newId('p'),
     title: tpl.title,
     tags: [...tpl.tags],
@@ -145,4 +193,5 @@ export function createPageFromTemplate(
     created: now,
     edited: now,
   };
+  return applyPlaceholdersToPage(page, new Date(now));
 }

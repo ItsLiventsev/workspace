@@ -85,6 +85,8 @@ export function serializeBlock(b: Block): string {
       return `:::toggle ${b.caption ?? ''}\n${text}\n:::`;
     case 'math':
       return '```math\n' + text + '\n```';
+    case 'columns':
+      return '```itsnotes-columns\n' + text + '\n```';
     default:
       return text;
   }
@@ -173,11 +175,13 @@ export function parseMarkdown(body: string): Block[] {
       const fenceType: Block['type'] =
         lang === 'itsnotes-db'
           ? 'db'
-          : lang === 'mermaid'
-            ? 'mermaid'
-            : lang === 'math'
-              ? 'math'
-              : 'code';
+          : lang === 'itsnotes-columns'
+            ? 'columns'
+            : lang === 'mermaid'
+              ? 'mermaid'
+              : lang === 'math'
+                ? 'math'
+                : 'code';
       blocks.push({ id: newId(), type: fenceType, text: buf.join('\n') });
       continue;
     }

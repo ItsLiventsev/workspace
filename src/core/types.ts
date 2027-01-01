@@ -24,7 +24,8 @@ export type BlockType =
   | 'video'
   | 'link'
   | 'toggle'
-  | 'math';
+  | 'math'
+  | 'columns';
 
 export interface Block {
   id: string;

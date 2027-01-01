@@ -3,6 +3,7 @@ import { parseDatabase } from './db';
 import { renderMermaidSvg } from './mermaid';
 import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
 import { renderMath, renderMathBlock } from './math';
+import { parseColumns } from './columns';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -233,6 +234,19 @@ function renderBlockHtml(b: Block): string {
     case 'math': {
       const html = renderMathBlock(b.text ?? '');
       return html ? `<div${id} class="md-math">${html}</div>` : `<p${id} class="md-placeholder">∑ Формула (пусто)</p>`;
+    }
+    case 'columns': {
+      const model = parseColumns(b.text ?? '');
+      const cells = model.cells
+        .map((c) => {
+          const lines = c.split(/\r?\n/).filter((l) => l.trim() !== '');
+          const html = lines.length
+            ? lines.map((l) => `<p>${renderInline(l)}</p>`).join('')
+            : '<p class="md-placeholder">Пусто</p>';
+          return `<div class="md-columns__cell">${html}</div>`;
+        })
+        .join('');
+      return `<div${id} class="md-columns md-columns--${model.cells.length}" style="--cols:${model.cells.length}">${cells}</div>`;
     }
     default:
       return `<p${id}>${renderInline(b.text ?? '')}</p>`;

@@ -114,6 +114,10 @@ const CORPUS: { name: string; md: string }[] = [
       'x^2 + y^2 = z^2',
       '```',
       '',
+      '```itsnotes-columns',
+      '{"columns":["слева","справа"]}',
+      '```',
+      '',
       'Эйнштейн: $E = mc^2$.',
     ].join('\n'),
   },
@@ -197,9 +201,11 @@ describe('roundtrip .md: новые блоки', () => {
     const md = CORPUS.find((c) => c.name.startsWith('новые блоки'))!.md;
     const p = parsePage(md, 'n1');
     const types = p.blocks.map((b) => b.type);
-    for (const t of ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math']) {
+    for (const t of ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'columns']) {
       expect(types).toContain(t);
     }
+    const cols = p.blocks.find((b) => b.type === 'columns')!;
+    expect(cols.text).toBe('{"columns":["слева","справа"]}');
     const callouts = p.blocks.filter((b) => b.type === 'callout');
     expect(callouts.map((c) => c.caption)).toEqual(['warning', 'tip']);
     const toggle = p.blocks.find((b) => b.type === 'toggle')!;

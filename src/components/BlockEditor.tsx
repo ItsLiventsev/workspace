@@ -19,6 +19,14 @@ import { Icon } from './Icon';
 import { addComment, commentAtOffset, openComments } from '../core/comments';
 import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
 import { renderMathBlock } from '../core/math';
+import {
+  addColumn as addColumnCol,
+  createColumnsModel,
+  parseColumns,
+  removeColumn as removeColumnCol,
+  serializeColumns,
+  setColumnText,
+} from '../core/columns';
 import { tagColorClass } from '../core/tagColor';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
@@ -56,7 +64,10 @@ export type MenuType =
   | 'action:time'
   | 'action:datetime'
   | 'callout-warning'
-  | 'callout-tip';
+  | 'callout-tip'
+  | 'columns-2'
+  | 'columns-3'
+  | 'columns-4';
 
 export interface MenuItem {
   id: string;
@@ -93,6 +104,9 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'pdf', type: 'pdf', group: 'Медиа', label: 'PDF', icon: '📄', keywords: 'pdf документ', description: 'Вставить PDF из буфера или перетащить файл' },
   { id: 'toggle', type: 'toggle', group: 'Структура', label: 'Сворачиваемый блок', icon: '▾', keywords: 'toggle details сворачиваемый спойлер', description: 'Блок с заголовком и скрываемым содержимым', previewTitle: 'Подробнее…' },
   { id: 'children', type: 'children', group: 'Структура', label: 'Вложенные документы', icon: '🗂', keywords: 'children вложенные документы подстраницы дочерние', description: 'Показать список всех дочерних страниц этой страницы', previewTitle: 'Вложенные документы' },
+  { id: 'columns-2', type: 'columns-2', group: 'Структура', label: '2 колонки', icon: '▥', keywords: 'columns колонки две 2', description: 'Разделить блок на две колонки' },
+  { id: 'columns-3', type: 'columns-3', group: 'Структура', label: '3 колонки', icon: '▥', keywords: 'columns колонки три 3', description: 'Разделить блок на три колонки' },
+  { id: 'columns-4', type: 'columns-4', group: 'Структура', label: '4 колонки', icon: '▥', keywords: 'columns колонки четыре 4', description: 'Разделить блок на четыре колонки' },
   { id: 'table', type: 'table', group: 'Структура', label: 'Таблица', icon: '▦', keywords: 'table таблица', description: 'Вставить таблицу с настройками и фильтрами' },
   { id: 'mermaid', type: 'mermaid', group: 'Расширения', label: 'Диаграмма Mermaid', icon: '📊', keywords: 'mermaid диаграмма схема', description: 'Блок-схема из текста (graph/flowchart)' },
   { id: 'canvas', type: 'canvas', group: 'Расширения', label: 'Канвас', icon: '🎨', keywords: 'canvas канвас холст рисование доска', description: 'Холст для рисования со слоями' },
@@ -111,7 +125,7 @@ function filterMenu(query: string): MenuItem[] {
 }
 
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
-const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math'];
+const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'columns'];
 
 const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
@@ -497,6 +511,57 @@ function ToggleBlock({
   );
 }
 
+/** Блок «Колонки» (2–4): текстовые колонки в общей сетке. */
+function ColumnsBlock({
+  block,
+  onPatch,
+}: {
+  block: Block;
+  onPatch: (patch: Partial<Block>) => void;
+}) {
+  const model = parseColumns(block.text ?? '');
+  const commit = (next: typeof model) => onPatch({ text: serializeColumns(next) });
+  return (
+    <div class="block__columns">
+      <div class="block__columns-bar">
+        <span class="block__columns-count">Колонки: {model.cells.length}</span>
+        <button
+          type="button"
+          class="block__columns-btn"
+          disabled={model.cells.length >= 4}
+          onClick={() => commit(addColumnCol(model))}
+        >
+          + колонка
+        </button>
+        <button
+          type="button"
+          class="block__columns-btn"
+          disabled={model.cells.length <= 2}
+          onClick={() => commit(removeColumnCol(model))}
+        >
+          − колонка
+        </button>
+      </div>
+      <div
+        class="block__columns-grid"
+        style={{ gridTemplateColumns: `repeat(${model.cells.length}, minmax(0, 1fr))` }}
+      >
+        {model.cells.map((c, i) => (
+          <textarea
+            key={i}
+            class="block__columns-cell"
+            rows={Math.max(3, c.split('\n').length)}
+            value={c}
+            placeholder={`Колонка ${i + 1}…`}
+            aria-label={`Колонка ${i + 1}`}
+            onInput={(e) => commit(setColumnText(model, i, e.currentTarget.value))}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Блок формул LaTeX с живым предпросмотром. */
 function MathBlock({
   block,
@@ -718,6 +783,16 @@ export function BlockEditor({
         type === 'action:date' ? date : type === 'action:time' ? time : `${date} ${time}`;
       updateBlock(block.id, { type: 'p', text: value });
       setPending({ id: block.id, at: 'end' });
+      return;
+    }
+
+    if (type === 'columns-2' || type === 'columns-3' || type === 'columns-4') {
+      const n = type === 'columns-2' ? 2 : type === 'columns-3' ? 3 : 4;
+      updateBlock(block.id, {
+        type: 'columns',
+        text: serializeColumns(createColumnsModel(n)),
+        caption: undefined,
+      });
       return;
     }
 
@@ -1738,6 +1813,10 @@ export function BlockEditor({
                   <div class="block__pagebreak" aria-label="Разрыв страницы">
                     <span>Разрыв страницы</span>
                   </div>
+                )}
+
+                {block.type === 'columns' && (
+                  <ColumnsBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
                 )}
 
                 {block.type === 'pdf' &&

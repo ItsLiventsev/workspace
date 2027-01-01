@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { Page } from '../core/types';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
-import { TEMPLATES } from '../core/templates';
+import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
 import { Icon } from './Icon';
 import { PageIconView } from './PageIcon';
 
@@ -265,7 +265,7 @@ export function Sidebar({
                       onClick={() => onNewFromTemplate(t.id)}
                     >
                       <Icon name="file" size={16} />
-                      <span>{t.title}</span>
+                      <span>{applyTemplatePlaceholders(t.title, { now: new Date() })}</span>
                     </button>
                   ))}
                 </div>

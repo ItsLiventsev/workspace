@@ -26,7 +26,7 @@ import { downloadPageMd, downloadVaultZip } from './core/export';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
 import { syncWithWebDav } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
-import { TEMPLATES, createPageFromTemplate } from './core/templates';
+import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
 import { backlinksOf, findPageByTitle } from './core/wiki';
 import { applyAppearance, defaultAppearance } from './core/appearance';
 import {
@@ -728,7 +728,7 @@ export function App() {
     ...TEMPLATES.map(
       (t): PaletteCommand => ({
         id: `tpl-${t.id}`,
-        title: `Шаблон: ${t.title}`,
+        title: `Шаблон: ${applyTemplatePlaceholders(t.title, { now: new Date() })}`,
         hint: t.hint,
         group: 'Шаблоны',
         keywords: `новый создать ${t.tags.join(' ')}`,
@@ -962,7 +962,7 @@ export function App() {
                     title={t.hint}
                     onClick={() => openNew(t.id)}
                   >
-                    {t.title}
+                    {applyTemplatePlaceholders(t.title, { now: new Date() })}
                   </button>
                 ))}
               </div>
