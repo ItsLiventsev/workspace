@@ -53,7 +53,15 @@ describe('settings: общие и раскладка', () => {
     const s = defaultSettings();
     expect(s.schemaVersion).toBe(1);
     expect(s.syncMode).toBe('folder');
-    expect(s.general).toEqual({ language: 'ru', autoCheckUpdates: true, launchAtLogin: false });
+    expect(s.general).toEqual({
+      language: 'ru',
+      autoCheckUpdates: true,
+      launchAtLogin: false,
+      updateChannel: 'stable',
+      lastVersion: '',
+      lastUpdateCheckAt: 0,
+      skippedVersion: '',
+    });
     expect(s.layout.sidebarWidth).toBe(280);
     expect(s.layout.dockWidth).toBe(340);
     expect(s.layout.sidebarCollapsedWidth).toBe(56);
@@ -68,11 +76,33 @@ describe('settings: общие и раскладка', () => {
       language: 'ru',
       autoCheckUpdates: true,
       launchAtLogin: false,
+      updateChannel: 'stable',
+      lastVersion: '',
+      lastUpdateCheckAt: 0,
+      skippedVersion: '',
     });
-    expect(normalizeGeneral({ language: 'en', autoCheckUpdates: false, launchAtLogin: true })).toEqual({
+    expect(
+      normalizeGeneral({
+        language: 'en',
+        autoCheckUpdates: false,
+        launchAtLogin: true,
+        updateChannel: 'beta',
+        lastVersion: '0.1.0',
+        lastUpdateCheckAt: 1234.6,
+        skippedVersion: '0.2.0',
+      }),
+    ).toEqual({
       language: 'en',
       autoCheckUpdates: false,
       launchAtLogin: true,
+      updateChannel: 'beta',
+      lastVersion: '0.1.0',
+      lastUpdateCheckAt: 1235,
+      skippedVersion: '0.2.0',
+    });
+    expect(normalizeGeneral({ updateChannel: 'nightly', lastUpdateCheckAt: -5 })).toMatchObject({
+      updateChannel: 'nightly',
+      lastUpdateCheckAt: 0,
     });
   });
 
@@ -121,7 +151,15 @@ describe('settings: общие и раскладка', () => {
     const next: AppSettings = {
       ...defaultSettings(),
       webdavUrl: 'https://dav.example.com/',
-      general: { language: 'en', autoCheckUpdates: false, launchAtLogin: true },
+      general: {
+        language: 'en',
+        autoCheckUpdates: false,
+        launchAtLogin: true,
+        updateChannel: 'beta',
+        lastVersion: '0.1.0',
+        lastUpdateCheckAt: 1700000000000,
+        skippedVersion: '',
+      },
       layout: {
         sidebarWidth: 360,
         dockWidth: 420,

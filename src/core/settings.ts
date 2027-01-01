@@ -2,6 +2,11 @@ import { defaultAiSettings, type AiProvider, type AiSettings } from './ai';
 import { defaultAppearance, normalizeAppearance, type AppearanceSettings } from './appearance';
 import { STORAGE_VERSION, migrateStorage } from './storageVersion';
 import { SECRET_REFS, sanitizeSettingsForStorage } from './secretStorage';
+import {
+  DEFAULT_UPDATE_CHANNEL,
+  isUpdateChannel,
+  type UpdateChannel,
+} from './updater';
 
 export type SyncMode = 'folder' | 'webdav';
 
@@ -13,6 +18,14 @@ export interface GeneralSettings {
   autoCheckUpdates: boolean;
   /** Запускать приложение при входе в систему (Electron). */
   launchAtLogin: boolean;
+  /** Канал обновлений: stable / beta / nightly. */
+  updateChannel: UpdateChannel;
+  /** Версия, с которой пользователь последний раз работал (для «Что нового»). */
+  lastVersion: string;
+  /** Время последней проверки обновлений, мс Unix epoch (0 — не проверялось). */
+  lastUpdateCheckAt: number;
+  /** Версия релиза, которую пользователь попросил пропустить. */
+  skippedVersion: string;
 }
 
 export interface LayoutSettings {
@@ -62,6 +75,10 @@ export function defaultGeneral(): GeneralSettings {
     language: 'ru',
     autoCheckUpdates: true,
     launchAtLogin: false,
+    updateChannel: DEFAULT_UPDATE_CHANNEL,
+    lastVersion: '',
+    lastUpdateCheckAt: 0,
+    skippedVersion: '',
   };
 }
 
@@ -106,10 +123,19 @@ export function normalizeGeneral(v: unknown): GeneralSettings {
   const d = defaultGeneral();
   if (!v || typeof v !== 'object') return d;
   const o = v as Record<string, unknown>;
+  const lastCheck = o.lastUpdateCheckAt;
   return {
     language: o.language === 'en' ? 'en' : 'ru',
     autoCheckUpdates: typeof o.autoCheckUpdates === 'boolean' ? o.autoCheckUpdates : d.autoCheckUpdates,
     launchAtLogin: typeof o.launchAtLogin === 'boolean' ? o.launchAtLogin : d.launchAtLogin,
+    updateChannel: isUpdateChannel(o.updateChannel) ? o.updateChannel : d.updateChannel,
+    lastVersion: typeof o.lastVersion === 'string' ? o.lastVersion : d.lastVersion,
+    lastUpdateCheckAt:
+      typeof lastCheck === 'number' && Number.isFinite(lastCheck) && lastCheck >= 0
+        ? Math.round(lastCheck)
+        : d.lastUpdateCheckAt,
+    skippedVersion:
+      typeof o.skippedVersion === 'string' ? o.skippedVersion : d.skippedVersion,
   };
 }
 

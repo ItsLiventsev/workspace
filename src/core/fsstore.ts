@@ -35,6 +35,10 @@ export interface ItsnotesDesktopApi {
   onMenuAction?(callback: (action: string, payload?: unknown) => void): () => void;
   /** Последняя открытая папка-vault (хранится в main), если есть. */
   getVaultRoot?(): Promise<string | null>;
+  /** Версия приложения из Electron main. */
+  getAppVersion?(): Promise<string | null>;
+  /** Открыть папку данных пользователя в проводнике. */
+  openUserData?(): Promise<boolean>;
 }
 
 declare global {

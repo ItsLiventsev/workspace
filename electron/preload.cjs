@@ -60,6 +60,8 @@ contextBridge.exposeInMainWorld('itsnotes', {
 
   watchVault: (root) => ipcRenderer.invoke('itsnotes:watchVault', root),
   getVaultRoot: () => ipcRenderer.invoke('itsnotes:getVaultRoot'),
+  getAppVersion: () => ipcRenderer.invoke('itsnotes:getAppVersion'),
+  openUserData: () => ipcRenderer.invoke('itsnotes:openUserData'),
   onVaultChanged: (callback) =>
     subscribe('itsnotes:vaultChanged', callback, normalizeVaultEvent),
   onMenuAction: (callback) => subscribeMenuAction(callback),

@@ -106,7 +106,15 @@ const settings: AppSettings = {
   autoSync: false,
   ai: { enabled: false, provider: 'openai', baseUrl: '', apiKey: '', model: '' },
   appearance: { accent: 'steel', font: 'golos', fontSize: 15, density: 'normal', radius: 10 },
-  general: { language: 'ru', autoCheckUpdates: true, launchAtLogin: false },
+  general: {
+    language: 'ru',
+    autoCheckUpdates: true,
+    launchAtLogin: false,
+    updateChannel: 'stable',
+    lastVersion: '',
+    lastUpdateCheckAt: 0,
+    skippedVersion: '',
+  },
   layout: { sidebarWidth: 280, dockWidth: 340, sidebarCollapsedWidth: 56, sidebarOpen: true, dockOpen: false },
 };
 

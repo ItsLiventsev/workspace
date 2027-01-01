@@ -674,6 +674,12 @@ handle('itsnotes:getVaultRoot', null, () => {
   return null;
 });
 
+handle('itsnotes:getAppVersion', null, () => app.getVersion());
+handle('itsnotes:openUserData', false, () => {
+  void shell.openPath(app.getPath('userData'));
+  return true;
+});
+
 // ——— «О программе» ———
 
 function showAboutDialog() {
