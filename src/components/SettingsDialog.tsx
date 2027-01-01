@@ -20,7 +20,16 @@ import {
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
 import type { Plugin2Info, PluginDuplicateReport } from '../core/pluginLoader';
-import { secretStoreApi } from '../core/fsstore';
+import { desktopApi, secretStoreApi } from '../core/fsstore';
+import {
+  canCheckUpdates,
+  checkForUpdate,
+  loadAppVersion,
+  UPDATE_CHANNELS,
+  type CheckResult,
+  type UpdateChannel,
+} from '../core/updater';
+import { aboutInfo } from '../core/about';
 import {
   searchSettings,
   SETTINGS_SECTION_LABELS,
@@ -29,7 +38,14 @@ import {
 import { Icon, type IconName } from './Icon';
 import { PluginsManager } from './PluginsManager';
 
-type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins' | 'privacy';
+type SectionId =
+  | 'sync'
+  | 'appearance'
+  | 'ai'
+  | 'plugins'
+  | 'privacy'
+  | 'updates'
+  | 'about';
 
 const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
   { id: 'sync', label: 'Синхронизация', icon: 'cloud' },
@@ -37,7 +53,28 @@ const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
   { id: 'ai', label: 'ИИ-помощник', icon: 'sparkles' },
   { id: 'plugins', label: 'Плагины', icon: 'puzzle' },
   { id: 'privacy', label: 'Приватность', icon: 'eye' },
+  { id: 'updates', label: 'Обновления', icon: 'download' },
+  { id: 'about', label: 'О программе и право', icon: 'file' },
 ];
+
+function updateStatusLabel(r: CheckResult): string {
+  switch (r.status) {
+    case 'available':
+      return `Доступна версия ${r.latest?.version ?? ''}`;
+    case 'up-to-date':
+      return 'Установлена последняя версия';
+    case 'skipped':
+      return r.message ?? 'Версия пропущена';
+    case 'no-releases':
+      return r.message ?? 'Релизов пока нет';
+    case 'rate-limit':
+      return r.message ?? 'Превышен лимит запросов к GitHub';
+    case 'unsupported':
+      return r.message ?? 'Проверка недоступна';
+    default:
+      return r.message ?? 'Не удалось проверить обновления';
+  }
+}
 
 export interface SettingsDialogProps {
   open: boolean;
@@ -85,6 +122,9 @@ export function SettingsDialog({
   const [syncing, setSyncing] = useState(false);
   const [aiCheck, setAiCheck] = useState<string | null>(null);
   const [aiChecking, setAiChecking] = useState(false);
+  const [appVersion, setAppVersion] = useState('0.1.0');
+  const [updateState, setUpdateState] = useState<CheckResult | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
   const [tab, setTab] = useState<SectionId>('sync');
   const [search, setSearch] = useState('');
   const [hit, setHit] = useState<string | null>(null);
@@ -104,9 +144,22 @@ export function SettingsDialog({
       setSyncing(false);
       setAiCheck(null);
       setAiChecking(false);
+      setUpdateState(null);
+      setUpdateChecking(false);
       setSearch('');
       setHit(null);
     }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let alive = true;
+    void loadAppVersion(desktopApi()).then((v) => {
+      if (alive) setAppVersion(v);
+    });
+    return () => {
+      alive = false;
+    };
   }, [open]);
 
   // Подсветка найденного пункта настроек после перехода из поиска.
@@ -142,12 +195,41 @@ export function SettingsDialog({
 
   const isDav = draft.syncMode === 'webdav';
   const secureSecrets = !!secretStoreApi();
+  const updatesAvailable = canCheckUpdates();
 
   const patchAi = (patch: Partial<AppSettings['ai']>) =>
     setDraft((d) => ({ ...d, ai: { ...d.ai, ...patch } }));
 
   const patchAppearance = (patch: Partial<AppSettings['appearance']>) =>
     setDraft((d) => ({ ...d, appearance: { ...d.appearance, ...patch } }));
+
+  const patchGeneral = (patch: Partial<AppSettings['general']>) =>
+    setDraft((d) => ({ ...d, general: { ...d.general, ...patch } }));
+
+  const runUpdateCheck = async () => {
+    if (!canCheckUpdates()) {
+      setUpdateState({
+        status: 'unsupported',
+        currentVersion: appVersion,
+        checkedAt: Date.now(),
+        message: 'Проверка обновлений доступна в настольной версии (Electron).',
+      });
+      return;
+    }
+    setUpdateChecking(true);
+    try {
+      const r = await checkForUpdate({
+        currentVersion: appVersion,
+        channel: draft.general.updateChannel,
+        skippedVersion: draft.general.skippedVersion,
+        now: Date.now(),
+      });
+      setUpdateState(r);
+      patchGeneral({ lastUpdateCheckAt: r.checkedAt });
+    } finally {
+      setUpdateChecking(false);
+    }
+  };
 
   const runCheck = async () => {
     if (!draft.webdavUrl.trim()) {
@@ -590,6 +672,149 @@ export function SettingsDialog({
             <p class="search__hint">Настройки приватности недоступны.</p>
           )}
         </div>
+        )}
+
+        {tab === 'updates' && (
+        <div class="settings__group">
+          <div class="settings__label">Обновления</div>
+          <p class="search__hint">
+            Текущая версия: <strong>{appVersion}</strong>. Проверка только сообщает о новой версии и даёт
+            ссылку на релиз — автоматическая установка не выполняется.
+          </p>
+          <label class="settings__field">
+            <span>Канал обновлений</span>
+            <select
+              value={draft.general.updateChannel}
+              onChange={(e) => patchGeneral({ updateChannel: e.currentTarget.value as UpdateChannel })}
+            >
+              {UPDATE_CHANNELS.map((ch) => (
+                <option key={ch} value={ch}>
+                  {ch === 'stable' ? 'Стабильный' : ch === 'beta' ? 'Бета' : 'Ночной'}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="settings__radio">
+            <input
+              type="checkbox"
+              checked={draft.general.autoCheckUpdates}
+              onChange={(e) => patchGeneral({ autoCheckUpdates: e.currentTarget.checked })}
+            />
+            Проверять обновления при запуске (раз в сутки)
+          </label>
+          <div class="settings__row">
+            <button
+              type="button"
+              class="sketch__btn"
+              disabled={updateChecking || !updatesAvailable}
+              onClick={() => void runUpdateCheck()}
+            >
+              {updateChecking ? 'Проверяю…' : 'Проверить обновления'}
+            </button>
+            {updateState && <span class="settings__check">{updateStatusLabel(updateState)}</span>}
+          </div>
+          {!updatesAvailable && (
+            <p class="search__hint">
+              Проверка обновлений доступна в настольной версии (Electron). В браузере она отключена.
+            </p>
+          )}
+          {updateState && updateState.status === 'available' && updateState.latest && (
+            <div class="settings__group">
+              <div class="settings__label">Доступна версия {updateState.latest.version}</div>
+              {updateState.latest.title && <p class="search__hint">{updateState.latest.title}</p>}
+              {updateState.latest.notes && (
+                <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
+                  {updateState.latest.notes}
+                </p>
+              )}
+              <div class="settings__row">
+                <a
+                  class="sketch__btn"
+                  href={updateState.latest.htmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Открыть релиз на GitHub
+                </a>
+                <button
+                  type="button"
+                  class="sketch__btn"
+                  onClick={() => {
+                    const skipped = updateState.latest?.version ?? '';
+                    patchGeneral({ skippedVersion: skipped });
+                    setUpdateState({
+                      ...updateState,
+                      status: 'skipped',
+                      message: `Версия ${skipped} пропущена.`,
+                    });
+                  }}
+                >
+                  Пропустить версию
+                </button>
+              </div>
+            </div>
+          )}
+          {updateState && updateState.status !== 'available' && updateState.latest && (
+            <p class="search__hint">
+              Последний релиз: {updateState.latest.version} ·{' '}
+              <a href={updateState.latest.htmlUrl} target="_blank" rel="noopener noreferrer">
+                на GitHub
+              </a>
+            </p>
+          )}
+          {draft.general.lastUpdateCheckAt > 0 && (
+            <p class="search__hint">
+              Последняя проверка: {new Date(draft.general.lastUpdateCheckAt).toLocaleString('ru-RU')}
+            </p>
+          )}
+        </div>
+        )}
+
+        {tab === 'about' && (
+        <>
+          <div class="settings__group">
+            <div class="settings__label">О программе</div>
+            <p class="search__hint">
+              <strong>{aboutInfo(appVersion).name}</strong> — версия {aboutInfo(appVersion).version}
+            </p>
+            <p class="search__hint">
+              Среда: {typeof navigator !== 'undefined' ? navigator.userAgent : 'неизвестно'}
+            </p>
+            {desktopApi()?.openUserData && (
+              <div class="settings__row">
+                <button
+                  type="button"
+                  class="sketch__btn"
+                  onClick={() => void desktopApi()?.openUserData?.()}
+                >
+                  Открыть папку данных
+                </button>
+              </div>
+            )}
+          </div>
+          <div class="settings__group">
+            <div class="settings__label">Лицензия · {aboutInfo(appVersion).license}</div>
+            <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
+              {aboutInfo(appVersion).licenseText}
+            </p>
+          </div>
+          <div class="settings__group">
+            <div class="settings__label">Сторонние компоненты</div>
+            {aboutInfo(appVersion).components.map((c) => (
+              <p class="search__hint" key={c.name}>
+                <strong>{c.name}</strong> — {c.license} ({c.purpose})
+              </p>
+            ))}
+          </div>
+          <div class="settings__group">
+            <div class="settings__label">Политика конфиденциальности</div>
+            {aboutInfo(appVersion).privacy.map((line, i) => (
+              <p class="search__hint" key={i}>
+                {line}
+              </p>
+            ))}
+          </div>
+        </>
         )}
           </div>
 

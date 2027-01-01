@@ -1,0 +1,50 @@
+import type { JSX } from 'preact';
+
+export interface WhatsNewDialogProps {
+  open: boolean;
+  version: string;
+  notes?: string;
+  onClose: () => void;
+}
+
+/** Диалог «Что нового» после обновления приложения. */
+export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialogProps): JSX.Element | null {
+  if (!open) return null;
+  return (
+    <div class="search-backdrop" onMouseDown={onClose}>
+      <div
+        class="search help"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Что нового"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div class="history__head">
+          <strong>Что нового в {version}</strong>
+          <button type="button" class="editor__link" onClick={onClose}>
+            Закрыть
+          </button>
+        </div>
+        {notes && notes.trim() ? (
+          <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
+            {notes.trim()}
+          </p>
+        ) : (
+          <p class="search__hint">
+            Приложение обновлено до версии {version}. Список изменений и заметки к релизу — на странице
+            релизов GitHub.
+          </p>
+        )}
+        <p class="search__hint">
+          <a
+            href="https://github.com/ItsLiventsev/workspace/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Открыть релизы на GitHub
+          </a>
+        </p>
+      </div>
+    </div>
+  );
+}

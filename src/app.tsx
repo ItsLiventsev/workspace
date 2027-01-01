@@ -34,6 +34,7 @@ import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
+import { WhatsNewDialog } from './components/WhatsNewDialog';
 import { Dialog, type DialogOptions } from './components/Dialog';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
 import { LockScreen } from './components/LockScreen';
@@ -68,6 +69,7 @@ import {
   RESIZE_STEP,
   stepWidth,
 } from './core/layout';
+import { compareVersions, loadAppVersion } from './core/updater';
 import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
@@ -258,6 +260,7 @@ export function App() {
   const [aiBlockText, setAiBlockText] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [whatsNew, setWhatsNew] = useState<{ version: string; notes?: string } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
   const [lastSync, setLastSync] = useState<string | null>(null);
@@ -592,6 +595,34 @@ export function App() {
       settingsRef.current = next;
       setSettings(next);
       saveSettings(next);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // «Что нового»: при первом запуске просто запоминаем версию, после обновления — показываем диалог.
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const version = await loadAppVersion(desktopApi());
+      if (!alive) return;
+      const cur = settingsRef.current;
+      const last = cur.general.lastVersion;
+      if (!last) {
+        const next = { ...cur, general: { ...cur.general, lastVersion: version } };
+        settingsRef.current = next;
+        setSettings(next);
+        saveSettings(next);
+        return;
+      }
+      if (compareVersions(version, last) > 0) {
+        setWhatsNew({ version });
+        const next = { ...cur, general: { ...cur.general, lastVersion: version } };
+        settingsRef.current = next;
+        setSettings(next);
+        saveSettings(next);
+      }
     })();
     return () => {
       alive = false;
@@ -1799,6 +1830,12 @@ export function App() {
       />
 
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <WhatsNewDialog
+        open={!!whatsNew}
+        version={whatsNew?.version ?? ''}
+        notes={whatsNew?.notes}
+        onClose={() => setWhatsNew(null)}
+      />
 
       <Dialog open={dialogState !== null} options={dialogState} onClose={closeDialog} />
 
