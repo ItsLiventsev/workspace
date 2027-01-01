@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">itsnotes</string>
+    <string name="title_activity_main">itsnotes</string>
+    <string name="package_name">ru.itsliventsev.itsnotes</string>
+    <string name="custom_url_scheme">ru.itsliventsev.itsnotes</string>
+</resources>

@@ -44,6 +44,8 @@ async function buildOnce() {
 
   await mkdir(OUT, { recursive: true });
   await writeFile(OUT_FILE, html, 'utf8');
+  // дубль для Capacitor (webDir ожидает index.html)
+  await writeFile(path.join(OUT, 'index.html'), html, 'utf8');
 
   return { bytes: Buffer.byteLength(html) };
 }
