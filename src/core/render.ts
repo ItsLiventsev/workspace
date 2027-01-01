@@ -1,4 +1,5 @@
 import type { Block, Page } from './types';
+import { parseDatabase } from './db';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -160,6 +161,11 @@ function renderBlockHtml(b: Block): string {
       return `<p${id} class="md-placeholder">✏️ Рисунок на канвасе</p>`;
     case 'pdf':
       return `<p${id} class="md-placeholder">📄 PDF: ${escapeHtml(b.src || '')}</p>`;
+    case 'db': {
+      const db = parseDatabase(b.text);
+      const name = db && db.name ? `: ${escapeHtml(db.name)}` : '';
+      return `<p${id} class="md-placeholder">🗂 База данных${name}</p>`;
+    }
     default:
       return `<p${id}>${renderInline(b.text ?? '')}</p>`;
   }

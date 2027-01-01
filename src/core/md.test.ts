@@ -139,6 +139,22 @@ describe('parseMarkdown', () => {
     const blocks = parseMarkdown('| просто текст |');
     expect(blocks.map((b) => b.type)).toEqual(['p']);
   });
+
+  it('parses itsnotes-db fenced blocks into a db block and keeps code blocks intact', () => {
+    const md = ['```itsnotes-db', '{"name":"Задачи"}', '```', '', '```js', 'let a = 1', '```'].join('\n');
+    const blocks = parseMarkdown(md);
+    expect(blocks.map((b) => b.type)).toEqual(['db', 'code']);
+    expect(blocks[0].text).toBe('{"name":"Задачи"}');
+    expect(blocks[1].text).toBe('let a = 1');
+  });
+});
+
+describe('db block serialization', () => {
+  it('writes db block as itsnotes-db fenced json', () => {
+    expect(serializeBlock({ id: 'd', type: 'db', text: '{"name":"x"}' })).toBe(
+      '```itsnotes-db\n{"name":"x"}\n```',
+    );
+  });
 });
 
 describe('table block serialization', () => {

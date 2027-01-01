@@ -67,6 +67,9 @@ export function pageToHtml(page: Page): string {
       case 'table':
         out.push(renderTableHtml(b.text));
         break;
+      case 'db':
+        out.push('<p><em>[база данных]</em></p>');
+        break;
       case 'divider':
         out.push('<hr>');
         break;

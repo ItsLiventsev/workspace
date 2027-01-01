@@ -21,23 +21,9 @@ export interface DatabaseBlockProps {
   onChange: (next: Database) => void;
 }
 
-const MONTHS = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-];
-
+const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
-
 /** Подпись строки, у которой не заполнено свойство-заголовок. */
 const FALLBACK_TITLE = 'Без названия';
 
@@ -92,11 +78,7 @@ function DbCard({ db, view, row, summaryOnly }: DbCardProps): JSX.Element {
       <div class="db__card-title">{cellTitle(db, view, row)}</div>
       {meta.length > 0 && (
         <div class="db__card-meta">
-          {meta.map((cell) => (
-            <span key={cell.id} class="db__chip">
-              {cell.text}
-            </span>
-          ))}
+          {meta.map((cell) => <span key={cell.id} class="db__chip">{cell.text}</span>)}
         </div>
       )}
     </div>
@@ -105,10 +87,7 @@ function DbCard({ db, view, row, summaryOnly }: DbCardProps): JSX.Element {
 
 /** Разбирает строку «a, b, c» в массив непустых значений (пустой ввод → null). */
 function parseMulti(text: string): string[] | null {
-  const parts = text
-    .split(',')
-    .map((part) => part.trim())
-    .filter((part) => part !== '');
+  const parts = text.split(',').map((part) => part.trim()).filter((part) => part !== '');
   return parts.length > 0 ? parts : null;
 }
 
@@ -166,98 +145,53 @@ function CellEditor({ db, row, prop, rowLabel, onChange }: CellEditorProps): JSX
   switch (prop.type) {
     case 'checkbox':
       return (
-        <input
-          type="checkbox"
-          class="db__check"
-          aria-label={label}
-          checked={Boolean(value)}
-          onChange={(e) => commit(e.currentTarget.checked)}
-        />
+        <input type="checkbox" class="db__check" aria-label={label} checked={Boolean(value)}
+          onChange={(e) => commit(e.currentTarget.checked)} />
       );
-
     case 'select': {
       const current = typeof value === 'string' ? value : '';
       const options = prop.options ?? [];
       return (
-        <select
-          class="db__input db__select"
-          aria-label={label}
-          value={current}
-          onChange={(e) => commit(e.currentTarget.value || null)}
-        >
+        <select class="db__input db__select" aria-label={label} value={current}
+          onChange={(e) => commit(e.currentTarget.value || null)}>
           <option value="">—</option>
-          {options.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-          {current !== '' && !options.includes(current) && (
-            <option value={current}>{current}</option>
-          )}
+          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          {current !== '' && !options.includes(current) && <option value={current}>{current}</option>}
         </select>
       );
     }
-
     case 'multi':
       return <MultiEditor value={value} label={label} onCommit={commit} />;
-
     case 'date': {
       const iso = typeof value === 'string' ? value.trim().slice(0, 10) : '';
       return (
-        <input
-          type="date"
-          class="db__input"
-          aria-label={label}
-          value={iso}
-          onChange={(e) => commit(e.currentTarget.value || null)}
-        />
+        <input type="date" class="db__input" aria-label={label} value={iso}
+          onChange={(e) => commit(e.currentTarget.value || null)} />
       );
     }
-
     case 'number': {
       const text = value === null || value === undefined ? '' : String(value);
       return (
-        <input
-          type="number"
-          class="db__input"
-          aria-label={label}
-          value={text}
+        <input type="number" class="db__input" aria-label={label} value={text}
           onInput={(e) => {
             const raw = e.currentTarget.value;
-            if (raw.trim() === '') {
-              commit(null);
-              return;
-            }
+            if (raw.trim() === '') { commit(null); return; }
             const num = Number(raw);
             if (!Number.isNaN(num)) commit(num);
-          }}
-        />
+          }} />
       );
     }
-
     case 'url':
       return (
-        <input
-          type="text"
-          class="db__input"
-          inputMode="url"
-          aria-label={label}
-          placeholder="https://…"
-          value={toText(value)}
-          onInput={(e) => commit(e.currentTarget.value || null)}
-        />
+        <input type="text" class="db__input" inputMode="url" aria-label={label}
+          placeholder="https://…" value={toText(value)}
+          onInput={(e) => commit(e.currentTarget.value || null)} />
       );
-
     case 'text':
     default:
       return (
-        <input
-          type="text"
-          class="db__input"
-          aria-label={label}
-          value={toText(value)}
-          onInput={(e) => commit(e.currentTarget.value || null)}
-        />
+        <input type="text" class="db__input" aria-label={label} value={toText(value)}
+          onInput={(e) => commit(e.currentTarget.value || null)} />
       );
   }
 }
@@ -270,11 +204,7 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
   });
 
   const activeView = db.views.find((item) => item.id === db.activeView) ?? db.views[0];
-  const view: DbView = activeView ?? {
-    id: '__table',
-    name: DB_VIEW_LABELS.table,
-    type: 'table',
-  };
+  const view: DbView = activeView ?? { id: '__table', name: DB_VIEW_LABELS.table, type: 'table' };
 
   // Фильтр и сортировка общие для всех представлений.
   const filtered = query.trim() ? filterRows(db, query) : db.rows;
@@ -293,11 +223,7 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
     <table class="db__table">
       <thead>
         <tr>
-          {db.properties.map((prop) => (
-            <th key={prop.id} scope="col">
-              {prop.name || 'Свойство'}
-            </th>
-          ))}
+          {db.properties.map((prop) => <th key={prop.id} scope="col">{prop.name || 'Свойство'}</th>)}
           <th scope="col" class="db__th-actions" aria-label="Действия" />
         </tr>
       </thead>
@@ -308,25 +234,13 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
             <tr key={row.id}>
               {db.properties.map((prop) => (
                 <td key={prop.id}>
-                  <CellEditor
-                    db={db}
-                    row={row}
-                    prop={prop}
-                    rowLabel={rowLabel}
-                    onChange={onChange}
-                  />
+                  <CellEditor db={db} row={row} prop={prop} rowLabel={rowLabel} onChange={onChange} />
                 </td>
               ))}
               <td class="db__td-actions">
-                <button
-                  type="button"
-                  class="db__del"
+                <button type="button" class="db__del" title="Удалить запись"
                   aria-label={`Удалить запись «${rowLabel}»`}
-                  title="Удалить запись"
-                  onClick={() => onChange(deleteRow(db, row.id))}
-                >
-                  ×
-                </button>
+                  onClick={() => onChange(deleteRow(db, row.id))}>×</button>
               </td>
             </tr>
           );
@@ -381,9 +295,7 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
 
   const renderGallery = (): JSX.Element => (
     <div class="db__grid">
-      {rows.map((row) => (
-        <DbCard key={row.id} db={db} view={view} row={row} summaryOnly={false} />
-      ))}
+      {rows.map((row) => <DbCard key={row.id} db={db} view={view} row={row} summaryOnly={false} />)}
       {rows.length === 0 && <div class="db__empty">Нет записей</div>}
     </div>
   );
@@ -391,74 +303,42 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
   const shiftMonth = (delta: number): void =>
     setCalendar((prev) => {
       const next = prev.month + delta;
-      return {
-        year: prev.year + Math.floor(next / 12),
-        month: ((next % 12) + 12) % 12,
-      };
+      return { year: prev.year + Math.floor(next / 12), month: ((next % 12) + 12) % 12 };
     });
 
   const renderCalendar = (): JSX.Element => {
     const datePropId = view.dateProp || firstPropId(db, 'date');
     const dateProp = db.properties.find((prop) => prop.id === datePropId);
-    const byDate = rowsByDate(
-      db,
-      rows.map((row) => row.id),
-      datePropId,
-    );
+    const byDate = rowsByDate(db, rows.map((row) => row.id), datePropId);
     const days = monthMatrix(calendar.year, calendar.month).reduce<Array<string | null>>(
-      (acc, week) => acc.concat(week),
-      [],
+      (acc, week) => acc.concat(week), [],
     );
 
     return (
       <div class="db__calendar">
         <div class="db__cal-head">
-          <div class="db__cal-title">
-            {MONTHS[calendar.month]} {calendar.year}
-          </div>
+          <div class="db__cal-title">{MONTHS[calendar.month]} {calendar.year}</div>
           <div class="db__cal-nav">
-            <button
-              type="button"
-              class="db__nav"
-              aria-label="Предыдущий месяц"
-              onClick={() => shiftMonth(-1)}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              class="db__nav"
-              aria-label="Следующий месяц"
-              onClick={() => shiftMonth(1)}
-            >
-              ›
-            </button>
+            <button type="button" class="db__nav" aria-label="Предыдущий месяц"
+              onClick={() => shiftMonth(-1)}>‹</button>
+            <button type="button" class="db__nav" aria-label="Следующий месяц"
+              onClick={() => shiftMonth(1)}>›</button>
           </div>
         </div>
         {!dateProp && <div class="db__hint">В базе нет свойства с датой</div>}
         <div class="db__cal-weekdays">
-          {WEEKDAYS.map((day) => (
-            <div key={day} class="db__cal-wd">
-              {day}
-            </div>
-          ))}
+          {WEEKDAYS.map((day) => <div key={day} class="db__cal-wd">{day}</div>)}
         </div>
         <div class="db__cal-grid">
           {days.map((iso, index) => {
-            if (!iso) {
-              return <div key={`empty-${index}`} class="db__day is-empty" />;
-            }
+            if (!iso) return <div key={`empty-${index}`} class="db__day is-empty" />;
             const dayRows = byDate[iso] ?? [];
             return (
               <div key={iso} class="db__day">
                 <div class="db__day-num">{Number(iso.slice(8, 10))}</div>
                 {dayRows.map((row) => {
                   const title = cellTitle(db, view, row);
-                  return (
-                    <div key={row.id} class="db__day-row" title={title}>
-                      {title}
-                    </div>
-                  );
+                  return <div key={row.id} class="db__day-row" title={title}>{title}</div>;
                 })}
               </div>
             );
@@ -483,13 +363,8 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
     return (
       <div class="db__chart-wrap">
         <svg viewBox="0 0 320 160" class="db__chart" role="img" aria-label="Диаграмма по группам">
-          <line
-            x1={padX}
-            y1={height - padBottom}
-            x2={width - padX}
-            y2={height - padBottom}
-            class="db__chart-axis"
-          />
+          <line x1={padX} y1={height - padBottom} x2={width - padX} y2={height - padBottom}
+            class="db__chart-axis" />
           {groups.map((group, index) => {
             const count = group.rows.length;
             const barHeight = (count / maxCount) * plotHeight;
@@ -498,34 +373,19 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
             const label = group.label.length > 8 ? `${group.label.slice(0, 8)}…` : group.label;
             return (
               <g key={group.id}>
-                <rect
-                  x={x}
-                  y={y}
-                  width={barWidth}
-                  height={Math.max(0, barHeight)}
-                  rx={2}
-                  class="db__chart-bar"
-                />
+                <rect x={x} y={y} width={barWidth} height={Math.max(0, barHeight)} rx={2}
+                  class="db__chart-bar" />
                 {count > 0 && (
-                  <text x={x + barWidth / 2} y={y - 4} text-anchor="middle" class="db__chart-val">
-                    {count}
-                  </text>
+                  <text x={x + barWidth / 2} y={y - 4} text-anchor="middle"
+                    class="db__chart-val">{count}</text>
                 )}
-                <text
-                  x={x + barWidth / 2}
-                  y={height - 8}
-                  text-anchor="middle"
-                  class="db__chart-label"
-                >
-                  {label}
-                </text>
+                <text x={x + barWidth / 2} y={height - 8} text-anchor="middle"
+                  class="db__chart-label">{label}</text>
               </g>
             );
           })}
           {groups.length === 0 && (
-            <text x={160} y={80} text-anchor="middle" class="db__chart-label">
-              Нет данных
-            </text>
+            <text x={160} y={80} text-anchor="middle" class="db__chart-label">Нет данных</text>
           )}
         </svg>
       </div>
@@ -554,14 +414,8 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
   return (
     <div class="db">
       <div class="db__head">
-        <input
-          type="text"
-          class="db__name"
-          aria-label="Название базы"
-          placeholder="Название базы"
-          value={db.name}
-          onInput={(e) => onChange({ ...db, name: e.currentTarget.value })}
-        />
+        <input type="text" class="db__name" aria-label="Название базы" placeholder="Название базы"
+          value={db.name} onInput={(e) => onChange({ ...db, name: e.currentTarget.value })} />
         <div class="db__tabs" role="tablist" aria-label="Представления">
           {db.views.map((item) => {
             const typeLabel = DB_VIEW_LABELS[item.type] ?? item.type;
@@ -569,45 +423,27 @@ export function DatabaseBlock({ db, onChange }: DatabaseBlockProps): JSX.Element
             const label = name && name !== typeLabel ? `${typeLabel} · ${name}` : typeLabel;
             const isActive = item.id === activeView?.id;
             return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
+              <button key={item.id} type="button" role="tab" aria-selected={isActive}
                 class={isActive ? 'db__tab is-active' : 'db__tab'}
-                onClick={() => onChange({ ...db, activeView: item.id })}
-              >
-                {label}
-              </button>
+                onClick={() => onChange({ ...db, activeView: item.id })}>{label}</button>
             );
           })}
         </div>
       </div>
 
       <div class="db__toolbar">
-        <input
-          type="search"
-          class="db__search"
-          aria-label="Фильтр записей"
-          placeholder="Фильтр записей…"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
-        <button
-          type="button"
-          class="db__btn"
-          onClick={() => onChange(addProperty(db, 'Свойство', 'text'))}
-        >
-          + Свойство
-        </button>
+        <input type="search" class="db__search" aria-label="Фильтр записей"
+          placeholder="Фильтр записей…" value={query}
+          onInput={(e) => setQuery(e.currentTarget.value)} />
+        <button type="button" class="db__btn"
+          onClick={() => onChange(addProperty(db, 'Свойство', 'text'))}>+ Свойство</button>
       </div>
 
       <div class="db__body">{renderView()}</div>
 
       <div class="db__foot">
-        <button type="button" class="db__btn db__add-row" onClick={() => onChange(addRow(db))}>
-          + Запись
-        </button>
+        <button type="button" class="db__btn db__add-row"
+          onClick={() => onChange(addRow(db))}>+ Запись</button>
       </div>
     </div>
   );

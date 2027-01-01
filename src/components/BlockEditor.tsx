@@ -8,6 +8,8 @@ import { downloadPageMd, printPage } from '../core/export';
 import { parseMarkdown } from '../core/md';
 import { renderPageHtml } from '../core/render';
 import { keyOf } from '../core/pages';
+import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
+import { DatabaseBlock } from './DatabaseBlock';
 
 export interface BlockEditorProps {
   page: Page;
@@ -37,6 +39,7 @@ const MENU_ITEMS: { type: BlockType; label: string }[] = [
   { type: 'code', label: 'Код' },
   { type: 'callout', label: 'Заметка (callout)' },
   { type: 'table', label: 'Таблица' },
+  { type: 'db', label: 'База данных' },
   { type: 'divider', label: 'Разделитель' },
   { type: 'image', label: 'Изображение' },
   { type: 'canvas', label: 'Канвас' },
@@ -181,6 +184,10 @@ export function BlockEditor({
     const idx = blocks.findIndex((b) => b.id === block.id);
     if (type === 'table') {
       updateBlock(block.id, { type, text: TABLE_DEFAULT });
+      return;
+    }
+    if (type === 'db') {
+      updateBlock(block.id, { type, text: serializeDatabase(createDatabase()) });
       return;
     }
     if (THIN_BLOCKS.includes(type)) {
@@ -568,7 +575,12 @@ export function BlockEditor({
 
               {block.type === 'callout' && <span class="block__callout-icon">💡</span>}
 
-              {block.type === 'table' ? (
+              {block.type === 'db' ? (
+                <DatabaseBlock
+                  db={parseDatabase(block.text) ?? createDatabase()}
+                  onChange={(next) => updateBlock(block.id, { text: serializeDatabase(next) })}
+                />
+              ) : block.type === 'table' ? (
                 <textarea
                   class="block__table"
                   spellcheck={false}

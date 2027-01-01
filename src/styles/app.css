@@ -1947,3 +1947,419 @@
   font-size: var(--app-fs, 15px);
   line-height: var(--app-line, 1.6);
 }
+
+/* ===== Базы данных ===== */
+
+.db {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--hn-line);
+  border-radius: var(--hn-r-sm);
+  background: var(--hn-surface);
+  padding: 10px 12px;
+  margin: 2px 0;
+}
+
+.db__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.db__name {
+  flex: 1 1 180px;
+  min-width: 120px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  padding: 4px 2px;
+  outline: none;
+}
+
+.db__name:focus {
+  border-bottom-color: var(--ws-accent);
+}
+
+.db__name:hover {
+  border-bottom-color: var(--hn-line);
+}
+
+.db__tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border: 1px solid var(--hn-line);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--hn-sunk);
+}
+
+.db__tab {
+  border: 0;
+  background: transparent;
+  color: var(--hn-muted);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background 140ms var(--hn-ease),
+    color 140ms var(--hn-ease);
+}
+
+.db__tab:hover {
+  color: var(--hn-ink);
+}
+
+.db__tab.is-active {
+  background: var(--ws-accent);
+  color: var(--hn-bg);
+}
+
+.db__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.db__search {
+  flex: 1 1 160px;
+  min-width: 120px;
+  border: 1px solid var(--hn-line);
+  border-radius: 8px;
+  background: var(--hn-bg);
+  color: var(--hn-ink);
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.db__search:focus {
+  border-color: var(--ws-accent);
+}
+
+.db__btn {
+  border: 1px solid var(--hn-line);
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--hn-ease),
+    color 140ms var(--hn-ease);
+}
+
+.db__btn:hover {
+  border-color: var(--ws-accent);
+  color: var(--ws-accent);
+}
+
+.db__body {
+  overflow-x: auto;
+}
+
+.db__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.db__table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--hn-muted);
+  border-bottom: 1px solid var(--hn-line);
+  padding: 6px;
+  white-space: nowrap;
+}
+
+.db__table td {
+  border-bottom: 1px solid var(--hn-line);
+  padding: 4px 6px;
+  vertical-align: middle;
+}
+
+.db__input {
+  width: 100%;
+  min-width: 90px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hn-ink);
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.db__input:hover {
+  border-color: var(--hn-line);
+}
+
+.db__input:focus {
+  border-color: var(--ws-accent);
+  background: var(--hn-bg);
+}
+
+.db__select {
+  min-width: 110px;
+}
+
+.db__check {
+  accent-color: var(--ws-accent);
+}
+
+.db__del {
+  border: 0;
+  background: transparent;
+  color: var(--hn-muted);
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.db__del:hover {
+  color: var(--hn-clay);
+  background: var(--hn-sunk);
+}
+
+.db__empty {
+  color: var(--hn-muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 14px 6px;
+}
+
+.db__foot {
+  display: flex;
+}
+
+.db__board {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.db__col {
+  flex: 0 0 200px;
+  background: var(--hn-sunk);
+  border-radius: var(--hn-r-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.db__col-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hn-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.db__count {
+  background: var(--hn-surface);
+  border-radius: 999px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.db__card {
+  background: var(--hn-surface);
+  border: 1px solid var(--hn-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.db__card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.db__card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.db__chip {
+  font-size: 11.5px;
+  color: var(--hn-muted);
+  background: var(--hn-sunk);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.db__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.db__row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--hn-line);
+  font-size: 13.5px;
+}
+
+.db__row-title {
+  font-weight: 500;
+}
+
+.db__row-meta {
+  color: var(--hn-muted);
+  font-size: 12px;
+}
+
+.db__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.db__calendar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.db__cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.db__cal-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.db__cal-nav {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.db__nav {
+  border: 1px solid var(--hn-line);
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.db__nav:hover {
+  border-color: var(--ws-accent);
+}
+
+.db__cal-weekdays,
+.db__cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.db__cal-wd {
+  font-size: 11px;
+  color: var(--hn-muted);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.db__day {
+  min-height: 64px;
+  border: 1px solid var(--hn-line);
+  border-radius: 8px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.db__day.is-empty {
+  border: 0;
+  background: transparent;
+}
+
+.db__day-num {
+  font-size: 11.5px;
+  color: var(--hn-muted);
+}
+
+.db__day-row {
+  font-size: 11px;
+  background: var(--ws-accent-soft);
+  color: var(--hn-ink);
+  border-radius: 4px;
+  padding: 1px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db__chart-wrap {
+  display: flex;
+  justify-content: center;
+}
+
+.db__chart {
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+}
+
+.db__chart-axis {
+  stroke: var(--hn-line);
+  stroke-width: 1;
+}
+
+.db__chart-bar {
+  fill: var(--ws-accent);
+}
+
+.db__chart-val {
+  fill: var(--hn-muted);
+  font-size: 10px;
+}
+
+.db__chart-label {
+  fill: var(--hn-muted);
+  font-size: 9px;
+}
+
+.db__hint {
+  font-size: 12px;
+  color: var(--hn-muted);
+}
