@@ -1,4 +1,5 @@
 import type { Page } from './types';
+import { pageAllTags } from './wiki';
 
 export interface SearchHit {
   page: Page;
@@ -6,9 +7,14 @@ export interface SearchHit {
   snippet: string;
 }
 
+/** Тег есть на странице (в свойствах или инлайн-тег #тег в тексте). */
+function hasTag(page: Page, tag: string): boolean {
+  return pageAllTags(page).some((t) => t.toLowerCase() === tag.toLowerCase());
+}
+
 export function searchPages(pages: Page[], query: string, opts?: { tag?: string }): SearchHit[] {
   const q = query.trim().toLowerCase();
-  const list = pages.filter((p) => !opts?.tag || (p.tags ?? []).includes(opts.tag));
+  const list = pages.filter((p) => !opts?.tag || hasTag(p, opts.tag));
   if (!q) return list.map((p) => ({ page: p, where: 'title' as const, snippet: p.title }));
 
   const hits: SearchHit[] = [];
@@ -27,17 +33,25 @@ export function searchPages(pages: Page[], query: string, opts?: { tag?: string 
         break;
       }
     }
-    if (!found && (page.tags ?? []).some((t) => t.toLowerCase().includes(q))) {
-      hits.push({ page, where: 'tag', snippet: (page.tags ?? []).join(', ') });
+    if (!found) {
+      const tags = pageAllTags(page);
+      if (tags.some((t) => t.toLowerCase().includes(q))) {
+        hits.push({ page, where: 'tag', snippet: tags.filter((t) => t.toLowerCase().includes(q)).join(', ') });
+      }
     }
   }
   return hits.sort((a, b) => Number(b.where === 'title') - Number(a.where === 'title'));
 }
 
 export function allTags(pages: Page[]): string[] {
-  const set = new Set<string>();
-  for (const p of pages) for (const t of p.tags ?? []) set.add(t);
-  return [...set].sort((a, b) => a.localeCompare(b, 'ru'));
+  const byKey = new Map<string, string>();
+  for (const p of pages) {
+    for (const t of pageAllTags(p)) {
+      const k = t.toLowerCase();
+      if (!byKey.has(k)) byKey.set(k, t);
+    }
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, 'ru'));
 }
 
 export interface SearchMatch {
@@ -75,7 +89,7 @@ export function searchGroups(
 ): SearchGroupsResult {
   const raw = query.trim();
   const q = raw.toLowerCase();
-  const list = pages.filter((p) => !opts?.tag || (p.tags ?? []).includes(opts.tag));
+  const list = pages.filter((p) => !opts?.tag || hasTag(p, opts.tag));
   if (!q) {
     const groups = list.map((p) => ({
       page: p,
@@ -99,7 +113,7 @@ export function searchGroups(
       seenBlocks.add(b.id);
       matches.push({ where: 'text', snippet: makeSnippet(text, raw), blockId: b.id });
     }
-    const matchedTags = (page.tags ?? []).filter((t) => t.toLowerCase().includes(q));
+    const matchedTags = pageAllTags(page).filter((t) => t.toLowerCase().includes(q));
     if (matchedTags.length > 0) {
       matches.push({ where: 'tag', snippet: matchedTags.join(', ') });
     }

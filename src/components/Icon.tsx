@@ -25,7 +25,10 @@ export type IconName =
   | 'puzzle'
   | 'tree'
   | 'list'
-  | 'chevron-down';
+  | 'chevron-down'
+  | 'panel-right'
+  | 'comment'
+  | 'link';
 
 export interface IconProps {
   name: IconName;
@@ -191,6 +194,21 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   'chevron-down': <polyline points="6 9 12 15 18 9" />,
+  'panel-right': (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <line x1="15" y1="4" x2="15" y2="20" />
+    </>
+  ),
+  comment: (
+    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8A2.5 2.5 0 0 1 17.5 16H11l-4.5 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z" />
+  ),
+  link: (
+    <>
+      <path d="M10 14a4.2 4.2 0 0 0 5.9 0l3-3a4.2 4.2 0 0 0-5.9-5.9l-1.2 1.2" />
+      <path d="M14 10a4.2 4.2 0 0 0-5.9 0l-3 3a4.2 4.2 0 0 0 5.9 5.9l1.2-1.2" />
+    </>
+  ),
 };
 
 /** Встроенная SVG-иконка (24×24, stroke=currentColor) — без внешних зависимостей. */

@@ -1,4 +1,5 @@
 import { newId } from './ids';
+import { normalizeComments } from './comments';
 import type { Block, Page } from './types';
 
 /** Безопасное имя файла страницы: заголовок = имя файла. */
@@ -77,11 +78,14 @@ export function serializePage(page: Page): string {
     '---',
     `title: ${yamlValue(page.title)}`,
     `icon: ${yamlValue(page.icon ?? '')}`,
+    `iconColor: ${yamlValue(page.iconColor ?? '')}`,
     `tags: ${yamlValue(page.tags ?? [])}`,
     `created: ${yamlValue(page.created ?? '')}`,
     `edited: ${yamlValue(page.edited ?? '')}`,
     `parent: ${yamlValue(page.parent ?? '')}`,
     `pinned: ${yamlValue(page.pinned ?? false)}`,
+    // Комментарии храним одной JSON-строкой во frontmatter; пустой список не пишем.
+    ...(page.comments && page.comments.length ? [`comments: ${JSON.stringify(page.comments)}`] : []),
     '---',
   ].join('\n');
 
@@ -267,15 +271,18 @@ export function parsePage(md: string, id = newId('p')): Page {
 
   const title = typeof meta.title === 'string' && meta.title ? meta.title : 'Без названия';
   const tags = Array.isArray(meta.tags) ? (meta.tags as unknown[]).map(String) : [];
+  const comments = normalizeComments(meta.comments);
   return {
     id,
     title,
-    icon: typeof meta.icon === 'string' ? meta.icon : undefined,
+    icon: typeof meta.icon === 'string' && meta.icon ? meta.icon : undefined,
+    iconColor: typeof meta.iconColor === 'string' && meta.iconColor ? meta.iconColor : undefined,
     tags,
     blocks: blocks.length ? blocks : [{ id: newId(), type: 'p', text: '' }],
     created: typeof meta.created === 'string' ? meta.created : undefined,
     edited: typeof meta.edited === 'string' ? meta.edited : undefined,
     parent: typeof meta.parent === 'string' ? meta.parent : undefined,
     pinned: meta.pinned === true,
+    ...(comments ? { comments } : {}),
   };
 }

@@ -6,6 +6,8 @@ import { allTags, searchGroups, type SearchGroup, type SearchMatch } from '../co
 export interface SearchDialogProps {
   pages: Page[];
   open: boolean;
+  /** Начальный фильтр по тегу (например, при клике по инлайн-тегу #тег). */
+  initialTag?: string;
   onClose: () => void;
   onOpen: (p: Page) => void;
 }
@@ -31,7 +33,7 @@ interface FlatRow {
   match: SearchMatch;
 }
 
-export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps) {
+export function SearchDialog({ pages, open, initialTag, onClose, onOpen }: SearchDialogProps) {
   const [q, setQ] = useState('');
   const [tag, setTag] = useState('');
   const [active, setActive] = useState(0);
@@ -40,11 +42,11 @@ export function SearchDialog({ pages, open, onClose, onOpen }: SearchDialogProps
   useEffect(() => {
     if (open) {
       setQ('');
-      setTag('');
+      setTag(initialTag ?? '');
       setActive(0);
       setTimeout(() => inputRef.current?.focus(), 20);
     }
-  }, [open]);
+  }, [open, initialTag]);
 
   if (!open) return null;
 

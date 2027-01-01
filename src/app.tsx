@@ -13,7 +13,7 @@ import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
-import { AiPanel } from './components/AiPanel';
+import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
@@ -40,6 +40,8 @@ const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
 const SORT_KEY = 'itsnotes.sort';
 const SIDEBAR_KEY = 'itsnotes.sidebar';
+const DOCK_KEY = 'itsnotes.dock';
+const DOCK_TAB_KEY = 'itsnotes.docktab';
 const PLUGINS_KEY = 'itsnotes.plugins';
 
 function loadPluginState(): Record<string, boolean> {
@@ -98,6 +100,27 @@ function loadSidebarOpen(): boolean {
   return typeof window === 'undefined' ? true : window.innerWidth > 760;
 }
 
+function loadDockOpen(): boolean {
+  try {
+    const v = localStorage.getItem(DOCK_KEY);
+    if (v === '0') return false;
+    if (v === '1') return true;
+  } catch {
+    /* ignore */
+  }
+  return typeof window === 'undefined' ? false : window.innerWidth > 1150;
+}
+
+function loadDockTab(): DockTab {
+  try {
+    const v = localStorage.getItem(DOCK_TAB_KEY);
+    if (v === 'comments' || v === 'outline' || v === 'links' || v === 'ai') return v;
+  } catch {
+    /* ignore */
+  }
+  return 'comments';
+}
+
 function systemPrefersDark(): boolean {
   try {
     return window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -138,10 +161,13 @@ export function App() {
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
   const [sortMode, setSortMode] = useState<SortMode>(loadSort);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
+  const [dockOpen, setDockOpen] = useState<boolean>(loadDockOpen);
+  const [dockTab, setDockTab] = useState<DockTab>(loadDockTab);
+  const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
+  const [searchTag, setSearchTag] = useState<string | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
   const [aiBlockText, setAiBlockText] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -301,12 +327,29 @@ export function App() {
   }, [sidebarOpen]);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(DOCK_KEY, dockOpen ? '1' : '0');
+    } catch {
+      /* игнорируем */
+    }
+  }, [dockOpen]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(DOCK_TAB_KEY, dockTab);
+    } catch {
+      /* игнорируем */
+    }
+  }, [dockTab]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const k = e.key.toLowerCase();
       if (k === 'p') {
         e.preventDefault();
+        setSearchTag(undefined);
         setSearchOpen(true);
         return;
       }
@@ -318,6 +361,11 @@ export function App() {
       if (k === 'b' && e.shiftKey) {
         e.preventDefault();
         setSidebarOpen((v) => !v);
+        return;
+      }
+      if (k === 'd' && e.shiftKey) {
+        e.preventDefault();
+        setDockOpen((v) => !v);
         return;
       }
       if (view !== 'editor') return;
@@ -413,6 +461,8 @@ export function App() {
       setView('editor');
       closeSidebarOnMobile();
       setRecent(pushRecent(keyOf(p)));
+      setActiveCommentId(null);
+      setAiBlockText(null);
     });
   };
 
@@ -426,6 +476,34 @@ export function App() {
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
     closeSidebarOnMobile();
+    setActiveCommentId(null);
+    setAiBlockText(null);
+  };
+
+  /** Открыть правую панель (док) на нужной вкладке. */
+  const openDock = (tab?: DockTab) => {
+    if (tab) setDockTab(tab);
+    setDockOpen(true);
+  };
+
+  /** Выбрать комментарий: открыть док на вкладке комментариев и подсветить цитату. */
+  const selectComment = (id: string | null) => {
+    setActiveCommentId(id);
+    if (id) {
+      setDockTab('comments');
+      setDockOpen(true);
+    }
+  };
+
+  const openTagSearch = (tag: string) => {
+    setSearchTag(tag);
+    setSearchOpen(true);
+  };
+
+  /** Обычный поиск (без фильтра по тегу). */
+  const openSearch = () => {
+    setSearchTag(undefined);
+    setSearchOpen(true);
   };
 
   /** Переход по wiki-ссылке [[…]]: открыть существующую или создать новую страницу. */
@@ -662,14 +740,45 @@ export function App() {
       title: 'Поиск по заметкам',
       hint: 'Ctrl+P',
       group: 'Навигация',
-      run: () => setSearchOpen(true),
+      run: () => openSearch(),
     },
     {
       id: 'toggle-sidebar',
-      title: 'Показать/скрыть панель',
+      title: 'Показать/скрыть левую панель',
       hint: 'Ctrl+Shift+B',
       group: 'Вид',
       run: () => setSidebarOpen((v) => !v),
+    },
+    {
+      id: 'toggle-dock',
+      title: 'Показать/скрыть правую панель',
+      hint: 'Ctrl+Shift+D',
+      group: 'Вид',
+      run: () => setDockOpen((v) => !v),
+    },
+    {
+      id: 'dock-comments',
+      title: 'Правая панель: комментарии',
+      group: 'Вид',
+      run: () => openDock('comments'),
+    },
+    {
+      id: 'dock-outline',
+      title: 'Правая панель: оглавление',
+      group: 'Вид',
+      run: () => openDock('outline'),
+    },
+    {
+      id: 'dock-links',
+      title: 'Правая панель: связи и теги',
+      group: 'Вид',
+      run: () => openDock('links'),
+    },
+    {
+      id: 'dock-ai',
+      title: 'Правая панель: ИИ-помощник',
+      group: 'Вид',
+      run: () => openDock('ai'),
     },
     { id: 'settings', title: 'Настройки', group: 'Действия', run: () => setSettingsOpen(true) },
     { id: 'theme-light', title: 'Тема: светлая', group: 'Вид', run: () => applyTheme('light') },
@@ -693,7 +802,11 @@ export function App() {
   ];
 
   return (
-    <div class="app" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
+    <div
+      class="app"
+      data-sidebar={sidebarOpen ? 'open' : 'closed'}
+      data-dock={view === 'editor' && dockOpen ? 'open' : 'closed'}
+    >
       <header class="topbar">
         <button
           type="button"
@@ -769,7 +882,7 @@ export function App() {
           class="topbar__icon"
           aria-label="Поиск"
           title="Поиск (Ctrl+P)"
-          onClick={() => setSearchOpen(true)}
+          onClick={() => openSearch()}
         >
           <Icon name="search" />
         </button>
@@ -807,18 +920,13 @@ export function App() {
             currentId={view === 'editor' ? keyOf(doc.page) : undefined}
             mode={navMode}
             onModeChange={setNavMode}
-            recent={recent}
             sortMode={sortMode}
             onSortChange={setSortMode}
             onOpen={openPage}
             onNew={() => openNew()}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
-            onSearch={() => setSearchOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
             onNewFromTemplate={(id) => openNew(id)}
-            themeResolved={resolvedTheme}
-            onToggleTheme={() => applyTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
             onDropPage={(dragKey, targetKey) => {
               const src = pages.find((p) => keyOf(p) === dragKey);
               if (!src) return;
@@ -869,29 +977,68 @@ export function App() {
           ) : (
             <BlockEditor
               page={doc.page}
+              pages={pages}
               onChange={applyPage}
               onBack={() => withViewTransition(() => setView('start'))}
-              onNewPage={() => openNew()}
               onHistory={() => setHistoryOpen(true)}
               onExportZip={() => void exportZip()}
               backlinks={backlinksOf(pages, doc.page)}
               onOpenPage={openPage}
               onWikiClick={(t) => void openWiki(t)}
-              onAi={() => {
-                setAiBlockText(null);
-                setAiOpen(true);
-              }}
+              onTagClick={openTagSearch}
               onAiBlock={(text) => {
                 setAiBlockText(text);
-                setAiOpen(true);
+                openDock('ai');
               }}
+              onToggleDock={() => setDockOpen((v) => !v)}
+              dockOpen={dockOpen}
+              activeCommentId={activeCommentId}
+              onSelectComment={selectComment}
               breadcrumbs={breadcrumbs}
             />
           )}
         </main>
+
+        {view === 'editor' && dockOpen && (
+          <Dock
+            tab={dockTab}
+            onTab={setDockTab}
+            onClose={() => setDockOpen(false)}
+            page={doc.page}
+            pages={pages}
+            backlinks={backlinksOf(pages, doc.page)}
+            activeCommentId={activeCommentId}
+            onSelectComment={selectComment}
+            onChange={applyPage}
+            onOpenPage={openPage}
+            onWikiClick={(t) => void openWiki(t)}
+            onScrollToBlock={(id) => {
+              const el = document.querySelector<HTMLElement>(`.blocks [data-block-id="${id}"], .preview [data-block-id="${id}"]`);
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+            onTagClick={openTagSearch}
+            ai={settings.ai}
+            aiTextOverride={aiBlockText ?? undefined}
+            onAiApply={(next) => {
+              applyPage(next);
+              setAiBlockText(null);
+            }}
+            onAiClose={() => setAiBlockText(null)}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        )}
       </div>
 
-      <SearchDialog pages={pages} open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={openPage} />
+      <SearchDialog
+        pages={pages}
+        open={searchOpen}
+        initialTag={searchTag}
+        onClose={() => {
+          setSearchOpen(false);
+          setSearchTag(undefined);
+        }}
+        onOpen={openPage}
+      />
       <HistoryDialog
         open={historyOpen}
         fileName={doc.page.fileName}
@@ -913,23 +1060,6 @@ export function App() {
         onSync={runSync}
         plugins={registryRef.current ? registryRef.current.list() : []}
         onTogglePlugin={togglePlugin}
-      />
-
-      <AiPanel
-        open={aiOpen}
-        ai={settings.ai}
-        page={doc.page}
-        textOverride={aiBlockText ?? undefined}
-        onClose={() => {
-          setAiOpen(false);
-          setAiBlockText(null);
-        }}
-        onApply={(next) => applyPage(next)}
-        onOpenSettings={() => {
-          setAiOpen(false);
-          setAiBlockText(null);
-          setSettingsOpen(true);
-        }}
       />
 
       <CommandPalette

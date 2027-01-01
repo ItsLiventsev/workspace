@@ -34,10 +34,37 @@ export interface Block {
   caption?: string;
 }
 
+/** Ответ на комментарий (ветка обсуждения). */
+export interface CommentReply {
+  id: string;
+  text: string;
+  createdAt: string;
+  author?: string;
+}
+
+/** Комментарий к фрагменту текста блока (как в Word: цитата + заметка). */
+export interface PageComment {
+  id: string;
+  /** Блок, к тексту которого относится комментарий. */
+  blockId: string;
+  /** Выделенный текст (якорь комментария). */
+  quote: string;
+  /** Текст комментария. */
+  text: string;
+  createdAt: string;
+  author?: string;
+  /** Комментарий решён и скрывается из активных. */
+  resolved?: boolean;
+  replies?: CommentReply[];
+}
+
 export interface Page {
   id: string;
   title: string;
+  /** Иконка страницы: эмодзи или `ico:<имя>` (встроенная SVG-иконка). */
   icon?: string;
+  /** Цвет иконки страницы (hex), пусто — без цвета. */
+  iconColor?: string;
   tags: string[];
   blocks: Block[];
   created?: string;
@@ -46,4 +73,6 @@ export interface Page {
   pinned?: boolean;
   /** Имя .md-файла страницы в сторежке (заголовок.md). */
   fileName?: string;
+  /** Комментарии к фрагментам текста. */
+  comments?: PageComment[];
 }

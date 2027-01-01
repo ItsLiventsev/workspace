@@ -41,18 +41,202 @@ export interface SketchCanvasProps {
   onChange: (next: Sketch) => void;
 }
 
-const TOOLS: { id: SketchTool; label: string }[] = [
-  { id: 'select', label: 'Выделение' },
-  { id: 'pen', label: 'Перо' },
-  { id: 'marker', label: 'Маркер' },
-  { id: 'pencil', label: 'Карандаш' },
-  { id: 'eraser', label: 'Ластик' },
-  { id: 'line', label: 'Линия' },
-  { id: 'rect', label: 'Прямоугольник' },
-  { id: 'ellipse', label: 'Окружность' },
-  { id: 'arrow', label: 'Стрелка' },
-  { id: 'text', label: 'Текст' },
+const TOOLS: { id: SketchTool; label: string; key: string }[] = [
+  { id: 'select', label: 'Выделение', key: 'v' },
+  { id: 'rect', label: 'Прямоугольник', key: 'r' },
+  { id: 'ellipse', label: 'Окружность', key: 'o' },
+  { id: 'arrow', label: 'Стрелка', key: 'a' },
+  { id: 'line', label: 'Линия', key: 'l' },
+  { id: 'pen', label: 'Перо', key: 'p' },
+  { id: 'marker', label: 'Маркер', key: 'm' },
+  { id: 'pencil', label: 'Карандаш', key: 'b' },
+  { id: 'text', label: 'Текст', key: 't' },
+  { id: 'eraser', label: 'Ластик', key: 'e' },
 ];
+
+type ToolIconId =
+  | SketchTool
+  | 'image'
+  | 'lasso'
+  | 'lock'
+  | 'unlock'
+  | 'layers'
+  | 'trash'
+  | 'png'
+  | 'svg'
+  | 'copy'
+  | 'paste'
+  | 'front'
+  | 'back';
+
+/** Иконки тулбара канваса в стиле markboard (тонкие линейные SVG). */
+function ToolIcon({ id }: { id: ToolIconId }) {
+  const p = {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.7,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  };
+  switch (id) {
+    case 'select':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 3l13.5 7.6-6 1.9-2 5.8z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        </svg>
+      );
+    case 'rect':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="4" y="5" width="16" height="14" rx="2" />
+        </svg>
+      );
+    case 'ellipse':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <circle cx="12" cy="12" r="8" />
+        </svg>
+      );
+    case 'arrow':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="12" x2="19" y2="12" />
+          <polyline points="13 6 19 12 13 18" />
+        </svg>
+      );
+    case 'line':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="12" x2="20" y2="12" />
+        </svg>
+      );
+    case 'pen':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M4 20l4-1 10-10-3-3L5 16z" />
+          <line x1="13" y1="6" x2="16" y2="9" />
+        </svg>
+      );
+    case 'marker':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M9 15l7-7 3 3-7 7H9z" />
+          <line x1="4" y1="20" x2="20" y2="20" />
+        </svg>
+      );
+    case 'pencil':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" />
+        </svg>
+      );
+    case 'text':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="5" y1="6" x2="19" y2="6" />
+          <line x1="12" y1="6" x2="12" y2="19" />
+        </svg>
+      );
+    case 'eraser':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M9 19l-5-5 8-8 6 6-7 7z" />
+          <line x1="9" y1="19" x2="20" y2="19" />
+        </svg>
+      );
+    case 'image':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <circle cx="8.5" cy="10" r="1.5" />
+          <path d="M21 16l-5-5-6 6" />
+        </svg>
+      );
+    case 'lasso':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M12 4c4.4 0 8 2.5 8 5.5S16.4 15 12 15s-8-2.5-8-5.5S7.6 4 12 4z" />
+          <path d="M8 14.5c0 2 1.5 3 3 3.5s2 1.3 1.5 2.5" />
+        </svg>
+      );
+    case 'lock':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="5" y="11" width="14" height="9" rx="2" />
+          <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+        </svg>
+      );
+    case 'unlock':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="5" y="11" width="14" height="9" rx="2" />
+          <path d="M8 11V8a4 4 0 0 1 7.5-2" />
+        </svg>
+      );
+    case 'layers':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M12 4l8 4-8 4-8-4z" />
+          <path d="M4 12l8 4 8-4" />
+          <path d="M4 16l8 4 8-4" />
+        </svg>
+      );
+    case 'trash':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M5 7h14" />
+          <path d="M9 7V5h6v2" />
+          <path d="M7 7l1 13h8l1-13" />
+        </svg>
+      );
+    case 'png':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="M12 8v6" />
+          <polyline points="9 11 12 14 15 11" />
+        </svg>
+      );
+    case 'svg':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M12 4v10" />
+          <polyline points="8 10 12 14 16 10" />
+          <path d="M5 18h14" />
+        </svg>
+      );
+    case 'copy':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="9" y="9" width="11" height="11" rx="2" />
+          <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+        </svg>
+      );
+    case 'paste':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="5" y="5" width="14" height="16" rx="2" />
+          <rect x="9" y="3" width="6" height="4" rx="1" />
+        </svg>
+      );
+    case 'front':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="8" y="8" width="11" height="11" rx="2" />
+          <path d="M5 15V6a1 1 0 0 1 1-1h9" />
+        </svg>
+      );
+    case 'back':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="5" y="5" width="11" height="11" rx="2" />
+          <path d="M19 9v9a1 1 0 0 1-1 1H9" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
 
 const BACKGROUNDS: { id: SketchBackground; label: string }[] = [
   { id: 'none', label: 'Нет' },
@@ -150,6 +334,9 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<SketchRect | null>(null);
   const [lasso, setLasso] = useState<CanvasPoint[] | null>(null);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const hoveredRef = useRef(false);
   const [lassoMode, setLassoMode] = useState(false);
   const [hasClipboard, setHasClipboard] = useState(clipboardItems.length > 0);
   const [imageTick, setImageTick] = useState(0);
@@ -679,8 +866,61 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const bg = getBackground(sketch);
   const canvasCursor = activeLocked && tool !== 'select' ? 'not-allowed' : tool === 'select' ? 'default' : 'crosshair';
 
+  const toggleActiveLock = () => {
+    const layer = sketch.layers[sketch.activeLayer];
+    if (!layer) return;
+    onChange(setLayerLocked(sketch, layer.id, !layerLocked(layer)));
+  };
+
+  // Горячие клавиши инструментов (когда курсор над холстом и фокус не в поле ввода).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!hoveredRef.current) return;
+      const ae = document.activeElement as HTMLElement | null;
+      if (
+        ae &&
+        (ae.tagName === 'INPUT' ||
+          ae.tagName === 'TEXTAREA' ||
+          ae.tagName === 'SELECT' ||
+          ae.isContentEditable)
+      ) {
+        return;
+      }
+      const k = e.key.toLowerCase();
+      const t = TOOLS.find((x) => x.key === k);
+      if (t) {
+        e.preventDefault();
+        chooseTool(t.id);
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRef.current.length) {
+        e.preventDefault();
+        onChange(deleteItems(sketch, selectedRef.current));
+        selectedRef.current = [];
+        setSelectedIds([]);
+        return;
+      }
+      if (e.key === 'Escape') {
+        selectedRef.current = [];
+        setSelectedIds([]);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sketch, onChange]);
+
   return (
-    <div class="sketch">
+    <div
+      class="sketch"
+      ref={rootRef}
+      onPointerEnter={() => {
+        hoveredRef.current = true;
+      }}
+      onPointerLeave={() => {
+        hoveredRef.current = false;
+      }}
+    >
       <div class="sketch__bar">
         <div class="sketch__tools" role="group" aria-label="Инструменты">
           {TOOLS.map((t) => (
@@ -690,49 +930,57 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
               class={tool === t.id ? 'sketch__tool is-active' : 'sketch__tool'}
               aria-pressed={tool === t.id}
               aria-label={t.label}
-              title={t.label}
+              title={`${t.label} (${t.key.toUpperCase()})`}
               onClick={() => chooseTool(t.id)}
             >
-              {t.label}
+              <ToolIcon id={t.id} />
+              <span class="sketch__kbd" aria-hidden="true">
+                {t.key.toUpperCase()}
+              </span>
             </button>
           ))}
         </div>
+
+        <span class="sketch__sep" aria-hidden="true" />
 
         <div class="sketch__opts">
           <input
             type="color"
             class="sketch__color"
             aria-label="Цвет"
+            title="Цвет"
             value={color}
             onInput={(e) => setColor(e.currentTarget.value)}
           />
-          <label class="sketch__size">
-            Толщина
+          <label class="sketch__size" title={`Толщина: ${size}`}>
             <input
               type="range"
               min="1"
               max="20"
+              aria-label="Толщина"
               value={size}
               onInput={(e) => setSize(Number(e.currentTarget.value))}
             />
-            <span>{size}</span>
+            <span class="sketch__size-val">{size}</span>
           </label>
-          <label class="sk__bg-wrap">
-            Фон
-            <select
-              class="sk__bg"
-              aria-label="Фон"
-              title="Фон холста"
-              value={bg}
-              onChange={(e) => onChange(setBackground(sketch, e.currentTarget.value as SketchBackground))}
-            >
-              {BACKGROUNDS.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <select
+            class="sk__bg"
+            aria-label="Фон"
+            title="Фон холста"
+            value={bg}
+            onChange={(e) => onChange(setBackground(sketch, e.currentTarget.value as SketchBackground))}
+          >
+            {BACKGROUNDS.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <span class="sketch__sep" aria-hidden="true" />
+
+        <div class="sketch__export" role="group" aria-label="Холст и слои">
           <button
             type="button"
             class="sketch__btn sk__img-btn"
@@ -741,7 +989,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
             disabled={activeLocked}
             onClick={openImageDialog}
           >
-            Картинка
+            <ToolIcon id="image" />
           </button>
           <button
             type="button"
@@ -751,7 +999,55 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
             title="Выделение лассо"
             onClick={toggleLasso}
           >
-            Лассо
+            <ToolIcon id="lasso" />
+          </button>
+          <button
+            type="button"
+            class={activeLocked ? 'sketch__btn is-active' : 'sketch__btn'}
+            aria-label={activeLocked ? 'Разблокировать слой' : 'Заблокировать слой'}
+            aria-pressed={activeLocked}
+            title={activeLocked ? 'Разблокировать слой' : 'Заблокировать слой'}
+            onClick={toggleActiveLock}
+          >
+            <ToolIcon id={activeLocked ? 'lock' : 'unlock'} />
+          </button>
+          <button
+            type="button"
+            class={layersOpen ? 'sketch__btn is-active' : 'sketch__btn'}
+            aria-label="Слои"
+            aria-pressed={layersOpen}
+            title="Слои"
+            onClick={() => setLayersOpen((v) => !v)}
+          >
+            <ToolIcon id="layers" />
+          </button>
+          <button
+            type="button"
+            class="sketch__btn"
+            aria-label="Очистить слой"
+            title="Очистить слой"
+            disabled={activeLocked}
+            onClick={clearLayer}
+          >
+            <ToolIcon id="trash" />
+          </button>
+          <button
+            type="button"
+            class="sketch__btn"
+            aria-label="Скачать PNG"
+            title="Скачать PNG"
+            onClick={exportPng}
+          >
+            <ToolIcon id="png" />
+          </button>
+          <button
+            type="button"
+            class="sketch__btn"
+            aria-label="Скачать SVG"
+            title="Скачать SVG"
+            onClick={exportSvg}
+          >
+            <ToolIcon id="svg" />
           </button>
           <input
             ref={fileInputRef}
@@ -764,46 +1060,10 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
           />
         </div>
 
-        <div class="sketch__layers" role="group" aria-label="Слои">
-          {sketch.layers.map((layer, i) => {
-            const visible = layerVisible(layer);
-            return (
-              <span class="sketch__layer" key={layer.id}>
-                <button
-                  type="button"
-                  class={i === sketch.activeLayer ? 'sketch__layer-btn is-active' : 'sketch__layer-btn'}
-                  aria-pressed={i === sketch.activeLayer}
-                  title={layerName(layer, i)}
-                  onClick={() => onChange(setActiveLayer(sketch, i))}
-                >
-                  {i + 1}
-                </button>
-                <button
-                  type="button"
-                  class="sketch__eye"
-                  aria-label={visible ? 'Скрыть слой' : 'Показать слой'}
-                  title={visible ? 'Скрыть слой' : 'Показать слой'}
-                  onClick={() => onChange(toggleLayerVisible(sketch, i))}
-                >
-                  {visible ? '👁' : '—'}
-                </button>
-              </span>
-            );
-          })}
-        </div>
-
-        <div class="sketch__export">
-          <button type="button" class="sketch__btn" onClick={clearLayer} disabled={activeLocked}>
-            Очистить слой
-          </button>
-          <button type="button" class="sketch__btn" onClick={exportPng}>
-            PNG
-          </button>
-          <button type="button" class="sketch__btn" onClick={exportSvg}>
-            SVG
-          </button>
-          {selectedIds.length > 0 && (
-            <>
+        {selectedIds.length > 0 && (
+          <>
+            <span class="sketch__sep" aria-hidden="true" />
+            <div class="sketch__export" role="group" aria-label="Выделение">
               <button
                 type="button"
                 class="sketch__btn sk__export-sel-png"
@@ -811,7 +1071,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title="Скачать выделение в PNG"
                 onClick={exportSelectionPngFile}
               >
-                PNG выделения
+                <ToolIcon id="png" />
               </button>
               <button
                 type="button"
@@ -820,7 +1080,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title="Скачать выделение в SVG"
                 onClick={exportSelectionSvgFile}
               >
-                SVG выделения
+                <ToolIcon id="svg" />
               </button>
               <button
                 type="button"
@@ -829,7 +1089,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title="Копировать (Ctrl+C)"
                 onClick={copySelection}
               >
-                Копировать
+                <ToolIcon id="copy" />
               </button>
               <button
                 type="button"
@@ -838,7 +1098,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title="На передний план"
                 onClick={bringSelectionToFront}
               >
-                На передний план
+                <ToolIcon id="front" />
               </button>
               <button
                 type="button"
@@ -847,25 +1107,27 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title="На задний план"
                 onClick={sendSelectionToBack}
               >
-                На задний план
+                <ToolIcon id="back" />
               </button>
-            </>
-          )}
-          {(selectedIds.length > 0 || hasClipboard) && (
-            <button
-              type="button"
-              class="sketch__btn sk__paste-btn"
-              aria-label="Вставить"
-              title="Вставить (Ctrl+V)"
-              disabled={!hasClipboard || activeLocked}
-              onClick={pasteFromClipboard}
-            >
-              Вставить
-            </button>
-          )}
-        </div>
+            </div>
+          </>
+        )}
+
+        {(selectedIds.length > 0 || hasClipboard) && (
+          <button
+            type="button"
+            class="sketch__btn sk__paste-btn"
+            aria-label="Вставить"
+            title="Вставить (Ctrl+V)"
+            disabled={!hasClipboard || activeLocked}
+            onClick={pasteFromClipboard}
+          >
+            <ToolIcon id="paste" />
+          </button>
+        )}
       </div>
 
+      {layersOpen && (
       <div class="sk__layers" role="group" aria-label="Слои">
         {sketch.layers.map((layer, i) => {
           const active = i === sketch.activeLayer;
@@ -939,6 +1201,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
           );
         })}
       </div>
+      )}
 
       {activeLocked && (
         <div class="sk__hint" role="status">

@@ -4,14 +4,13 @@ import type { Page } from '../core/types';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 import { TEMPLATES } from '../core/templates';
 import { Icon } from './Icon';
+import { PageIconView } from './PageIcon';
 
 export interface SidebarProps {
   pages: Page[];
   currentId?: string;
   mode: 'tree' | 'library';
   onModeChange: (m: 'tree' | 'library') => void;
-  /** Недавние страницы (оставлено для совместимости; в меню больше не дублируется). */
-  recent: string[];
   sortMode: SortMode;
   onSortChange: (m: SortMode) => void;
   onOpen: (p: Page) => void;
@@ -19,16 +18,8 @@ export interface SidebarProps {
   onPageMenu: (x: number, y: number, p: Page) => void;
   onCollapse: () => void;
   onDropPage?: (dragKey: string, targetKey: string | null) => void;
-  /** Открыть диалог поиска по страницам. */
-  onSearch?: () => void;
-  /** Открыть настройки. */
-  onOpenSettings?: () => void;
   /** Создать страницу из шаблона (пустое состояние). */
   onNewFromTemplate?: (templateId: string) => void;
-  /** Текущая разрешённая тема (для иконки солнце/луна). */
-  themeResolved?: 'light' | 'dark';
-  /** Переключить тему (светлая ↔ тёмная). */
-  onToggleTheme?: () => void;
 }
 
 const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
@@ -45,11 +36,7 @@ export function Sidebar({
   onPageMenu,
   onCollapse,
   onDropPage,
-  onSearch,
-  onOpenSettings,
   onNewFromTemplate,
-  themeResolved,
-  onToggleTheme,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -157,7 +144,9 @@ export function Sidebar({
             onClick={() => onOpen(p)}
             onContextMenu={(e) => openMenu(e, p)}
           >
-            {p.pinned ? (
+            {p.icon ? (
+              <PageIconView icon={p.icon} color={p.iconColor} size={15} />
+            ) : p.pinned ? (
               <Icon name="star" size={14} class="row-icon row-icon--star" />
             ) : (
               <Icon name="file" size={14} class="row-icon" />
@@ -191,21 +180,9 @@ export function Sidebar({
 
       <div class="sidebar__scroll">
         <nav class="sidebar__actions" aria-label="Быстрые действия">
-          {onSearch && (
-            <button
-              type="button"
-              class="sidebar__action"
-              onClick={onSearch}
-              title="Поиск по страницам (Ctrl+P)"
-            >
-              <Icon name="search" size={16} />
-              <span class="sidebar__action-label">Поиск</span>
-              <kbd>Ctrl+P</kbd>
-            </button>
-          )}
           <button
             type="button"
-            class="sidebar__action"
+            class="sidebar__action sidebar__action--primary"
             onClick={onNew}
             title="Новая страница"
           >
@@ -226,7 +203,11 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    <Icon name="star" size={15} class="row-icon row-icon--star" />
+                    {p.icon ? (
+                      <PageIconView icon={p.icon} color={p.iconColor} size={16} />
+                    ) : (
+                      <Icon name="star" size={15} class="row-icon row-icon--star" />
+                    )}
                     <span class="side__link-title">{p.title || 'Без названия'}</span>
                   </button>
                 </li>
@@ -329,7 +310,11 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    <Icon name="file" size={15} class="row-icon" />
+                    {p.icon ? (
+                      <PageIconView icon={p.icon} color={p.iconColor} size={16} />
+                    ) : (
+                      <Icon name="file" size={15} class="row-icon" />
+                    )}
                     <span class="side__link-title">{p.title || 'Без названия'}</span>
                     <span class="side__meta">{shortDate(p.edited)}</span>
                   </button>
@@ -340,27 +325,6 @@ export function Sidebar({
         </section>
       </div>
 
-      <div class="sidebar__foot">
-        <div class="sidebar__foot-row">
-          <button
-            type="button"
-            class="sidebar__foot-link"
-            onClick={() => onOpenSettings?.()}
-          >
-            <Icon name="sliders" size={17} />
-            <span>Настройки</span>
-          </button>
-          <button
-            type="button"
-            class="sidebar__theme"
-            onClick={() => onToggleTheme?.()}
-            title="Переключить тему (светлая / тёмная)"
-            aria-label="Переключить тему"
-          >
-            <Icon name={themeResolved === 'dark' ? 'sun' : 'moon'} size={18} />
-          </button>
-        </div>
-      </div>
     </aside>
   );
 }

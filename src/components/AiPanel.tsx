@@ -16,6 +16,8 @@ export interface AiPanelProps {
   page: Page;
   /** Если задан — обрабатывается текст этого блока вместо всей страницы. */
   textOverride?: string;
+  /** Встроенный режим: панель рендерится внутри правого дока, без модальной подложки. */
+  embedded?: boolean;
   onClose: () => void;
   onApply: (next: Page) => void;
   onOpenSettings: () => void;
@@ -31,6 +33,7 @@ export function AiPanel({
   ai,
   page,
   textOverride,
+  embedded,
   onClose,
   onApply,
   onOpenSettings,
@@ -49,7 +52,7 @@ export function AiPanel({
       setError(null);
       setCopied(false);
     }
-  }, [open]);
+  }, [open, textOverride]);
 
   if (!open) return null;
 
@@ -108,15 +111,16 @@ export function AiPanel({
 
   const activeLabel = actionId ? AI_ACTIONS.find((a) => a.id === actionId)?.label ?? '' : '';
 
-  return (
-    <div class="search-backdrop" onMouseDown={onClose}>
-      <div class="search ai-panel" onMouseDown={(e) => e.stopPropagation()}>
-        <div class="history__head">
-          <strong>ИИ-помощник</strong>
+  const body = (
+    <>
+      <div class={embedded ? 'ai-panel__head' : 'history__head'}>
+        <strong>ИИ-помощник</strong>
+        {!embedded && (
           <button type="button" class="editor__link" onClick={onClose}>
             Закрыть
           </button>
-        </div>
+        )}
+      </div>
 
         {textOverride && textOverride.trim() ? (
           <div class="ai-hint">Источник: выбранный блок.</div>
@@ -171,6 +175,21 @@ export function AiPanel({
             </div>
           </>
         )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <div class="ai-panel ai-panel--dock" onMouseDown={(e) => e.stopPropagation()}>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div class="search-backdrop" onMouseDown={onClose}>
+      <div class="search ai-panel" onMouseDown={(e) => e.stopPropagation()}>
+        {body}
       </div>
     </div>
   );

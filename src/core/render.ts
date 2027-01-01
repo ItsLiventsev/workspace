@@ -1,6 +1,7 @@
 import type { Block, Page } from './types';
 import { parseDatabase } from './db';
 import { renderMermaidSvg } from './mermaid';
+import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -46,6 +47,11 @@ export function renderInline(text: string): string {
     if (!ok) return m;
     return `<a href="${ok}" target="_blank" rel="noopener noreferrer">${label}</a>`;
   });
+
+  // Инлайн-теги #тег (как в Obsidian): кликабельны в просмотре.
+  s = s.replace(/(^|[\s(])#([\p{L}\d_][\p{L}\d_-]*)/gu, (_m, pre: string, tag: string) =>
+    `${pre}<span class="inline-tag" data-tag="${tag}">#${tag}</span>`,
+  );
 
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>');
@@ -184,13 +190,49 @@ function renderBlockHtml(b: Block): string {
   }
 }
 
+export interface RenderPageOptions {
+  /** Все страницы — нужны для встраиваний ![[Страница]] (наследование содержимого). */
+  pages?: Page[];
+  /** Глубина вложенности встраиваний (0 — верхний уровень). */
+  depth?: number;
+  /** Заголовки в цепочке встраивания (в нижнем регистре) — защита от циклов. */
+  stack?: string[];
+}
+
 /** Страница целиком → HTML для режима «Просмотр» (с data-block-id для оглавления). */
-export function renderPageHtml(page: Page): string {
+export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string {
   const out: string[] = [];
   const blocks = page.blocks ?? [];
+  const depth = opts.depth ?? 0;
+  const stack = opts.stack ?? [(page.title ?? '').trim().toLowerCase()];
   let i = 0;
   while (i < blocks.length) {
     const b = blocks[i];
+
+    // Встраивание страницы целиком: ![[Страница]] — содержимое «наследуется» на месте блока.
+    if (opts.pages && depth < EMBED_MAX_DEPTH && b.type !== 'code' && b.type !== 'canvas') {
+      const em = EMBED_FULL_RE.exec((b.text ?? '').trim());
+      if (em) {
+        const title = (em[1] ?? '').trim();
+        const key = title.toLowerCase();
+        const target = findPageByTitle(opts.pages, title);
+        if (target && !stack.includes(key)) {
+          out.push(
+            `<section data-block-id="${b.id}" class="md-embed" data-embed="${escapeHtml(title)}">` +
+              `<div class="md-embed__head">↳ ${escapeHtml(target.title || title)}</div>` +
+              renderPageHtml(target, {
+                pages: opts.pages,
+                depth: depth + 1,
+                stack: [...stack, key],
+              }) +
+              '</section>',
+          );
+          i += 1;
+          continue;
+        }
+      }
+    }
+
     if (b.type === 'bullets' || b.type === 'ordered') {
       const ordered = b.type === 'ordered';
       out.push(ordered ? '<ol class="md-list">' : '<ul class="md-list">');
