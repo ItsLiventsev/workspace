@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addImage,
   addItem,
   createSketch,
   deleteItems,
   eraseAt,
+  exportSelectionSvg,
   getBackground,
   hitItem,
   itemBounds,
@@ -23,6 +25,7 @@ import {
   SKETCH_LAYERS,
   toSVG,
   toggleLayerVisible,
+  type ImageItem,
   type Shape,
   type Sketch,
   type SketchLayer,
@@ -440,5 +443,187 @@ describe('legacy sketch JSON backward compatibility', () => {
     expect(parsed.layers[0].name).toBe('Заметки');
     expect(layerLocked(parsed.layers[1])).toBe(true);
     expect(toSVG(parsed)).toContain('data-layer="Заметки"');
+  });
+});
+
+const PNG_SRC =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+describe('image items: addImage', () => {
+  it('adds an image to the active layer, clamps size to min 16px and does not mutate the original', () => {
+    const s = createSketch(800, 600);
+    const next = addImage(s, { x: 10, y: 20, w: 4, h: 2, src: PNG_SRC });
+    expect(next).not.toBe(s);
+    expect(next.layers[0].items).toHaveLength(1);
+    const item = next.layers[0].items[0] as ImageItem;
+    expect(item.kind).toBe('image');
+    expect(typeof item.id).toBe('string');
+    expect(item.x).toBe(10);
+    expect(item.y).toBe(20);
+    expect(item.w).toBe(16);
+    expect(item.h).toBe(16);
+    expect(item.src).toBe(PNG_SRC);
+    // original untouched, untouched layers keep identity
+    expect(s.layers[0].items).toHaveLength(0);
+    expect(next.layers[1]).toBe(s.layers[1]);
+
+    // normal sizes are preserved
+    const big = addImage(s, { x: 0, y: 0, w: 120, h: 80, src: PNG_SRC });
+    const bigItem = big.layers[0].items[0] as ImageItem;
+    expect(bigItem.w).toBe(120);
+    expect(bigItem.h).toBe(80);
+  });
+
+  it('uses the active layer by default and an explicit layer when provided', () => {
+    let s = setActiveLayer(createSketch(), 2);
+    s = addImage(s, { x: 0, y: 0, w: 32, h: 32, src: PNG_SRC });
+    expect(s.layers[2].items).toHaveLength(1);
+    expect(s.layers[0].items).toHaveLength(0);
+    expect(s.activeLayer).toBe(2);
+
+    s = addImage(s, { x: 5, y: 5, w: 32, h: 32, src: PNG_SRC, layer: 1 });
+    expect(s.layers[1].items).toHaveLength(1);
+    expect(s.layers[2].items).toHaveLength(1);
+    expect(s.activeLayer).toBe(2);
+
+    // out-of-range layer is clamped
+    s = addImage(s, { x: 0, y: 0, w: 32, h: 32, src: PNG_SRC, layer: 99 });
+    expect(s.layers[2].items).toHaveLength(2);
+
+    // negative layer clamps to 0
+    s = addImage(s, { x: 0, y: 0, w: 32, h: 32, src: PNG_SRC, layer: -5 });
+    expect(s.layers[0].items).toHaveLength(1);
+  });
+});
+
+describe('image items: selection helpers', () => {
+  it('computes bounds and supports select/move/delete like other items', () => {
+    let s = createSketch();
+    s = addImage(s, { x: 100, y: 50, w: 200, h: 100, src: PNG_SRC });
+    const id = s.layers[0].items[0].id!;
+
+    expect(itemBounds(s.layers[0].items[0])).toEqual({ x: 100, y: 50, w: 200, h: 100 });
+    expect(selectItems(s, { x: 90, y: 40, w: 250, h: 150 })).toEqual([id]);
+    expect(selectItems(s, { x: 0, y: 0, w: 50, h: 50 })).toEqual([]);
+
+    const moved = moveItems(s, [id], 15, -10);
+    const mi = moved.layers[0].items[0] as ImageItem;
+    expect([mi.x, mi.y, mi.w, mi.h]).toEqual([115, 40, 200, 100]);
+    expect((s.layers[0].items[0] as ImageItem).x).toBe(100);
+
+    const deleted = deleteItems(moved, [id]);
+    expect(deleted.layers[0].items).toHaveLength(0);
+    expect(moved.layers[0].items).toHaveLength(1);
+  });
+
+  it('does not select, move or delete images on locked or hidden layers', () => {
+    let s = createSketch();
+    s = addImage(s, { x: 10, y: 10, w: 50, h: 50, src: PNG_SRC });
+    const id = s.layers[0].items[0].id!;
+
+    const locked = setLayerLocked(s, s.layers[0].id, true);
+    expect(selectItems(locked, { x: 0, y: 0, w: 200, h: 200 })).toEqual([]);
+    const movedLocked = moveItems(locked, [id], 5, 5);
+    expect((movedLocked.layers[0].items[0] as ImageItem).x).toBe(10);
+    expect(deleteItems(locked, [id]).layers[0].items).toHaveLength(1);
+
+    const hidden = setLayerVisible(s, s.layers[0].id, false);
+    expect(selectItems(hidden, { x: 0, y: 0, w: 200, h: 200 })).toEqual([]);
+  });
+
+  it('round-trips a sketch with an image through JSON', () => {
+    let s = createSketch(640, 480);
+    s = addImage(s, { x: 10, y: 20, w: 64, h: 48, src: PNG_SRC });
+    const parsed = JSON.parse(JSON.stringify(s)) as Sketch;
+    expect(parsed).toEqual(s);
+    const it = parsed.layers[0].items[0] as ImageItem;
+    expect(it.kind).toBe('image');
+    expect(it.src).toBe(PNG_SRC);
+  });
+});
+
+describe('image items: SVG export', () => {
+  it('toSVG includes image items as <image> with href, position and size', () => {
+    let s = createSketch();
+    s = addImage(s, { x: 10, y: 20, w: 120, h: 80, src: PNG_SRC });
+    const id = s.layers[0].items[0].id!;
+    const svg = toSVG(s);
+    expect(svg).toContain('<image');
+    expect(svg).toContain('href="data:');
+    expect(svg).toContain(`href="${PNG_SRC}"`);
+    expect(svg).toContain('x="10"');
+    expect(svg).toContain('y="20"');
+    expect(svg).toContain('width="120"');
+    expect(svg).toContain('height="80"');
+    expect(svg).toContain('preserveAspectRatio="xMidYMid meet"');
+    expect(svg).toContain(`data-item-id="${id}"`);
+  });
+
+  it('escapes special characters in image src attributes', () => {
+    let s = createSketch();
+    const tricky = 'data:image/svg+xml,<svg a="1"&b>';
+    s = addImage(s, { x: 0, y: 0, w: 20, h: 20, src: tricky });
+    const svg = toSVG(s);
+    expect(svg).toContain('<image');
+    expect(svg).toContain('href="data:image/svg+xml,&lt;svg a=&quot;1&quot;&amp;b&gt;"');
+    expect(svg).not.toContain('<svg a="1"');
+  });
+
+  it('skips images on hidden layers', () => {
+    let s = createSketch();
+    s = addImage(s, { x: 0, y: 0, w: 20, h: 20, src: PNG_SRC });
+    s = toggleLayerVisible(s, 0);
+    expect(toSVG(s)).not.toContain('<image');
+  });
+});
+
+describe('exportSelectionSvg', () => {
+  it('exports only the selected item with data-item-id and padded viewBox', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[10, 20], [110, 20]]));
+    s = addItem(s, stroke([[200, 200], [300, 200]]));
+    const [first, second] = s.layers[0].items;
+
+    const svg = exportSelectionSvg(s, [first.id!]);
+    expect(svg).toContain('<svg xmlns="http://www.w3.org/2000/svg"');
+    expect(svg).toContain(`data-item-id="${first.id}"`);
+    expect(svg).not.toContain(`data-item-id="${second.id}"`);
+    expect(svg).toContain('M10 20 L110 20');
+    expect(svg).not.toContain('M200 200');
+
+    // selection bounds of first stroke: x = 8.5, y = 18.5, w = 103, h = 3
+    const b = itemBounds(first)!;
+    const expectedViewBox = `${b.x - 8} ${b.y - 8} ${b.w + 16} ${b.h + 16}`;
+    expect(expectedViewBox).toBe('0.5 10.5 119 19');
+    expect(svg).toContain(`viewBox="${expectedViewBox}"`);
+    // padding applied: minX - 8
+    expect(svg).toContain('viewBox="0.5 ');
+    expect(svg).toContain(`width="119" height="19"`);
+  });
+
+  it('returns empty string for empty or unknown selection', () => {
+    let s = createSketch();
+    s = addItem(s, stroke([[1, 1], [2, 2]]));
+    expect(exportSelectionSvg(s, [])).toBe('');
+    expect(exportSelectionSvg(s, ['missing-id'])).toBe('');
+  });
+
+  it('includes selected images and texts, and skips items on other layers', () => {
+    let s = createSketch();
+    s = addImage(s, { x: 50, y: 60, w: 100, h: 80, src: PNG_SRC });
+    s = addItem(s, { kind: 'text', x: 10, y: 10, text: 'hi', color: '#000', size: 12 });
+    s = setActiveLayer(s, 1);
+    s = addItem(s, stroke([[500, 500], [520, 500]]));
+
+    const img = s.layers[0].items[0];
+    const svg = exportSelectionSvg(s, [img.id!]);
+    expect(svg).toContain('<image');
+    expect(svg).toContain('href="data:');
+    expect(svg).toContain('width="100"');
+    expect(svg).toContain('height="80"');
+    expect(svg).not.toContain('<text');
+    expect(svg).not.toContain('M500 500');
+    // image bounds 50,60,100,80 with 8px padding
+    expect(svg).toContain('viewBox="42 52 116 96"');
   });
 });

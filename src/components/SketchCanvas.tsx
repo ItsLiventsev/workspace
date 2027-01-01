@@ -2,10 +2,13 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
+  addImage,
   addItem,
   deleteItems,
+  drawSelection,
   drawSketch,
   eraseAt,
+  exportSelectionSvg,
   getBackground,
   hitItem,
   layerLocked,
@@ -13,11 +16,14 @@ import {
   layerOpacity,
   layerVisible,
   moveItems,
+  preloadImages,
   renameLayer,
   selectItems,
+  SELECTION_PADDING,
   selectionBounds,
   setActiveLayer,
   setBackground,
+  setImageLoadListener,
   setLayerLocked,
   setLayerOpacity,
   setLayerVisible,
@@ -74,6 +80,20 @@ function downloadBlob(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function dataUrlToBlob(dataUrl: string): Blob {
+  const comma = dataUrl.indexOf(',');
+  const head = comma >= 0 ? dataUrl.slice(0, comma) : '';
+  const body = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+  const mime = /^data:([^;,]+)/.exec(head)?.[1] || 'application/octet-stream';
+  if (/;base64/i.test(head)) {
+    const bin = atob(body);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mime });
+  }
+  return new Blob([decodeURIComponent(body)], { type: mime });
+}
+
 export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const [tool, setTool] = useState<SketchTool>('pen');
   const [color, setColor] = useState('#161616');
@@ -82,7 +102,9 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const [textEdit, setTextEdit] = useState<{ x: number; y: number; value: string } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<SketchRect | null>(null);
+  const [imageTick, setImageTick] = useState(0);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draggingRef = useRef(false);
   const eraserPointsRef = useRef<[number, number][]>([]);
   const draftRef = useRef<SketchItem | null>(null);
@@ -108,6 +130,11 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     draftRef.current = d;
     setDraft(d);
   };
+
+  useEffect(() => {
+    setImageLoadListener(() => setImageTick((v) => v + 1));
+    return () => setImageLoadListener(null);
+  }, []);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -136,7 +163,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       ctx.strokeRect(marquee.x, marquee.y, marquee.w, marquee.h);
       ctx.restore();
     }
-  }, [sketch, draft, selectedIds, marquee]);
+  }, [sketch, draft, selectedIds, marquee, imageTick]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -336,13 +363,15 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     }
   };
 
-  const exportPng = () => {
+  const exportPng = async () => {
+    const current = sketchRef.current;
+    await preloadImages(current);
     const c = document.createElement('canvas');
-    c.width = sketch.width;
-    c.height = sketch.height;
+    c.width = current.width;
+    c.height = current.height;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    drawSketch(ctx, sketch, null, '#ffffff');
+    drawSketch(ctx, current, null, '#ffffff');
     c.toBlob((blob) => {
       if (blob) downloadBlob(blob, 'sketch.png');
     }, 'image/png');
@@ -350,6 +379,87 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
 
   const exportSvg = () => {
     downloadBlob(new Blob([toSVG(sketch)], { type: 'image/svg+xml' }), 'sketch.svg');
+  };
+
+  const renderSelectionPng = async (current: Sketch, ids: string[]): Promise<string> => {
+    const bounds = selectionBounds(current, ids);
+    if (!bounds) return '';
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(bounds.w + SELECTION_PADDING * 2));
+    c.height = Math.max(1, Math.ceil(bounds.h + SELECTION_PADDING * 2));
+    const ctx = c.getContext('2d');
+    if (!ctx) return '';
+    await preloadImages(current);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, c.width, c.height);
+    ctx.clip();
+    ctx.translate(-(bounds.x - SELECTION_PADDING), -(bounds.y - SELECTION_PADDING));
+    drawSelection(ctx, current, ids);
+    ctx.restore();
+    return c.toDataURL('image/png');
+  };
+
+  const exportSelectionPngFile = async () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const dataUrl = await renderSelectionPng(sketchRef.current, ids);
+    if (!dataUrl) return;
+    downloadBlob(dataUrlToBlob(dataUrl), 'sketch-selection.png');
+  };
+
+  const exportSelectionSvgFile = () => {
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    const svg = exportSelectionSvg(sketchRef.current, ids);
+    if (!svg) return;
+    downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'sketch-selection.svg');
+  };
+
+  const openImageDialog = () => {
+    if (activeLocked) return;
+    fileInputRef.current?.click();
+  };
+
+  const onImageFileChange = (e: JSX.TargetedEvent<HTMLInputElement>) => {
+    const input = e.currentTarget;
+    const file = input.files && input.files[0];
+    if (!file) {
+      input.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = typeof reader.result === 'string' ? reader.result : '';
+      input.value = '';
+      if (!src) return;
+      const probe = new Image();
+      probe.onload = () => {
+        const current = sketchRef.current;
+        const layer = current.layers[current.activeLayer];
+        if (layer && layerLocked(layer)) return;
+        const nw = probe.naturalWidth || 1;
+        const nh = probe.naturalHeight || 1;
+        const boxW = Math.max(16, current.width / 2);
+        const boxH = Math.max(16, current.height / 2);
+        const scale = Math.min(1, boxW / nw, boxH / nh);
+        const w = Math.max(16, Math.round(nw * scale));
+        const h = Math.max(16, Math.round(nh * scale));
+        const x = Math.round((current.width - w) / 2);
+        const y = Math.round((current.height - h) / 2);
+        onChange(addImage(current, { x, y, w, h, src, layer: current.activeLayer }));
+      };
+      probe.onerror = () => {
+        /* файл не удалось прочитать как изображение */
+      };
+      probe.src = src;
+    };
+    reader.onerror = () => {
+      input.value = '';
+    };
+    reader.readAsDataURL(file);
   };
 
   const clearLayer = () => {
@@ -422,6 +532,25 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
               ))}
             </select>
           </label>
+          <button
+            type="button"
+            class="sketch__btn sk__img-btn"
+            aria-label="Вставить картинку на холст"
+            title="Вставить картинку на холст"
+            disabled={activeLocked}
+            onClick={openImageDialog}
+          >
+            Картинка
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            style={{ display: 'none' }}
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={onImageFileChange}
+          />
         </div>
 
         <div class="sketch__layers" role="group" aria-label="Слои">
@@ -462,6 +591,28 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
           <button type="button" class="sketch__btn" onClick={exportSvg}>
             SVG
           </button>
+          {selectedIds.length > 0 && (
+            <>
+              <button
+                type="button"
+                class="sketch__btn sk__export-sel-png"
+                aria-label="Экспортировать выделение в PNG"
+                title="Скачать выделение в PNG"
+                onClick={exportSelectionPngFile}
+              >
+                PNG выделения
+              </button>
+              <button
+                type="button"
+                class="sketch__btn sk__export-sel-svg"
+                aria-label="Экспортировать выделение в SVG"
+                title="Скачать выделение в SVG"
+                onClick={exportSelectionSvgFile}
+              >
+                SVG выделения
+              </button>
+            </>
+          )}
         </div>
       </div>
 

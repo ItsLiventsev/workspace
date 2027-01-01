@@ -12,6 +12,7 @@ export type IconName =
   | 'arrow-right'
   | 'cloud'
   | 'file'
+  | 'star'
   | 'chevron-down';
 
 export interface IconProps {
@@ -92,6 +93,9 @@ const PATHS: Record<IconName, JSX.Element> = {
       <line x1="9" y1="13" x2="15" y2="13" />
       <line x1="9" y1="17" x2="13" y2="17" />
     </>
+  ),
+  star: (
+    <polygon points="12 3.5 14.6 9 20.5 9.7 16.2 13.8 17.3 19.6 12 16.8 6.7 19.6 7.8 13.8 3.5 9.7 9.4 9" />
   ),
   'chevron-down': <polyline points="6 9 12 15 18 9" />,
 };

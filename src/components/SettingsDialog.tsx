@@ -19,6 +19,15 @@ import {
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
 
+type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins';
+
+const SECTIONS: { id: SectionId; label: string }[] = [
+  { id: 'sync', label: 'Синхронизация' },
+  { id: 'appearance', label: 'Внешний вид' },
+  { id: 'ai', label: 'ИИ-помощник' },
+  { id: 'plugins', label: 'Плагины' },
+];
+
 export interface SettingsDialogProps {
   open: boolean;
   settings: AppSettings;
@@ -44,6 +53,7 @@ export function SettingsDialog({
   const [syncing, setSyncing] = useState(false);
   const [aiCheck, setAiCheck] = useState<string | null>(null);
   const [aiChecking, setAiChecking] = useState(false);
+  const [tab, setTab] = useState<SectionId>('sync');
 
   useEffect(() => {
     if (open) {
@@ -128,16 +138,52 @@ export function SettingsDialog({
     setAiCheck(null);
   };
 
+  const activeLabel = SECTIONS.find((s) => s.id === tab)?.label ?? 'Настройки';
+
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
-      <div class="search" onMouseDown={(e) => e.stopPropagation()}>
-        <div class="history__head">
-          <strong>Настройки</strong>
-          <button type="button" class="editor__link" onClick={onClose}>
-            Закрыть
-          </button>
+      <div
+        class="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Настройки"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div class="settings-modal__side">
+          <div class="settings-modal__brand">Настройки</div>
+          <nav class="settings-nav" role="tablist" aria-label="Разделы настроек">
+            {SECTIONS.map((s) => (
+              <button
+                type="button"
+                key={s.id}
+                role="tab"
+                aria-selected={tab === s.id}
+                class={tab === s.id ? 'settings-nav__item is-active' : 'settings-nav__item'}
+                onClick={() => setTab(s.id)}
+              >
+                {s.label}
+              </button>
+            ))}
+          </nav>
         </div>
 
+        <div class="settings-modal__main">
+          <div class="settings-modal__head">
+            <strong class="settings-modal__title">{activeLabel}</strong>
+            <button
+              type="button"
+              class="settings-modal__close"
+              aria-label="Закрыть настройки"
+              title="Закрыть"
+              onClick={onClose}
+            >
+              ×
+            </button>
+          </div>
+
+          <div class="settings-modal__body">
+        {tab === 'sync' && (
+        <>
         <div class="settings__group">
           <div class="settings__label">Синхронизация</div>
           <label class="settings__radio">
@@ -222,7 +268,10 @@ export function SettingsDialog({
             </label>
           </div>
         )}
+        </>
+        )}
 
+        {tab === 'appearance' && (
         <div class="settings__group">
           <div class="settings__label">Внешний вид</div>
           <div class="settings__field">
@@ -296,7 +345,9 @@ export function SettingsDialog({
             />
           </label>
         </div>
+        )}
 
+        {tab === 'ai' && (
         <div class="settings__group">
           <div class="settings__label">ИИ-помощник</div>
           <label class="settings__radio">
@@ -372,7 +423,9 @@ export function SettingsDialog({
             {isAiConfigured(draft.ai) ? '' : 'Сейчас ИИ не настроен — действия в редакторе будут недоступны.'}
           </p>
         </div>
+        )}
 
+        {tab === 'plugins' && (
         <div class="settings__group">
           <div class="settings__label">Плагины</div>
           {(!plugins || plugins.length === 0) && (
@@ -398,21 +451,24 @@ export function SettingsDialog({
             <code>blockTypes</code>.
           </p>
         </div>
+        )}
+          </div>
 
-        <div class="settings__row">
-          <button
-            type="button"
-            class="btn btn--primary"
-            onClick={() => {
-              onSave(draft);
-              onClose();
-            }}
-          >
-            Сохранить
-          </button>
-          <button type="button" class="btn" onClick={onClose}>
-            Отмена
-          </button>
+          <div class="settings-modal__foot settings__row">
+            <button
+              type="button"
+              class="btn btn--primary"
+              onClick={() => {
+                onSave(draft);
+                onClose();
+              }}
+            >
+              Сохранить
+            </button>
+            <button type="button" class="btn" onClick={onClose}>
+              Отмена
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -42,7 +42,17 @@ export interface TextItem {
   size: number;
 }
 
-export type SketchItem = Stroke | Shape | TextItem;
+export interface ImageItem {
+  kind: 'image';
+  id?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  src: string;
+}
+
+export type SketchItem = Stroke | Shape | TextItem | ImageItem;
 
 export interface SketchLayer {
   id: string;
@@ -135,6 +145,47 @@ export function addItem(sketch: Sketch, item: SketchItem): Sketch {
   };
 }
 
+export interface AddImageInput {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  src: string;
+  layer?: number;
+}
+
+const MIN_IMAGE_SIZE = 16;
+
+/**
+ * Добавляет картинку на слой (по умолчанию — активный) или на явно указанный слой.
+ * Размеры ограничиваются снизу 16px; исходный sketch не изменяется.
+ */
+export function addImage(sketch: Sketch, img: AddImageInput): Sketch {
+  if (!sketch.layers.length) return sketch;
+  const w = Number.isFinite(img.w) ? Math.max(MIN_IMAGE_SIZE, img.w) : MIN_IMAGE_SIZE;
+  const h = Number.isFinite(img.h) ? Math.max(MIN_IMAGE_SIZE, img.h) : MIN_IMAGE_SIZE;
+  const requested = img.layer ?? sketch.activeLayer;
+  const layerIndex = Math.max(
+    0,
+    Math.min(sketch.layers.length - 1, Math.trunc(Number.isFinite(requested) ? requested : 0)),
+  );
+  const item: ImageItem = {
+    kind: 'image',
+    id: newId('i'),
+    x: img.x,
+    y: img.y,
+    w,
+    h,
+    src: img.src,
+  };
+  return {
+    ...sketch,
+    layers: sketch.layers.map((layer, i) =>
+      i === layerIndex ? { ...layer, items: [...layer.items, item] } : layer,
+    ),
+  };
+}
+
 export function setActiveLayer(sketch: Sketch, index: number): Sketch {
   const active = Math.max(0, Math.min(Math.max(0, sketch.layers.length - 1), index));
   return { ...sketch, activeLayer: active };
@@ -215,6 +266,9 @@ export function hitItem(item: SketchItem, x: number, y: number, r = 10): boolean
     const h = item.size * 1.4;
     return x >= item.x - r && x <= item.x + w + r && y >= item.y - r && y <= item.y + h + r;
   }
+  if (item.kind === 'image') {
+    return x >= item.x - r && x <= item.x + item.w + r && y >= item.y - r && y <= item.y + item.h + r;
+  }
   const minX = Math.min(item.x1, item.x2);
   const maxX = Math.max(item.x1, item.x2);
   const minY = Math.min(item.y1, item.y2);
@@ -267,6 +321,9 @@ export function itemBounds(item: SketchItem): SketchRect {
     const w = Math.max(item.size, item.text.length * item.size * 0.6);
     const h = item.size * 1.4;
     return { x: item.x, y: item.y, w, h };
+  }
+  if (item.kind === 'image') {
+    return { x: item.x, y: item.y, w: item.w, h: item.h };
   }
   const pad = item.size / 2;
   const x = Math.min(item.x1, item.x2) - pad;
@@ -398,10 +455,69 @@ function arrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: nu
   ctx.lineTo(x2 + len * Math.cos(a2), y2 + len * Math.sin(a2));
 }
 
+/** Кэш загруженных изображений для отрисовки на canvas (модульный, общий для всех холстов). */
+const imageCache = new Map<string, HTMLImageElement>();
+const imagePromises = new Map<string, Promise<void>>();
+let imageLoadListener: (() => void) | null = null;
+
+/** Подписка на момент загрузки изображения (SketchCanvas использует её для перерисовки). */
+export function setImageLoadListener(listener: (() => void) | null): void {
+  imageLoadListener = listener;
+}
+
+function ensureImage(src: string): Promise<void> {
+  const pending = imagePromises.get(src);
+  if (pending) return pending;
+  if (typeof Image === 'undefined') return Promise.resolve();
+  const img = new Image();
+  imageCache.set(src, img);
+  const promise = new Promise<void>((resolve) => {
+    img.onload = () => {
+      resolve();
+      imageLoadListener?.();
+    };
+    img.onerror = () => resolve();
+  });
+  imagePromises.set(src, promise);
+  img.src = src;
+  return promise;
+}
+
+/**
+ * Загружает все изображения из sketch (без DOM — немедленно завершается).
+ * Используется перед экспортом PNG, чтобы картинки успели попасть в кэш.
+ */
+export async function preloadImages(sketch: Sketch): Promise<void> {
+  if (typeof Image === 'undefined') return;
+  const sources = new Set<string>();
+  for (const layer of sketch.layers) {
+    for (const item of layer.items) {
+      if (item.kind === 'image' && item.src) sources.add(item.src);
+    }
+  }
+  await Promise.all([...sources].map((src) => ensureImage(src)));
+}
+
 function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  if (it.kind === 'image') {
+    const img = imageCache.get(it.src);
+    if (img && img.complete && img.naturalWidth > 0) {
+      ctx.drawImage(img, it.x, it.y, it.w, it.h);
+    } else {
+      // Загрузка ещё идёт (или недоступна) — рисуем светлую заглушку и запускаем загрузку.
+      if (typeof Image !== 'undefined') void ensureImage(it.src);
+      ctx.fillStyle = 'rgba(22, 22, 22, 0.06)';
+      ctx.fillRect(it.x, it.y, it.w, it.h);
+      ctx.strokeStyle = 'rgba(22, 22, 22, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.min(it.x, it.x + it.w) + 0.5, Math.min(it.y, it.y + it.h) + 0.5, Math.max(0, it.w - 1), Math.max(0, it.h - 1));
+    }
+    ctx.restore();
+    return;
+  }
   if (it.kind === 'stroke') {
     ctx.strokeStyle = it.color;
     ctx.lineWidth = it.size;
@@ -522,25 +638,49 @@ export function drawSketch(
   ctx.restore();
 }
 
+/** Рисует только выделенные элементы (для экспорта выделения в PNG). Скрытые и заблокированные слои пропускаются. */
+export function drawSelection(ctx: CanvasRenderingContext2D, sketch: Sketch, ids: string[]): void {
+  if (!ids.length) return;
+  const wanted = new Set(ids);
+  for (const layer of sketch.layers) {
+    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    const alpha = layerOpacity(layer);
+    if (alpha <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    layer.items.forEach((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return;
+      if (item.kind === 'stroke' && item.points.length === 0) return;
+      drawItem(ctx, item);
+    });
+    ctx.restore();
+  }
+}
+
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+function itemIdAttr(it: SketchItem): string {
+  return it.id ? ` data-item-id="${esc(it.id)}"` : '';
+}
+
 export function itemToSVG(it: SketchItem): string {
+  const idAttr = itemIdAttr(it);
   if (it.kind === 'stroke') {
     const d = it.points.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' ');
-    return `<path d="${d}" fill="none" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return `<path d="${d}" fill="none" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round" stroke-linejoin="round"${idAttr}/>`;
   }
   if (it.kind === 'shape') {
     if (it.shape === 'rect') {
       const x = Math.min(it.x1, it.x2);
       const y = Math.min(it.y1, it.y2);
-      return `<rect x="${x}" y="${y}" width="${Math.abs(it.x2 - it.x1)}" height="${Math.abs(it.y2 - it.y1)}" fill="none" stroke="${it.color}" stroke-width="${it.size}"/>`;
+      return `<rect x="${x}" y="${y}" width="${Math.abs(it.x2 - it.x1)}" height="${Math.abs(it.y2 - it.y1)}" fill="none" stroke="${it.color}" stroke-width="${it.size}"${idAttr}/>`;
     }
     if (it.shape === 'ellipse') {
       const cx = (it.x1 + it.x2) / 2;
       const cy = (it.y1 + it.y2) / 2;
-      return `<ellipse cx="${cx}" cy="${cy}" rx="${Math.abs(it.x2 - it.x1) / 2}" ry="${Math.abs(it.y2 - it.y1) / 2}" fill="none" stroke="${it.color}" stroke-width="${it.size}"/>`;
+      return `<ellipse cx="${cx}" cy="${cy}" rx="${Math.abs(it.x2 - it.x1) / 2}" ry="${Math.abs(it.y2 - it.y1) / 2}" fill="none" stroke="${it.color}" stroke-width="${it.size}"${idAttr}/>`;
     }
     if (it.shape === 'arrow') {
       const angle = Math.atan2(it.y2 - it.y1, it.x2 - it.x1);
@@ -549,11 +689,14 @@ export function itemToSVG(it: SketchItem): string {
       const a2 = angle + Math.PI + Math.PI / 7;
       const x = it.x2;
       const y = it.y2;
-      return `<path d="M${it.x1} ${it.y1} L${x} ${y} M${x} ${y} L${(x + len * Math.cos(a1)).toFixed(1)} ${(y + len * Math.sin(a1)).toFixed(1)} M${x} ${y} L${(x + len * Math.cos(a2)).toFixed(1)} ${(y + len * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"/>`;
+      return `<path d="M${it.x1} ${it.y1} L${x} ${y} M${x} ${y} L${(x + len * Math.cos(a1)).toFixed(1)} ${(y + len * Math.sin(a1)).toFixed(1)} M${x} ${y} L${(x + len * Math.cos(a2)).toFixed(1)} ${(y + len * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"${idAttr}/>`;
     }
-    return `<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"/>`;
+    return `<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"${idAttr}/>`;
   }
-  return `<text x="${it.x}" y="${it.y}" fill="${it.color}" font-size="${it.size}" font-family="Golos Text, sans-serif" dominant-baseline="hanging">${esc(it.text)}</text>`;
+  if (it.kind === 'image') {
+    return `<image href="${esc(it.src)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" preserveAspectRatio="xMidYMid meet"${idAttr}/>`;
+  }
+  return `<text x="${it.x}" y="${it.y}" fill="${it.color}" font-size="${it.size}" font-family="Golos Text, sans-serif" dominant-baseline="hanging"${idAttr}>${esc(it.text)}</text>`;
 }
 
 function svgBackground(bg: SketchBackground, width: number, height: number): { defs: string; rect: string } {
@@ -592,4 +735,44 @@ export function toSVG(sketch: Sketch): string {
   });
   const defs = bg.defs ? `<defs>${bg.defs}</defs>` : '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${sketch.width}" height="${sketch.height}" viewBox="0 0 ${sketch.width} ${sketch.height}">${defs}${bg.rect}${groups.join('')}</svg>`;
+}
+
+/** Отступ вокруг выделения при экспорте (px). */
+export const SELECTION_PADDING = 8;
+
+/**
+ * SVG для выделенных элементов: standalone <svg> с viewBox вокруг bounds выделения (+ padding).
+ * Скрытые и заблокированные слои пропускаются; пустые id / отсутствие пересечений — ''.
+ */
+export function exportSelectionSvg(
+  sketch: Sketch,
+  ids: string[],
+  padding: number = SELECTION_PADDING,
+): string {
+  if (!ids.length) return '';
+  const bounds = selectionBounds(sketch, ids);
+  if (!bounds) return '';
+  const pad = Number.isFinite(padding) ? Math.max(0, padding) : 0;
+  const minX = bounds.x - pad;
+  const minY = bounds.y - pad;
+  const w = bounds.w + pad * 2;
+  const h = bounds.h + pad * 2;
+  const wanted = new Set(ids);
+  const groups: string[] = [];
+  sketch.layers.forEach((layer, i) => {
+    if (!layerVisible(layer) || layerLocked(layer)) return;
+    const alpha = layerOpacity(layer);
+    const opacityAttr = alpha < 1 ? ` opacity="${alpha}"` : '';
+    const parts: string[] = [];
+    layer.items.forEach((it, itemIndex) => {
+      if (!wanted.has(itemKey(layer, it, itemIndex))) return;
+      if (it.kind === 'stroke' && it.points.length === 0) return;
+      parts.push(itemToSVG(it));
+    });
+    if (parts.length) {
+      groups.push(`<g data-layer="${esc(layerName(layer, i))}"${opacityAttr}>${parts.join('')}</g>`);
+    }
+  });
+  if (!groups.length) return '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${minX} ${minY} ${w} ${h}">${groups.join('')}</svg>`;
 }

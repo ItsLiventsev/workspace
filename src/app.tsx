@@ -17,6 +17,7 @@ import { AiPanel } from './components/AiPanel';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
+import { Dialog, type DialogOptions } from './components/Dialog';
 import { Toasts } from './components/Toasts';
 import { createToastStore, type ToastKind, type ToastStore } from './core/toasts';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
@@ -157,6 +158,22 @@ export function App() {
   if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
   const notify = (text: string, kind: ToastKind = 'info') => {
     toastStoreRef.current?.push(text, { kind });
+  };
+
+  const [dialogState, setDialogState] = useState<DialogOptions | null>(null);
+  const dialogResolveRef = useRef<
+    ((res: { value: string; input?: string } | null) => void) | null
+  >(null);
+  const askDialog = (opts: DialogOptions) =>
+    new Promise<{ value: string; input?: string } | null>((resolve) => {
+      dialogResolveRef.current = resolve;
+      setDialogState(opts);
+    });
+  const closeDialog = (value: string | null, inputValue?: string) => {
+    setDialogState(null);
+    const resolve = dialogResolveRef.current;
+    dialogResolveRef.current = null;
+    resolve?.(value === null ? null : { value, input: inputValue });
   };
 
   // Открытый API плагинов: window.itsnotesPlugins (register / commands / slashItems / themes / blockTypes).
@@ -418,8 +435,17 @@ export function App() {
     notify('Создана подстраница', 'success');
   };
 
-  const renamePage = async (p: Page, title: string) => {
-    const t = title.trim() || 'Без названия';
+  const renamePage = async (p: Page) => {
+    const res = await askDialog({
+      title: 'Переименовать страницу',
+      input: { label: 'Новое название', initial: p.title, placeholder: 'Название страницы' },
+      actions: [
+        { label: 'Сохранить', kind: 'primary', value: 'ok' },
+        { label: 'Отмена', value: 'cancel' },
+      ],
+    });
+    if (!res || res.value !== 'ok') return;
+    const t = (res.input ?? '').trim() || 'Без названия';
     if (t === (p.title || '')) return;
     await storeRef.current!.savePage({ ...p, title: t, edited: new Date().toISOString() });
     await reloadPages();
@@ -455,7 +481,15 @@ export function App() {
 
   const deletePage = async (p: Page) => {
     const title = p.title || 'Без названия';
-    if (!window.confirm(`Удалить страницу «${title}»?`)) return;
+    const res = await askDialog({
+      title: 'Удалить страницу',
+      message: `Удалить страницу «${title}»? Действие нельзя отменить.`,
+      actions: [
+        { label: 'Удалить', kind: 'danger', value: 'delete' },
+        { label: 'Отмена', value: 'cancel' },
+      ],
+    });
+    if (!res || res.value !== 'delete') return;
     await storeRef.current!.deletePage(p);
     await reloadPages();
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
@@ -490,10 +524,7 @@ export function App() {
         { label: 'Новая подстраница', onClick: () => void createChild(ctx.page) },
         {
           label: 'Переименовать…',
-          onClick: () => {
-            const v = window.prompt('Новое название', ctx.page.title);
-            if (v != null) void renamePage(ctx.page, v);
-          },
+          onClick: () => void renamePage(ctx.page),
         },
         {
           label: ctx.page.pinned ? 'Убрать из избранного' : 'В избранное',
@@ -528,12 +559,17 @@ export function App() {
     try {
       const res = await syncWithWebDav(store, s, {
         askConflict: async (path) => {
-          const ok = window.confirm(
-            `Конфликт: файл «${path}» изменён и здесь, и на сервере.\n\n` +
-              `OK — оставить локальную версию (серверная сохранится как конфликт-копия).\n` +
-              `Отмена — взять версию с сервера (локальная сохранится как конфликт-копия).`,
-          );
-          return ok ? 'local' : 'remote';
+          const res = await askDialog({
+            title: 'Конфликт синхронизации',
+            message:
+              `Файл «${path}» изменён и здесь, и на сервере.\n\n` +
+              `Вторая копия сохранится как конфликт-файл.`,
+            actions: [
+              { label: 'Оставить локальную', kind: 'primary', value: 'local' },
+              { label: 'Взять с сервера', value: 'remote' },
+            ],
+          });
+          return res && res.value === 'remote' ? 'remote' : 'local';
         },
       });
       await reloadPages();
@@ -636,7 +672,7 @@ export function App() {
   ];
 
   return (
-    <div class="app">
+    <div class="app" data-sidebar={sidebarOpen ? 'open' : 'closed'}>
       <header class="topbar">
         <button
           type="button"
@@ -647,9 +683,6 @@ export function App() {
         >
           <Icon name="panel" />
         </button>
-        <div class="brand" aria-label="itsnotes">
-          <sup>its</sup>notes
-        </div>
         <span class="topbar__spacer" />
 
         <div
@@ -873,6 +906,8 @@ export function App() {
       />
 
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <Dialog open={dialogState !== null} options={dialogState} onClose={closeDialog} />
 
       <Toasts store={toastStoreRef.current} />
 

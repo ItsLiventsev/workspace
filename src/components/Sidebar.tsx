@@ -174,7 +174,11 @@ export function Sidebar({
             onClick={() => onOpen(p)}
             onContextMenu={(e) => openMenu(e, p)}
           >
-            {p.pinned && <span class="tree__pin">★</span>}
+            {p.pinned ? (
+              <Icon name="star" size={14} class="row-icon row-icon--star" />
+            ) : (
+              <Icon name="file" size={14} class="row-icon" />
+            )}
             <span class="tree__title">{p.title || 'Без названия'}</span>
           </button>
         </div>
@@ -308,7 +312,8 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    <span class="side__link-title">★ {p.title || 'Без названия'}</span>
+                    <Icon name="star" size={15} class="row-icon row-icon--star" />
+                    <span class="side__link-title">{p.title || 'Без названия'}</span>
                   </button>
                 </li>
               ))}
@@ -328,6 +333,7 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
+                    <Icon name="file" size={15} class="row-icon" />
                     <span class="side__link-title">{p.title || 'Без названия'}</span>
                   </button>
                 </li>
@@ -399,10 +405,12 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    <span class="side__link-title">
-                      {p.pinned ? '★ ' : ''}
-                      {p.title || 'Без названия'}
-                    </span>
+                    {p.pinned ? (
+                      <Icon name="star" size={15} class="row-icon row-icon--star" />
+                    ) : (
+                      <Icon name="file" size={15} class="row-icon" />
+                    )}
+                    <span class="side__link-title">{p.title || 'Без названия'}</span>
                     <span class="side__meta">{shortDate(p.edited)}</span>
                   </button>
                 </li>
