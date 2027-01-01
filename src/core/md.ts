@@ -92,7 +92,25 @@ export function serializeBlock(b: Block): string {
   }
 }
 
+/** Известные ключи frontmatter, которые разбираются в поля Page; остальные — в properties. */
+const KNOWN_FRONTMATTER_KEYS = new Set([
+  'title',
+  'icon',
+  'iconColor',
+  'tags',
+  'created',
+  'edited',
+  'parent',
+  'pinned',
+  'comments',
+]);
+
+const PROPERTY_KEY_RE = /^[\p{L}\p{N}_-]+$/u;
+
 export function serializePage(page: Page): string {
+  const propertyLines = Object.entries(page.properties ?? {})
+    .filter(([k]) => PROPERTY_KEY_RE.test(k) && !KNOWN_FRONTMATTER_KEYS.has(k))
+    .map(([k, v]) => `${k}: ${yamlValue(v)}`);
   const fm = [
     '---',
     `title: ${yamlValue(page.title)}`,
@@ -103,6 +121,7 @@ export function serializePage(page: Page): string {
     `edited: ${yamlValue(page.edited ?? '')}`,
     `parent: ${yamlValue(page.parent ?? '')}`,
     `pinned: ${yamlValue(page.pinned ?? false)}`,
+    ...propertyLines,
     // Комментарии храним одной JSON-строкой во frontmatter; пустой список не пишем.
     ...(page.comments && page.comments.length ? [`comments: ${JSON.stringify(page.comments)}`] : []),
     '---',
@@ -120,7 +139,7 @@ function parseFrontmatter(md: string): { meta: Record<string, unknown>; body: st
   const body = md.slice(end + 4).replace(/^\r?\n/, '');
   const meta: Record<string, unknown> = {};
   for (const line of head.split(/\r?\n/)) {
-    const m = /^([\w-]+):\s*(.*)$/.exec(line.trim());
+    const m = /^([\p{L}\p{N}_-]+):\s*(.*)$/u.exec(line.trim());
     if (!m) continue;
     const key = m[1];
     const raw = m[2].trim();
@@ -344,6 +363,13 @@ export function parsePage(md: string, id = newId('p')): Page {
   const title = typeof meta.title === 'string' && meta.title ? meta.title : 'Без названия';
   const tags = Array.isArray(meta.tags) ? (meta.tags as unknown[]).map(String) : [];
   const comments = normalizeComments(meta.comments);
+  const properties: Record<string, string> = {};
+  for (const [k, v] of Object.entries(meta)) {
+    if (KNOWN_FRONTMATTER_KEYS.has(k)) continue;
+    if (v === undefined || v === null) continue;
+    if (!PROPERTY_KEY_RE.test(k)) continue;
+    properties[k] = Array.isArray(v) ? v.map(String).join(', ') : String(v);
+  }
   return {
     id,
     title,
@@ -355,6 +381,7 @@ export function parsePage(md: string, id = newId('p')): Page {
     edited: typeof meta.edited === 'string' && meta.edited ? meta.edited : undefined,
     parent: typeof meta.parent === 'string' && meta.parent ? meta.parent : undefined,
     pinned: meta.pinned === true,
+    ...(Object.keys(properties).length ? { properties } : {}),
     ...(comments ? { comments } : {}),
   };
 }

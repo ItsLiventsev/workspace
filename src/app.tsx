@@ -114,7 +114,7 @@ function loadDockOpen(): boolean {
 function loadDockTab(): DockTab {
   try {
     const v = localStorage.getItem(DOCK_TAB_KEY);
-    if (v === 'comments' || v === 'outline' || v === 'links' || v === 'ai') return v;
+    if (v === 'comments' || v === 'outline' || v === 'links' || v === 'props' || v === 'ai') return v;
   } catch {
     /* ignore */
   }
@@ -773,6 +773,12 @@ export function App() {
       title: 'Правая панель: связи и теги',
       group: 'Вид',
       run: () => openDock('links'),
+    },
+    {
+      id: 'dock-props',
+      title: 'Правая панель: свойства страницы',
+      group: 'Вид',
+      run: () => openDock('props'),
     },
     {
       id: 'dock-ai',

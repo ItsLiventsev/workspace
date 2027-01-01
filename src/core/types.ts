@@ -81,6 +81,8 @@ export interface Page {
   pinned?: boolean;
   /** Имя .md-файла страницы в сторежке (заголовок.md). */
   fileName?: string;
+  /** Дополнительные свойства страницы из frontmatter (ключ → строковое значение). */
+  properties?: Record<string, string>;
   /** Комментарии к фрагментам текста. */
   comments?: PageComment[];
 }

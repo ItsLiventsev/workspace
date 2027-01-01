@@ -216,6 +216,49 @@ describe('roundtrip .md: новые блоки', () => {
   });
 });
 
+describe('roundtrip .md: свойства страницы (properties)', () => {
+  it('неизвестные ключи frontmatter сохраняются и не теряются', () => {
+    const md = [
+      '---',
+      'title: "Проект"',
+      'icon: ""',
+      'iconColor: ""',
+      'tags: []',
+      'created: ""',
+      'edited: ""',
+      'parent: ""',
+      'pinned: false',
+      'status: "в работе"',
+      'priority: "высокий"',
+      'Статус: "новый"',
+      '---',
+      '',
+      'Текст.',
+    ].join('\n');
+    const p = parsePage(md, 'pr1');
+    expect(p.properties).toEqual({ status: 'в работе', priority: 'высокий', Статус: 'новый' });
+    const back = parsePage(serializePage(p), 'pr1');
+    expect(back.properties).toEqual(p.properties);
+    expect(serializePage(back)).toBe(serializePage(p));
+  });
+
+  it('числа, булевы и массивы нормализуются в строки и стабилизируются', () => {
+    const md = ['---', 'title: "Т"', 'tags: []', 'estimate: 5', 'done: false', 'people: ["Аня", "Боря"]', '---', ''].join('\n');
+    const p = parsePage(md, 'pr2');
+    expect(p.properties).toEqual({ estimate: '5', done: 'false', people: 'Аня, Боря' });
+    const md1 = serializePage(p);
+    expect(parsePage(md1, 'pr2').properties).toEqual(p.properties);
+    expect(serializePage(parsePage(md1, 'pr2'))).toBe(md1);
+  });
+
+  it('без свойств поле properties отсутствует и строки в frontmatter не пишутся', () => {
+    const md = ['---', 'title: "Пусто"', 'tags: []', '---', '', 'Текст'].join('\n');
+    const p = parsePage(md, 'pr3');
+    expect(p.properties).toBeUndefined();
+    expect(serializePage(p)).not.toContain('status:');
+  });
+});
+
 describe('roundtrip .md: комментарии', () => {
   it('комментарии с ответами и решением переживают serialize → parse', () => {
     let page: Page = parsePage(CORPUS[0].md, 'p2');

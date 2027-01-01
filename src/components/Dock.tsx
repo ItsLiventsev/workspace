@@ -16,7 +16,7 @@ import { Icon, type IconName } from './Icon';
 import { PageIconView } from './PageIcon';
 import { tagColorClass } from '../core/tagColor';
 
-export type DockTab = 'comments' | 'outline' | 'links' | 'ai';
+export type DockTab = 'comments' | 'outline' | 'links' | 'props' | 'ai';
 
 export interface DockProps {
   tab: DockTab;
@@ -43,8 +43,105 @@ const TABS: { id: DockTab; label: string; icon: IconName; hint: string }[] = [
   { id: 'comments', label: 'Комментарии', icon: 'comment', hint: 'Комментарии к фрагментам текста' },
   { id: 'outline', label: 'Оглавление', icon: 'list', hint: 'Оглавление страницы' },
   { id: 'links', label: 'Связи', icon: 'link', hint: 'Ссылки, обратные ссылки и теги' },
+  { id: 'props', label: 'Свойства', icon: 'sliders', hint: 'Свойства страницы из frontmatter' },
   { id: 'ai', label: 'ИИ', icon: 'sparkles', hint: 'ИИ-помощник' },
 ];
+
+/** Редактор дополнительных свойств страницы (ключ → значение из frontmatter .md). */
+function PropsEditor({
+  page,
+  onChange,
+}: {
+  page: Page;
+  onChange: (next: Page) => void;
+}) {
+  const [newKey, setNewKey] = useState('');
+  const [newValue, setNewValue] = useState('');
+  const props = page.properties ?? {};
+  const entries = Object.entries(props);
+
+  const setProp = (key: string, value: string) =>
+    onChange({ ...page, properties: { ...props, [key]: value } });
+
+  const removeProp = (key: string) => {
+    const next = { ...props };
+    delete next[key];
+    onChange({ ...page, properties: Object.keys(next).length ? next : undefined });
+  };
+
+  const addProp = () => {
+    const k = newKey.trim();
+    if (!k || !/^[\p{L}\p{N}_-]+$/u.test(k)) return;
+    onChange({ ...page, properties: { ...props, [k]: newValue.trim() } });
+    setNewKey('');
+    setNewValue('');
+  };
+
+  return (
+    <div class="props">
+      <div class="props__hint">
+        Свойства хранятся во frontmatter <code>.md</code> и переживают синхронизацию.
+      </div>
+      {entries.length === 0 && (
+        <div class="dock-empty">
+          <p>Свойств пока нет.</p>
+          <p class="dock-empty__hint">
+            Добавьте, например, «Статус» или «Приоритет» — они попадут в frontmatter.
+          </p>
+        </div>
+      )}
+      <div class="props__list">
+        {entries.map(([k, v]) => (
+          <div class="props__row" key={k}>
+            <span class="props__key" title={k}>
+              {k}
+            </span>
+            <input
+              class="props__value"
+              value={v}
+              aria-label={`Значение свойства ${k}`}
+              onInput={(e) => setProp(k, e.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class="props__del"
+              title="Удалить свойство"
+              aria-label={`Удалить свойство ${k}`}
+              onClick={() => removeProp(k)}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <div class="props__add">
+        <input
+          class="props__new-key"
+          placeholder="Название"
+          aria-label="Название свойства"
+          value={newKey}
+          onInput={(e) => setNewKey(e.currentTarget.value)}
+        />
+        <input
+          class="props__new-val"
+          placeholder="Значение"
+          aria-label="Значение нового свойства"
+          value={newValue}
+          onInput={(e) => setNewValue(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addProp();
+            }
+          }}
+        />
+        <button type="button" class="props__add-btn" onClick={addProp} disabled={!newKey.trim()}>
+          Добавить
+        </button>
+      </div>
+    </div>
+  );
+}
 
 interface CommentCardProps {
   comment: PageComment;
@@ -379,6 +476,12 @@ export function Dock({
                 </div>
               )}
             </section>
+          </div>
+        )}
+
+        {tab === 'props' && (
+          <div class="dock-panel dock-panel--props">
+            <PropsEditor page={page} onChange={onChange} />
           </div>
         )}
 

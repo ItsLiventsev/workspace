@@ -5945,6 +5945,117 @@
   }
 }
 
+/* Свойства страницы (панель в доке) */
+.props {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.props__hint {
+  font-size: 11.5px;
+  color: var(--hn-muted);
+  line-height: 1.45;
+}
+
+.props__hint code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--hn-surface);
+  border: 1px solid var(--hn-border);
+  font-size: 11px;
+}
+
+.props__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.props__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.props__key {
+  flex: 0 0 92px;
+  font-size: 11.5px;
+  color: var(--hn-muted);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.props__value,
+.props__new-key,
+.props__new-val {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--hn-border);
+  border-radius: 8px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.props__value:focus,
+.props__new-key:focus,
+.props__new-val:focus {
+  border-color: var(--hn-ink);
+}
+
+.props__del {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--hn-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.props__del:hover {
+  color: #b91c1c;
+  background: var(--hn-surface);
+}
+
+.props__add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hn-border);
+}
+
+.props__new-key {
+  flex: 0 0 100px;
+}
+
+.props__add-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--hn-border);
+  border-radius: 8px;
+  background: var(--hn-ink);
+  color: var(--hn-bg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.props__add-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* Уважение к настройке «уменьшить движение» */
 @media (prefers-reduced-motion: reduce) {
   *,
