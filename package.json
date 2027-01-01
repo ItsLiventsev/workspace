@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "itsnotes",
   "version": "0.1.0",
   "description": "itsnotes — заметки, сканы и рисунки от руки в одном приложении",
@@ -10,12 +10,15 @@
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "electron": "electron electron/main.cjs",
+    "start:desktop": "node build.mjs && electron electron/main.cjs"
   },
   "dependencies": {
     "preact": "^10.27.0"
   },
   "devDependencies": {
+    "electron": "^45.0.0",
     "esbuild": "^0.25.0",
     "typescript": "^5.7.0",
     "vitest": "^3.0.0"

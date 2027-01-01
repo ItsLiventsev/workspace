@@ -4,6 +4,7 @@ import { createPage } from './core/blocks';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
 import { createLocalStore, makeDemoPage, type Store } from './core/store';
+import { FolderStore, desktopApi } from './core/fsstore';
 import { loadRecent, pushRecent } from './core/recent';
 import { BlockEditor } from './components/BlockEditor';
 import { Sidebar } from './components/Sidebar';
@@ -81,6 +82,19 @@ export function App() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      const api = desktopApi();
+      if (api) {
+        try {
+          let root = localStorage.getItem('itsnotes.vaultRoot');
+          if (!root) {
+            root = await api.chooseFolder();
+            if (root) localStorage.setItem('itsnotes.vaultRoot', root);
+          }
+          if (root) storeRef.current = new FolderStore(root, api);
+        } catch {
+          /* остаёмся на localStorage */
+        }
+      }
       const store = storeRef.current!;
       let list = await store.listPages();
       if (alive && list.length === 0) {
