@@ -28,6 +28,7 @@ import {
   setColumnText,
 } from '../core/columns';
 import { tagColorClass } from '../core/tagColor';
+import { canonicalTag, collectTagIndex, suggestTags } from '../core/tagSync';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
 
@@ -640,6 +641,9 @@ export function BlockEditor({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
+  const [tagInput, setTagInput] = useState('');
+  const [tagOpen, setTagOpen] = useState(false);
+  const [tagActive, setTagActive] = useState(0);
 
   const blocksRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -648,6 +652,12 @@ export function BlockEditor({
   const blocks = page.blocks;
   const comments = page.comments ?? [];
   const openCount = openComments(page).length;
+  // Синхронизация тегов: все существующие теги (свойства + инлайн #теги) по всем страницам.
+  const tagIndex = collectTagIndex([
+    page,
+    ...(pages ?? []).filter((p) => keyOf(p) !== keyOf(page)),
+  ]);
+  const tagSuggestions = suggestTags(tagIndex, tagInput, page.tags, 8);
 
   const matches = findOpen ? findInPage(page, findQuery, { caseSensitive: findCase }) : [];
   const activeMatch = matches.length ? Math.min(findIndex, matches.length - 1) : -1;
@@ -674,6 +684,9 @@ export function BlockEditor({
     setIconPicker(null);
     setLinkOpen(false);
     setLinkUrl('');
+    setTagInput('');
+    setTagOpen(false);
+    setTagActive(0);
   }, [page.id]);
 
   const doReplaceOne = () => {
@@ -868,16 +881,12 @@ export function BlockEditor({
   const suggestItems = (s: SuggestState): SuggestItem[] => {
     const q = s.query.trim().toLowerCase();
     if (s.kind === 'tag') {
-      const all = new Map<string, string>();
-      for (const t of pageAllTags(page)) if (!all.has(t.toLowerCase())) all.set(t.toLowerCase(), t);
-      for (const p of pages ?? []) {
-        for (const t of pageAllTags(p)) if (!all.has(t.toLowerCase())) all.set(t.toLowerCase(), t);
-      }
-      return [...all.values()]
-        .filter((t) => t.toLowerCase().includes(q))
-        .sort((a, b) => a.localeCompare(b, 'ru'))
-        .slice(0, 8)
-        .map((t) => ({ label: `#${t}`, value: t }));
+      const list = [page, ...(pages ?? []).filter((p) => keyOf(p) !== keyOf(page))];
+      return suggestTags(collectTagIndex(list), s.query, [], 8).map((t) => ({
+        label: `#${t.tag}`,
+        ...(t.count > 1 ? { hint: `${t.count} стр.` } : {}),
+        value: t.tag,
+      }));
     }
     const list = (pages ?? []).filter((p) =>
       (p.title || 'Без названия').toLowerCase().includes(q),
@@ -1260,6 +1269,18 @@ export function BlockEditor({
     setPending({ id: block.id, at: 'end', offset: start + ins.length });
   };
 
+  /** Добавляет тег с канонизацией написания (синхронизация с уже существующими тегами). */
+  const addTag = (value: string) => {
+    const t = canonicalTag(value, tagIndex);
+    if (!t) return;
+    if (!page.tags.some((x) => x.toLowerCase() === t.toLowerCase())) {
+      onChange({ ...page, tags: [...page.tags, t] });
+    }
+    setTagInput('');
+    setTagOpen(false);
+    setTagActive(0);
+  };
+
   const submitComment = () => {
     if (!composer) return;
     const text = composer.text.trim();
@@ -1604,20 +1625,72 @@ export function BlockEditor({
             </button>
           </span>
         ))}
-        <input
-          class="tags__input"
-          placeholder="+ тег"
-          aria-label="Добавить тег"
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            e.preventDefault();
-            const v = e.currentTarget.value.trim().replace(/^#/, '');
-            if (v && !page.tags.includes(v)) {
-              onChange({ ...page, tags: [...page.tags, v] });
-            }
-            e.currentTarget.value = '';
-          }}
-        />
+        <span class="tags__wrap">
+          <input
+            class="tags__input"
+            placeholder="+ тег"
+            aria-label="Добавить тег"
+            role="combobox"
+            aria-expanded={tagOpen && tagSuggestions.length > 0}
+            aria-autocomplete="list"
+            autoComplete="off"
+            value={tagInput}
+            onFocus={() => setTagOpen(true)}
+            onBlur={() => setTagOpen(false)}
+            onInput={(e) => {
+              setTagInput(e.currentTarget.value);
+              setTagActive(0);
+              setTagOpen(true);
+            }}
+            onKeyDown={(e) => {
+              const open = tagOpen && tagSuggestions.length > 0;
+              if (e.key === 'ArrowDown' && open) {
+                e.preventDefault();
+                setTagActive((i) => (i + 1) % tagSuggestions.length);
+                return;
+              }
+              if (e.key === 'ArrowUp' && open) {
+                e.preventDefault();
+                setTagActive((i) => (i - 1 + tagSuggestions.length) % tagSuggestions.length);
+                return;
+              }
+              if (e.key === 'Escape') {
+                setTagOpen(false);
+                return;
+              }
+              if (e.key === 'Enter' || e.key === 'Tab') {
+                const picked = open
+                  ? tagSuggestions[Math.min(tagActive, tagSuggestions.length - 1)]
+                  : null;
+                if (!tagInput.trim() && !picked) return;
+                e.preventDefault();
+                addTag(picked ? picked.tag : tagInput);
+              }
+            }}
+          />
+          {tagOpen && tagSuggestions.length > 0 && (
+            <span class="tags__suggest" role="listbox" aria-label="Существующие теги">
+              {tagSuggestions.map((s, i) => (
+                <button
+                  type="button"
+                  key={s.tag}
+                  role="option"
+                  aria-selected={i === tagActive}
+                  class={i === tagActive ? 'tags__suggest-item is-active' : 'tags__suggest-item'}
+                  title="Выбрать существующий тег"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setTagActive(i)}
+                  onClick={() => addTag(s.tag)}
+                >
+                  <span class="tags__suggest-name">#{s.tag}</span>
+                  <span class="tags__suggest-count" title="Страниц с этим тегом">
+                    {s.count}
+                  </span>
+                </button>
+              ))}
+            </span>
+          )}
+        </span>
       </div>
 
       {findOpen && (

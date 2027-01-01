@@ -6128,6 +6128,77 @@
   color: var(--hn-muted);
 }
 
+/* Синхронизация тегов: подсказки существующих тегов в поле «+ тег» */
+.tags__wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.tags__suggest {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 45;
+  min-width: 210px;
+  max-width: 290px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--hn-border);
+  border-radius: 12px;
+  background: var(--hn-bg);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  animation: pop-in 0.12s ease-out;
+}
+
+.tags__suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.tags__suggest-item:hover,
+.tags__suggest-item.is-active {
+  background: var(--hn-surface);
+}
+
+.tags__suggest-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tags__suggest-count {
+  flex: none;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--hn-surface);
+  color: var(--hn-muted);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.tags__suggest-item.is-active .tags__suggest-count {
+  background: var(--hn-bg);
+}
+
 /* Уважение к настройке «уменьшить движение» */
 @media (prefers-reduced-motion: reduce) {
   *,
