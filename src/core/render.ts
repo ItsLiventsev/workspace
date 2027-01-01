@@ -78,10 +78,24 @@ export function renderInline(text: string): string {
 
 export type TableAlign = 'left' | 'center' | 'right' | '';
 
+/** Тип данных колонки таблицы (влияет на редактор ячеек и итоги). */
+export type TableColType = 'text' | 'number' | 'date' | 'checkbox';
+
+/** Итоговая функция колонки (нижняя строка таблицы). */
+export type TableSummary = '' | 'sum' | 'avg' | 'min' | 'max' | 'count';
+
+/** Метаданные таблицы: ширины колонок (px, 0 — авто), типы и итоги. */
+export interface TableMeta {
+  widths?: number[];
+  types?: TableColType[];
+  summary?: TableSummary[];
+}
+
 export interface TableModel {
   header: string[];
   rows: string[][];
   align: TableAlign[];
+  meta?: TableMeta;
 }
 
 /** Разбивает строку markdown-таблицы `| a | b |` на ячейки. */
@@ -97,7 +111,8 @@ export function parseTable(text: string): TableModel | null {
   const lines = (text ?? '')
     .split(/\r?\n/)
     .map((l) => l.trim())
-    .filter(Boolean);
+    // Служебные комментарии (например, <!-- itsnotes-table … -->) не являются строками таблицы.
+    .filter((l) => l !== '' && !/^<!--.*-->$/.test(l));
   if (lines.length === 0) return null;
   const rows = lines.map(splitTableRow);
   const isSep = (cells: string[]) => cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));

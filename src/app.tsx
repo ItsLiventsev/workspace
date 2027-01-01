@@ -29,6 +29,8 @@ import { syncWithWebDav } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
 import { backlinksOf, findPageByTitle } from './core/wiki';
+import { findCommentPage, parseCommentHash, reanchorComments } from './core/comments';
+import { paletteEntries } from './core/menu';
 import { applyAppearance, defaultAppearance } from './core/appearance';
 import {
   builtinPlugins,
@@ -424,7 +426,10 @@ export function App() {
   };
 
   const applyPage = (next: Page) => {
-    const stamped: Page = { ...next, edited: new Date().toISOString() };
+    // Переякориваем цитаты комментариев, если текст блока поправили: комментарий
+    // следует за сохранившимся фрагментом, а не «повисает» на старом месте.
+    const fixed = reanchorComments(next);
+    const stamped: Page = { ...fixed, edited: new Date().toISOString() };
     setDoc((s) => ({ page: stamped, history: pushHistory(s.history, stamped) }));
     void persist(stamped);
   };
@@ -457,14 +462,19 @@ export function App() {
     }
   };
 
-  const openPage = (p: Page) => {
+  const openPage = (p: Page, opts?: { commentId?: string | null }) => {
     withViewTransition(() => {
       setDoc({ page: p, history: createHistory(p) });
       setView('editor');
       closeSidebarOnMobile();
       setRecent(pushRecent(keyOf(p)));
       setFrecency(recordVisit(keyOf(p)));
-      setActiveCommentId(null);
+      const cid = opts?.commentId ?? null;
+      setActiveCommentId(cid);
+      if (cid) {
+        setDockTab('comments');
+        setDockOpen(true);
+      }
       setAiBlockText(null);
     });
   };
@@ -497,6 +507,49 @@ export function App() {
       setDockOpen(true);
     }
   };
+
+  // Deep-link на комментарий: #comment=<id> открывает страницу, вкладку комментариев и подсвечивает цитату.
+  const deepLinkRef = useRef('');
+  useEffect(() => {
+    if (!pages.length) return undefined;
+    const go = () => {
+      const id = parseCommentHash(window.location.hash);
+      if (!id) {
+        deepLinkRef.current = '';
+        return;
+      }
+      const page = findCommentPage(pages, id);
+      if (!page) return;
+      const key = `${id}|${page.fileName ?? page.id}`;
+      if (deepLinkRef.current === key) return;
+      deepLinkRef.current = key;
+      window.setTimeout(() => {
+        if (deepLinkRef.current === key) deepLinkRef.current = '';
+      }, 1200);
+      const target = (page.comments ?? []).find((c) => c.id === id);
+      // Открываем страницу и сразу выбираем комментарий внутри того же колбэка
+      // view-transition (иначе отложенный openPage сбросит activeCommentId).
+      openPage(page, { commentId: id });
+      if (target?.blockId) {
+        window.setTimeout(() => {
+          const el = document.querySelector<HTMLElement>(
+            `.blocks [data-block-id="${target.blockId}"], .preview [data-block-id="${target.blockId}"]`,
+          );
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 180);
+      }
+      // Убираем hash из адреса, чтобы ссылкой можно было пользоваться повторно.
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {
+        /* некоторые окружения запрещают replaceState для file:// */
+      }
+    };
+    go();
+    window.addEventListener('hashchange', go);
+    return () => window.removeEventListener('hashchange', go);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages]);
 
   const openTagSearch = (tag: string) => {
     setSearchTag(tag);
@@ -726,8 +779,44 @@ export function App() {
       }))
     : [];
 
+  // Палитра Ctrl+K строится из модели меню (core/menu.ts): у каждой команды есть
+  // путь по разделам («Вид → Тема») и клавиши быстрого вызова.
+  const menuActions: Record<string, () => void> = {
+    'new-page': () => openNew(),
+    search: () => openSearch(),
+    settings: () => setSettingsOpen(true),
+    'toggle-sidebar': () => setSidebarOpen((v) => !v),
+    'toggle-dock': () => setDockOpen((v) => !v),
+    'dock-comments': () => openDock('comments'),
+    'dock-outline': () => openDock('outline'),
+    'dock-links': () => openDock('links'),
+    'dock-props': () => openDock('props'),
+    'dock-ai': () => openDock('ai'),
+    'theme-light': () => applyTheme('light'),
+    'theme-dark': () => applyTheme('dark'),
+    'theme-system': () => applyTheme('system'),
+    'sync-now': () => {
+      void runSync(settings).then((msg) =>
+        notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
+      );
+    },
+  };
+
   const paletteCommands: PaletteCommand[] = [
-    { id: 'new-page', title: 'Новая страница', group: 'Действия', keywords: 'создать', run: () => openNew() },
+    ...paletteEntries()
+      .filter((e) => !!menuActions[e.command])
+      .filter((e) => e.command !== 'sync-now' || cloudEnabled)
+      .map(
+        (e): PaletteCommand => ({
+          id: e.id,
+          title: e.title,
+          group: e.group,
+          keywords: e.keywords,
+          path: e.path,
+          keys: e.keys,
+          run: menuActions[e.command],
+        }),
+      ),
     ...TEMPLATES.map(
       (t): PaletteCommand => ({
         id: `tpl-${t.id}`,
@@ -738,75 +827,6 @@ export function App() {
         run: () => openNew(t.id),
       }),
     ),
-    {
-      id: 'search',
-      title: 'Поиск по заметкам',
-      hint: 'Ctrl+P',
-      group: 'Навигация',
-      run: () => openSearch(),
-    },
-    {
-      id: 'toggle-sidebar',
-      title: 'Показать/скрыть левую панель',
-      hint: 'Ctrl+Shift+B',
-      group: 'Вид',
-      run: () => setSidebarOpen((v) => !v),
-    },
-    {
-      id: 'toggle-dock',
-      title: 'Показать/скрыть правую панель',
-      hint: 'Ctrl+Shift+D',
-      group: 'Вид',
-      run: () => setDockOpen((v) => !v),
-    },
-    {
-      id: 'dock-comments',
-      title: 'Правая панель: комментарии',
-      group: 'Вид',
-      run: () => openDock('comments'),
-    },
-    {
-      id: 'dock-outline',
-      title: 'Правая панель: оглавление',
-      group: 'Вид',
-      run: () => openDock('outline'),
-    },
-    {
-      id: 'dock-links',
-      title: 'Правая панель: связи и теги',
-      group: 'Вид',
-      run: () => openDock('links'),
-    },
-    {
-      id: 'dock-props',
-      title: 'Правая панель: свойства страницы',
-      group: 'Вид',
-      run: () => openDock('props'),
-    },
-    {
-      id: 'dock-ai',
-      title: 'Правая панель: ИИ-помощник',
-      group: 'Вид',
-      run: () => openDock('ai'),
-    },
-    { id: 'settings', title: 'Настройки', group: 'Действия', run: () => setSettingsOpen(true) },
-    { id: 'theme-light', title: 'Тема: светлая', group: 'Вид', run: () => applyTheme('light') },
-    { id: 'theme-dark', title: 'Тема: тёмная', group: 'Вид', run: () => applyTheme('dark') },
-    { id: 'theme-system', title: 'Тема: системная', group: 'Вид', run: () => applyTheme('system') },
-    ...(settings.syncMode === 'webdav' && settings.webdavUrl.trim()
-      ? [
-          {
-            id: 'sync-now',
-            title: 'Синхронизировать сейчас (WebDAV)',
-            group: 'Синхронизация',
-            run: () => {
-              void runSync(settings).then((msg) =>
-                notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
-              );
-            },
-          } as PaletteCommand,
-        ]
-      : []),
     ...pluginCommands,
   ];
 

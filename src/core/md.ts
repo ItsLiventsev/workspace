@@ -345,6 +345,11 @@ export function parseMarkdown(body: string): Block[] {
         buf.push(lines[i]);
         i += 1;
       }
+      // Метаданные таблицы (ширины, типы колонок, итоги) — комментарий сразу после таблицы.
+      if (i < lines.length && /^<!--\s*itsnotes-table\b.*-->$/.test(lines[i].trim())) {
+        buf.push(lines[i].trim());
+        i += 1;
+      }
       blocks.push({ id: newId(), type: 'table', text: buf.join('\n') });
       continue;
     }

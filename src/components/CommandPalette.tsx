@@ -7,6 +7,10 @@ export interface PaletteCommand {
   hint?: string;
   group?: string;
   keywords?: string;
+  /** Путь по разделам меню, например «Вид → Тема». */
+  path?: string;
+  /** Клавиши быстрого вызова, например «Ctrl+Shift+B». */
+  keys?: string;
   run: () => void;
 }
 
@@ -25,7 +29,16 @@ interface PaletteGroup {
 
 function matches(cmd: PaletteCommand, q: string): boolean {
   if (q === '') return true;
-  const hay = [cmd.title, cmd.hint ?? '', cmd.keywords ?? '', cmd.group ?? ''].join('\n').toLowerCase();
+  const hay = [
+    cmd.title,
+    cmd.hint ?? '',
+    cmd.keywords ?? '',
+    cmd.group ?? '',
+    cmd.path ?? '',
+    cmd.keys ?? '',
+  ]
+    .join('\n')
+    .toLowerCase();
   return hay.includes(q);
 }
 
@@ -138,8 +151,15 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
                   onMouseEnter={() => setActive(idx)}
                   onClick={() => pick(idx)}
                 >
-                  <span class="palette__item-title">{cmd.title}</span>
-                  {cmd.hint && <span class="palette__item-hint">{cmd.hint}</span>}
+                  <span class="palette__item-main">
+                    <span class="palette__item-title">{cmd.title}</span>
+                    {cmd.path && <span class="palette__item-path">{cmd.path}</span>}
+                  </span>
+                  {cmd.keys ? (
+                    <kbd class="palette__item-keys">{cmd.keys}</kbd>
+                  ) : (
+                    cmd.hint && <span class="palette__item-hint">{cmd.hint}</span>
+                  )}
                 </button>
               ))}
             </div>

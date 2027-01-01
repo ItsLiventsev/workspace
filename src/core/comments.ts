@@ -6,18 +6,114 @@ export interface QuoteRange {
   end: number;
 }
 
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 /**
- * Находит цитату комментария в тексте блока (сначала точное совпадение,
- * затем без учёта регистра). Возвращает диапазон [start, end) или null.
+ * Находит цитату комментария в тексте блока: точное совпадение, затем без учёта
+ * регистра, затем с произвольными пробелами/переносами между словами.
+ * Возвращает диапазон [start, end) или null.
  */
 export function findQuoteRange(text: string, quote: string): QuoteRange | null {
   const t = text ?? '';
   const q = (quote ?? '').trim();
   if (!q) return null;
   let idx = t.indexOf(q);
-  if (idx < 0) idx = t.toLowerCase().indexOf(q.toLowerCase());
-  if (idx < 0) return null;
-  return { start: idx, end: idx + q.length };
+  if (idx >= 0) return { start: idx, end: idx + q.length };
+  idx = t.toLowerCase().indexOf(q.toLowerCase());
+  if (idx >= 0) return { start: idx, end: idx + q.length };
+  const parts = q.split(/\s+/).filter(Boolean).map(escapeRegExp);
+  if (parts.length > 1) {
+    const re = new RegExp(parts.join('\\s+'), 'i');
+    const m = re.exec(t);
+    if (m) return { start: m.index, end: m.index + m[0].length };
+  }
+  return null;
+}
+
+/**
+ * Приближённый поиск цитаты после правок текста: пробует укорачивать цитату
+ * с концов по словам (не короче ~60% слов и хотя бы одно слово) и находит
+ * сохранившийся фрагмент в новом тексте блока.
+ */
+export function approximateQuoteRange(text: string, quote: string): QuoteRange | null {
+  const t = text ?? '';
+  const q = (quote ?? '').trim();
+  if (!t.trim() || !q) return null;
+  const words = q.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return null;
+  const exact = findQuoteRange(t, q);
+  if (exact) return exact;
+  const minWords = Math.max(1, Math.min(words.length, Math.ceil(words.length * 0.6)));
+  if (words.length === 1) return null;
+  for (let cut = 1; cut <= words.length - minWords; cut++) {
+    const prefix = words.slice(0, words.length - cut).join(' ');
+    const r1 = findQuoteRange(t, prefix);
+    if (r1) return r1;
+    const tail = words.slice(cut).join(' ');
+    const r2 = findQuoteRange(t, tail);
+    if (r2) return r2;
+  }
+  return null;
+}
+
+/**
+ * Переякоривает комментарии после правки текста блоков: если точная цитата
+ * больше не находится, но сохранился похожий фрагмент — цитата обновляется
+ * под фактический текст (и подсветка снова работает). Возвращает страницу
+ * без изменений, если переякоривать нечего.
+ */
+export function reanchorComments(page: Page): Page {
+  const list = commentsOf(page);
+  if (!list.length) return page;
+  const blocks = page.blocks ?? [];
+  let changed = false;
+  const next = list.map((c) => {
+    if (!c.quote) return c;
+    const block = blocks.find((b) => b.id === c.blockId);
+    if (!block) return c;
+    const text = block.text ?? '';
+    const r = approximateQuoteRange(text, c.quote);
+    if (!r) return c;
+    const matched = text.slice(r.start, r.end);
+    if (matched === c.quote) return c;
+    changed = true;
+    return { ...c, quote: matched };
+  });
+  return changed ? { ...page, comments: next } : page;
+}
+
+/** Цитата комментария не находится в тексте блока (якорь потерян после правок). */
+export function commentAnchorLost(page: Page, comment: PageComment): boolean {
+  if (!comment.quote) return false;
+  const block = (page.blocks ?? []).find((b) => b.id === comment.blockId);
+  if (!block) return true;
+  return findQuoteRange(block.text ?? '', comment.quote) === null;
+}
+
+/** Ссылка (deep-link) на комментарий: `<адрес>#comment=<id>`. */
+export function commentLink(base: string, commentId: string): string {
+  const clean = (base ?? '').split('#')[0];
+  return `${clean}#comment=${encodeURIComponent(commentId)}`;
+}
+
+/** Извлекает id комментария из hash адреса (`#comment=<id>`). */
+export function parseCommentHash(hash: string): string | null {
+  const m = /(?:^#|&)comment=([^&]+)/.exec(hash ?? '');
+  if (!m) return null;
+  try {
+    const id = decodeURIComponent(m[1]);
+    return id || null;
+  } catch {
+    return m[1] || null;
+  }
+}
+
+/** Находит страницу, к комментарию которой ведёт deep-link. */
+export function findCommentPage(pages: Page[], commentId: string | null | undefined): Page | undefined {
+  if (!commentId) return undefined;
+  return (pages ?? []).find((p) => commentsOf(p).some((c) => c.id === commentId));
 }
 
 export function commentsOf(page: Page): PageComment[] {

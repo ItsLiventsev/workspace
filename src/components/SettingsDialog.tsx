@@ -18,6 +18,7 @@ import {
   type Density,
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
+import { searchSettings, SETTINGS_SECTION_LABELS } from '../core/settingsSearch';
 import { Icon, type IconName } from './Icon';
 
 type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins';
@@ -55,6 +56,9 @@ export function SettingsDialog({
   const [aiCheck, setAiCheck] = useState<string | null>(null);
   const [aiChecking, setAiChecking] = useState(false);
   const [tab, setTab] = useState<SectionId>('sync');
+  const [search, setSearch] = useState('');
+  const [hit, setHit] = useState<string | null>(null);
+  const searchResults = searchSettings(search);
 
   useEffect(() => {
     if (open) {
@@ -64,8 +68,39 @@ export function SettingsDialog({
       setSyncing(false);
       setAiCheck(null);
       setAiChecking(false);
+      setSearch('');
+      setHit(null);
     }
   }, [open]);
+
+  // Подсветка найденного пункта настроек после перехода из поиска.
+  useEffect(() => {
+    if (!open || !hit) return undefined;
+    const body = document.querySelector('.settings-modal__body');
+    if (!body) return undefined;
+    const nodes = Array.from(
+      body.querySelectorAll<HTMLElement>('.settings__field span, .settings__label, .settings__radio'),
+    );
+    const q = hit.toLowerCase();
+    const target = nodes.find((el) => (el.textContent ?? '').trim().toLowerCase().includes(q));
+    if (target) {
+      target.classList.add('is-search-hit');
+      const group = target.closest<HTMLElement>('.settings__field, .settings__group');
+      group?.classList.add('is-search-hit-group');
+      try {
+        (group ?? target).scrollIntoView({ block: 'center' });
+      } catch {
+        /* в тестовом окружении scrollIntoView может отсутствовать */
+      }
+    }
+    const timer = window.setTimeout(() => {
+      document
+        .querySelectorAll('.is-search-hit, .is-search-hit-group')
+        .forEach((el) => el.classList.remove('is-search-hit', 'is-search-hit-group'));
+      setHit(null);
+    }, 2400);
+    return () => window.clearTimeout(timer);
+  }, [open, hit, tab]);
 
   if (!open) return null;
 
@@ -152,6 +187,41 @@ export function SettingsDialog({
       >
         <div class="settings-modal__side">
           <div class="settings-modal__brand">Настройки</div>
+          <div class="settings-search">
+            <input
+              class="settings-search__input"
+              type="search"
+              placeholder="Поиск по настройкам…"
+              aria-label="Поиск по настройкам"
+              value={search}
+              onInput={(e) => setSearch(e.currentTarget.value)}
+            />
+            {search.trim() !== '' && (
+              <ul class="settings-search__list" role="listbox" aria-label="Найденные настройки">
+                {searchResults.length === 0 && (
+                  <li class="settings-search__empty">Ничего не найдено</li>
+                )}
+                {searchResults.map((it) => (
+                  <li key={`${it.section}:${it.label}`}>
+                    <button
+                      type="button"
+                      class="settings-search__item"
+                      onClick={() => {
+                        setTab(it.section);
+                        setSearch('');
+                        setHit(it.label);
+                      }}
+                    >
+                      <span class="settings-search__label">{it.label}</span>
+                      <span class="settings-search__section">
+                        {SETTINGS_SECTION_LABELS[it.section]}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <nav class="settings-nav" role="tablist" aria-label="Разделы настроек">
             {SECTIONS.map((s) => (
               <button

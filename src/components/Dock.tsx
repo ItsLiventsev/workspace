@@ -2,6 +2,9 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Page, PageComment } from '../core/types';
 import {
   addReply,
+  commentAnchorLost,
+  commentLink,
+  commentsOf,
   deleteComment,
   deleteReply,
   formatCommentTime,
@@ -10,6 +13,17 @@ import {
   setCommentResolved,
 } from '../core/comments';
 import { outgoingLinks, pageAllTags } from '../core/wiki';
+import {
+  collectPropValues,
+  inferPropType,
+  loadPropTypes,
+  normalizePropValue,
+  parseMulti,
+  PROP_TYPE_OPTIONS,
+  savePropTypes,
+  toggleMulti,
+  type PropType,
+} from '../core/props';
 import type { AiSettings } from '../core/ai';
 import { AiPanel } from './AiPanel';
 import { Icon, type IconName } from './Icon';
@@ -47,18 +61,24 @@ const TABS: { id: DockTab; label: string; icon: IconName; hint: string }[] = [
   { id: 'ai', label: 'ИИ', icon: 'sparkles', hint: 'ИИ-помощник' },
 ];
 
-/** Редактор дополнительных свойств страницы (ключ → значение из frontmatter .md). */
+/** Редактор дополнительных свойств страницы (ключ → значение из frontmatter .md) с типами. */
 function PropsEditor({
   page,
+  pages,
   onChange,
 }: {
   page: Page;
+  pages: Page[];
   onChange: (next: Page) => void;
 }) {
   const [newKey, setNewKey] = useState('');
   const [newValue, setNewValue] = useState('');
+  const [newType, setNewType] = useState<PropType>('text');
+  const [types, setTypes] = useState<Record<string, PropType>>(() => loadPropTypes());
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
   const props = page.properties ?? {};
   const entries = Object.entries(props);
+  const otherPages = (pages ?? []).filter((p) => p.id !== page.id);
 
   const setProp = (key: string, value: string) =>
     onChange({ ...page, properties: { ...props, [key]: value } });
@@ -69,18 +89,176 @@ function PropsEditor({
     onChange({ ...page, properties: Object.keys(next).length ? next : undefined });
   };
 
+  const typeOf = (key: string, value: string): PropType => types[key] ?? inferPropType(value);
+
+  const setType = (key: string, type: PropType) => {
+    const next = { ...types, [key]: type };
+    setTypes(next);
+    savePropTypes(next);
+  };
+
   const addProp = () => {
     const k = newKey.trim();
     if (!k || !/^[\p{L}\p{N}_-]+$/u.test(k)) return;
-    onChange({ ...page, properties: { ...props, [k]: newValue.trim() } });
+    const normalized = normalizePropValue(newType, newValue);
+    const value = normalized || (newType === 'checkbox' ? 'false' : '');
+    onChange({ ...page, properties: { ...props, [k]: value } });
+    setType(k, newType);
     setNewKey('');
     setNewValue('');
+  };
+
+  const renderEditor = (k: string, v: string, type: PropType, idx: number) => {
+    const listId = `props-opt-${page.id}-${idx}`;
+    const aria = `Значение свойства ${k}`;
+    switch (type) {
+      case 'checkbox': {
+        const on = v === 'true';
+        return (
+          <label class="props__check">
+            <input
+              type="checkbox"
+              checked={on}
+              aria-label={aria}
+              onChange={(e) => setProp(k, e.currentTarget.checked ? 'true' : 'false')}
+            />
+            <span>{on ? 'да' : 'нет'}</span>
+          </label>
+        );
+      }
+      case 'date':
+        return (
+          <input
+            type="date"
+            class="props__value"
+            value={/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''}
+            aria-label={aria}
+            onInput={(e) => setProp(k, e.currentTarget.value)}
+          />
+        );
+      case 'number':
+        return (
+          <input
+            type="number"
+            step="any"
+            class="props__value"
+            value={v}
+            aria-label={aria}
+            onInput={(e) => setProp(k, e.currentTarget.value)}
+          />
+        );
+      case 'url':
+        return (
+          <div class="props__url">
+            <input
+              type="url"
+              class="props__value"
+              placeholder="https://…"
+              value={v}
+              aria-label={aria}
+              onInput={(e) => setProp(k, e.currentTarget.value)}
+            />
+            {/^https?:\/\//i.test(v) && (
+              <a
+                class="props__open"
+                href={v}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Открыть ссылку"
+                aria-label={`Открыть ссылку ${k}`}
+              >
+                ↗
+              </a>
+            )}
+          </div>
+        );
+      case 'select': {
+        const options = collectPropValues(otherPages, k, 'select');
+        return (
+          <>
+            <input
+              class="props__value"
+              list={listId}
+              placeholder="Выберите или введите"
+              value={v}
+              aria-label={aria}
+              onInput={(e) => setProp(k, e.currentTarget.value)}
+            />
+            <datalist id={listId}>
+              {options.map((o) => (
+                <option key={o} value={o} />
+              ))}
+            </datalist>
+          </>
+        );
+      }
+      case 'multi': {
+        const items = parseMulti(v);
+        const options = collectPropValues(otherPages, k, 'multi').filter(
+          (o) => !items.some((i) => i.toLowerCase() === o.toLowerCase()),
+        );
+        const draft = drafts[k] ?? '';
+        const addDraft = () => {
+          const t = draft.trim();
+          if (!t) return;
+          setProp(k, toggleMulti(v, t));
+          setDrafts((d) => ({ ...d, [k]: '' }));
+        };
+        return (
+          <div class="props__multi">
+            {items.map((it) => (
+              <span class="props__chip" key={it}>
+                {it}
+                <button
+                  type="button"
+                  class="props__chip-del"
+                  title="Убрать значение"
+                  aria-label={`Убрать значение ${it}`}
+                  onClick={() => setProp(k, toggleMulti(v, it))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <input
+              class="props__multi-input"
+              list={listId}
+              placeholder="+ значение"
+              value={draft}
+              aria-label={`Добавить значение свойства ${k}`}
+              onInput={(e) => setDrafts((d) => ({ ...d, [k]: e.currentTarget.value }))}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  addDraft();
+                }
+              }}
+            />
+            <datalist id={listId}>
+              {options.map((o) => (
+                <option key={o} value={o} />
+              ))}
+            </datalist>
+          </div>
+        );
+      }
+      default:
+        return (
+          <input
+            class="props__value"
+            value={v}
+            aria-label={aria}
+            onInput={(e) => setProp(k, e.currentTarget.value)}
+          />
+        );
+    }
   };
 
   return (
     <div class="props">
       <div class="props__hint">
-        Свойства хранятся во frontmatter <code>.md</code> и переживают синхронизацию.
+        Свойства хранятся во frontmatter <code>.md</code>. Тип выбирается у свойства; подсказки
+        значений собираются со всех страниц.
       </div>
       {entries.length === 0 && (
         <div class="dock-empty">
@@ -91,28 +269,39 @@ function PropsEditor({
         </div>
       )}
       <div class="props__list">
-        {entries.map(([k, v]) => (
-          <div class="props__row" key={k}>
-            <span class="props__key" title={k}>
-              {k}
-            </span>
-            <input
-              class="props__value"
-              value={v}
-              aria-label={`Значение свойства ${k}`}
-              onInput={(e) => setProp(k, e.currentTarget.value)}
-            />
-            <button
-              type="button"
-              class="props__del"
-              title="Удалить свойство"
-              aria-label={`Удалить свойство ${k}`}
-              onClick={() => removeProp(k)}
-            >
-              ×
-            </button>
-          </div>
-        ))}
+        {entries.map(([k, v], idx) => {
+          const type = typeOf(k, v);
+          return (
+            <div class="props__row" key={k}>
+              <span class="props__key" title={k}>
+                {k}
+              </span>
+              <select
+                class="props__type"
+                title="Тип свойства"
+                aria-label={`Тип свойства ${k}`}
+                value={type}
+                onChange={(e) => setType(k, e.currentTarget.value as PropType)}
+              >
+                {PROP_TYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <div class="props__editor">{renderEditor(k, v, type, idx)}</div>
+              <button
+                type="button"
+                class="props__del"
+                title="Удалить свойство"
+                aria-label={`Удалить свойство ${k}`}
+                onClick={() => removeProp(k)}
+              >
+                ×
+              </button>
+            </div>
+          );
+        })}
       </div>
       <div class="props__add">
         <input
@@ -122,9 +311,24 @@ function PropsEditor({
           value={newKey}
           onInput={(e) => setNewKey(e.currentTarget.value)}
         />
+        <select
+          class="props__new-type"
+          title="Тип нового свойства"
+          aria-label="Тип нового свойства"
+          value={newType}
+          onChange={(e) => setNewType(e.currentTarget.value as PropType)}
+        >
+          {PROP_TYPE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
         <input
           class="props__new-val"
-          placeholder="Значение"
+          placeholder={
+            newType === 'date' ? '2027-01-05' : newType === 'checkbox' ? 'true / false' : 'Значение'
+          }
           aria-label="Значение нового свойства"
           value={newValue}
           onInput={(e) => setNewValue(e.currentTarget.value)}
@@ -147,13 +351,15 @@ interface CommentCardProps {
   comment: PageComment;
   active: boolean;
   compact?: boolean;
+  lost?: boolean;
   onSelect: () => void;
   onChange: (next: Page) => void;
   page: Page;
 }
 
-function CommentCard({ comment, active, compact, onSelect, onChange, page }: CommentCardProps) {
+function CommentCard({ comment, active, compact, lost, onSelect, onChange, page }: CommentCardProps) {
   const [reply, setReply] = useState('');
+  const [copied, setCopied] = useState(false);
   const cls = ['dock-comment', active ? 'is-active' : '', compact ? 'dock-comment--resolved' : '']
     .filter(Boolean)
     .join(' ');
@@ -163,9 +369,51 @@ function CommentCard({ comment, active, compact, onSelect, onChange, page }: Com
     onChange(addReply(page, comment.id, t));
     setReply('');
   };
+  const copyLink = async () => {
+    const link = commentLink(window.location.href, comment.id);
+    let ok = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(link);
+        ok = true;
+      }
+    } catch {
+      /* запасной способ ниже */
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = link;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    }
+  };
   return (
     <article class={cls} data-comment-id={comment.id} onClick={onSelect}>
-      {comment.quote ? <blockquote class="dock-comment__quote">{comment.quote}</blockquote> : null}
+      {comment.quote ? (
+        <blockquote class={lost ? 'dock-comment__quote is-lost' : 'dock-comment__quote'}>
+          {comment.quote}
+          {lost && (
+            <span
+              class="dock-comment__lost"
+              title="Цитата не найдена в тексте после правок — комментарий остался, но фрагмент изменился"
+            >
+              цитата не найдена
+            </span>
+          )}
+        </blockquote>
+      ) : null}
       <p class="dock-comment__text">{comment.text}</p>
       <div class="dock-comment__meta">
         <span class="dock-comment__time">{formatCommentTime(comment.createdAt)}</span>
@@ -195,6 +443,17 @@ function CommentCard({ comment, active, compact, onSelect, onChange, page }: Com
               Решить
             </button>
           )}
+          <button
+            type="button"
+            class="dock-comment__btn"
+            title="Скопировать ссылку на комментарий"
+            onClick={(e) => {
+              e.stopPropagation();
+              void copyLink();
+            }}
+          >
+            {copied ? 'Ссылка ✓' : 'Ссылка'}
+          </button>
           <button
             type="button"
             class="dock-comment__btn dock-comment__btn--danger"
@@ -275,15 +534,62 @@ export function Dock({
 }: DockProps) {
   const open = openComments(page);
   const done = resolvedComments(page);
+  const [filter, setFilter] = useState<'all' | 'open' | 'resolved'>('all');
+  const [activeHeading, setActiveHeading] = useState<string | null>(null);
 
-  // Активный комментарий всегда виден в списке.
+  // Подсветка текущего раздела в оглавлении по мере прокрутки страницы.
+  useEffect(() => {
+    if (tab !== 'outline') return undefined;
+    const compute = () => {
+      const list = page.blocks.filter(
+        (b) =>
+          (b.type === 'h1' || b.type === 'h2' || b.type === 'h3') && (b.text ?? '').trim() !== '',
+      );
+      if (list.length === 0) {
+        setActiveHeading(null);
+        return;
+      }
+      const root =
+        document.querySelector<HTMLElement>('.blocks') ||
+        document.querySelector<HTMLElement>('.preview');
+      const scroller = document.querySelector<HTMLElement>('.workspace__main');
+      const top = scroller ? scroller.getBoundingClientRect().top : 0;
+      let current = list[0].id;
+      if (root) {
+        for (const h of list) {
+          const el = root.querySelector<HTMLElement>(`[data-block-id="${h.id}"]`);
+          if (!el) continue;
+          const y = el.getBoundingClientRect().top - top;
+          if (y <= 120) current = h.id;
+          else break;
+        }
+      }
+      setActiveHeading(current);
+    };
+    compute();
+    window.addEventListener('scroll', compute, true);
+    window.addEventListener('resize', compute);
+    return () => {
+      window.removeEventListener('scroll', compute, true);
+      window.removeEventListener('resize', compute);
+    };
+  }, [tab, page]);
+
+  // При смене страницы фильтр комментариев сбрасывается.
+  useEffect(() => {
+    setFilter('all');
+  }, [page.id]);
+
+  // Активный комментарий всегда виден в списке (в т.ч. если он решён).
   useEffect(() => {
     if (tab !== 'comments' || !activeCommentId) return;
+    const activeComment = commentsOf(page).find((c) => c.id === activeCommentId);
+    if (activeComment?.resolved && filter === 'open') setFilter('all');
     const el = document.querySelector<HTMLElement>('.dock-comment.is-active');
     if (el && typeof el.scrollIntoView === 'function') {
       el.scrollIntoView({ block: 'nearest' });
     }
-  }, [tab, activeCommentId]);
+  }, [tab, activeCommentId, page, filter]);
 
   const headings = page.blocks.filter(
     (b) => (b.type === 'h1' || b.type === 'h2' || b.type === 'h3') && (b.text ?? '').trim() !== '',
@@ -336,13 +642,36 @@ export function Dock({
                 </p>
               </div>
             )}
-            {open.length > 0 && (
+            {(open.length > 0 || done.length > 0) && (
+              <div class="dock-filter" role="tablist" aria-label="Фильтр комментариев">
+                {(
+                  [
+                    ['all', `Все (${open.length + done.length})`],
+                    ['open', `Открытые (${open.length})`],
+                    ['resolved', `Решённые (${done.length})`],
+                  ] as [typeof filter, string][]
+                ).map(([id, label]) => (
+                  <button
+                    type="button"
+                    key={id}
+                    role="tab"
+                    aria-selected={filter === id}
+                    class={filter === id ? 'dock-filter__btn is-active' : 'dock-filter__btn'}
+                    onClick={() => setFilter(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {filter !== 'resolved' && open.length > 0 && (
               <div class="dock-comments">
                 {open.map((c) => (
                   <CommentCard
                     key={c.id}
                     comment={c}
                     active={activeCommentId === c.id}
+                    lost={commentAnchorLost(page, c)}
                     page={page}
                     onChange={onChange}
                     onSelect={() => onSelectComment(c.id)}
@@ -350,7 +679,10 @@ export function Dock({
                 ))}
               </div>
             )}
-            {done.length > 0 && (
+            {filter === 'open' && open.length === 0 && (
+              <p class="dock-empty__hint">Открытых комментариев нет — все решены.</p>
+            )}
+            {filter === 'all' && done.length > 0 && (
               <details class="dock-resolved" open>
                 <summary class="dock-resolved__summary">Решённые ({done.length})</summary>
                 <div class="dock-comments">
@@ -360,6 +692,7 @@ export function Dock({
                       comment={c}
                       active={activeCommentId === c.id}
                       compact
+                      lost={commentAnchorLost(page, c)}
                       page={page}
                       onChange={onChange}
                       onSelect={() => onSelectComment(c.id)}
@@ -368,6 +701,25 @@ export function Dock({
                 </div>
               </details>
             )}
+            {filter === 'resolved' &&
+              (done.length > 0 ? (
+                <div class="dock-comments">
+                  {done.map((c) => (
+                    <CommentCard
+                      key={c.id}
+                      comment={c}
+                      active={activeCommentId === c.id}
+                      compact
+                      lost={commentAnchorLost(page, c)}
+                      page={page}
+                      onChange={onChange}
+                      onSelect={() => onSelectComment(c.id)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p class="dock-empty__hint">Решённых комментариев нет.</p>
+              ))}
           </div>
         )}
 
@@ -383,17 +735,27 @@ export function Dock({
               </div>
             ) : (
               <ol class="dock-outline">
-                {headings.map((b) => (
-                  <li key={b.id} class={`dock-outline__item dock-outline__item--${b.type}`}>
-                    <button
-                      type="button"
-                      class="dock-outline__link"
-                      onClick={() => onScrollToBlock(b.id)}
+                {headings.map((b) => {
+                  const current = activeHeading === b.id;
+                  return (
+                    <li
+                      key={b.id}
+                      class={`dock-outline__item dock-outline__item--${b.type}${current ? ' is-current' : ''}`}
                     >
-                      {b.text}
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        class={current ? 'dock-outline__link is-active' : 'dock-outline__link'}
+                        aria-current={current ? 'location' : undefined}
+                        onClick={() => {
+                          setActiveHeading(b.id);
+                          onScrollToBlock(b.id);
+                        }}
+                      >
+                        {b.text}
+                      </button>
+                    </li>
+                  );
+                })}
               </ol>
             )}
           </div>
@@ -481,7 +843,7 @@ export function Dock({
 
         {tab === 'props' && (
           <div class="dock-panel dock-panel--props">
-            <PropsEditor page={page} onChange={onChange} />
+            <PropsEditor page={page} pages={pages} onChange={onChange} />
           </div>
         )}
 
