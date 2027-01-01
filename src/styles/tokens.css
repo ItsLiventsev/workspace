@@ -48,9 +48,8 @@
 }
 
 /*
- * Дизайн-токены itsliventsev (design-code.json v1.2.0, assets/home-v19.css).
+ * Дизайн-токены itsliventsev (design-code.json v1.2.0).
  * Единственный источник правды для цветов, отступов, радиусов и шрифтов.
- * Акцент приложения — steel (blue): #2f5b74.
  */
 :root {
   color-scheme: light;
@@ -111,7 +110,6 @@
   --hn-fs-caption: 12px;
   --hn-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
-  /* Акцент приложения: blue (steel) */
   --ws-accent: var(--hn-steel);
   --ws-accent-soft: var(--hn-steel-soft);
   --ws-danger: var(--hn-clay);
@@ -119,78 +117,6 @@
   --ws-topbar-h: 64px;
 }
 
-* {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--hn-bg);
-  color: var(--hn-ink);
-  font-family: var(--hn-font);
-  font-size: 14px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overflow: hidden;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
-
-button {
-  cursor: pointer;
-}
-
-::selection {
-  background: var(--ws-accent-soft);
-}
-
-:focus-visible {
-  outline: 2.5px solid var(--hn-focus);
-  outline-offset: 2px;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--hn-line-2);
-  border-radius: 999px;
-  border: 3px solid transparent;
-  background-clip: content-box;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    transition-duration: 0.001ms !important;
-  }
-}
-
-/* Светлая тема: цвет текста на акцентной заливке */
-:root {
-  --ws-on-accent: #ffffff;
-}
-
-/* Тёмная тема (значения из design-code.json / home-v19.css) */
 :root[data-theme='dark'] {
   color-scheme: dark;
   --hn-bg: #000000;
@@ -221,5 +147,47 @@ button {
   --hn-violet-soft: #282338;
   --hn-green: #8bd3ae;
   --hn-green-soft: #1a3229;
-  --ws-on-accent: #0f1418;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--hn-bg);
+  color: var(--hn-ink);
+  font-family: var(--hn-font);
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: var(--ws-accent-soft);
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--hn-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
 }

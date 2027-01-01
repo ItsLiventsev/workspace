@@ -1,76 +1,23 @@
 {
-  "name": "itsworkspace",
+  "name": "itsnotes",
   "version": "0.1.0",
-  "description": "itsworkspace — настольное рабочее окно: Google Календарь, почта и Битрикс24 в одном приложении",
-  "main": "./out/main/index.js",
-  "author": "ItsLiventsev",
-  "license": "MIT",
+  "description": "itsnotes — заметки, сканы и рисунки от руки в одном приложении",
   "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "ItsLiventsev",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "start": "electron-vite preview",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "smoke": "node scripts/smoke.mjs",
-    "dist": "electron-vite build && electron-builder --win --x64"
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
   },
-  "build": {
-    "appId": "com.itsliventsev.itsworkspace",
-    "productName": "itsworkspace",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "out/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "resources",
-        "to": "."
-      }
-    ],
-    "win": {
-      "icon": "resources/icon.png",
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
-        }
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "itsworkspace",
-      "artifactName": "itsworkspace-setup-${version}.${ext}"
-    },
-    "portable": {
-      "artifactName": "itsworkspace-portable-${version}.${ext}"
-    }
+  "dependencies": {
+    "preact": "^10.27.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0",
-    "@vitejs/plugin-react": "^5.0.0",
-    "electron": "45.8.3",
-    "electron-builder": "^26.18.0",
-    "electron-vite": "6.0.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
+    "esbuild": "^0.25.0",
     "typescript": "^5.7.0",
-    "vite": "^7.0.0"
+    "vitest": "^3.0.0"
   }
 }
