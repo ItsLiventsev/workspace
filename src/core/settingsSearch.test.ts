@@ -39,6 +39,7 @@ describe('settingsSearch: поиск по настройкам', () => {
       'ai',
       'appearance',
       'plugins',
+      'privacy',
       'sync',
     ]);
   });

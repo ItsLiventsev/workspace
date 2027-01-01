@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findInPage, replaceInPage } from './findreplace';
+import { findInPage, findInText, getFindError, replaceInPage } from './findreplace';
 import type { Block, BlockType, Page } from './types';
 
 const mk = (blocks: Block[], id = 'p1'): Page => ({
@@ -262,5 +262,165 @@ describe('replaceInPage', () => {
     const snapshot = JSON.parse(JSON.stringify(original)) as Page;
     replaceInPage(original, 'кот', 'пёс', { all: true });
     expect(original).toEqual(snapshot);
+  });
+});
+
+describe('findInPage: regex', () => {
+  it('finds regex matches with ranges and capture groups', () => {
+    const page = mk([b('1', 'дата 2027-01-02 и 2027-12-31')]);
+    const matches = findInPage(page, '(\\d{4})-(\\d{2})-(\\d{2})', { regex: true });
+    expect(matches.map((m) => [m.start, m.end])).toEqual([
+      [5, 15],
+      [18, 28],
+    ]);
+    expect(matches[0].groups).toEqual(['2027', '01', '02']);
+    expect(matches[1].groups).toEqual(['2027', '12', '31']);
+  });
+
+  it('regex without groups has no groups field', () => {
+    const page = mk([b('1', 'abc 123')]);
+    const [m] = findInPage(page, '\\d+', { regex: true });
+    expect(m.groups).toBeUndefined();
+    expect([m.start, m.end]).toEqual([4, 7]);
+  });
+
+  it('is case-insensitive by default and respects caseSensitive', () => {
+    const page = mk([b('1', 'Кот кот КОТ')]);
+    expect(findInPage(page, 'к[оo]т', { regex: true }).map((m) => m.start)).toEqual([0, 4, 8]);
+    expect(
+      findInPage(page, 'к[оo]т', { regex: true, caseSensitive: true }).map((m) => m.start),
+    ).toEqual([4]);
+  });
+
+  it('wholeWord works with regex alternation and unicode letters', () => {
+    const page = mk([b('1', 'который кот или пёс, кот2')]);
+    const found = findInPage(page, 'кот|пёс', { regex: true, wholeWord: true });
+    expect(found.map((m) => [m.start, m.end])).toEqual([
+      [8, 11],
+      [16, 19],
+    ]);
+  });
+
+  it('skips zero-length matches without looping forever', () => {
+    const page = mk([b('1', 'a b')]);
+    expect(findInPage(page, '^', { regex: true })).toEqual([]);
+    expect(findInPage(page, '(?:)', { regex: true })).toEqual([]);
+    expect(findInPage(page, '\\b', { regex: true })).toEqual([]);
+  });
+
+  it('invalid regex yields no matches and a readable error', () => {
+    const page = mk([b('1', 'кот')]);
+    expect(findInPage(page, '([', { regex: true })).toEqual([]);
+    expect(getFindError('([', { regex: true })).toBeTruthy();
+    expect(getFindError('кот', { regex: true })).toBeNull();
+    expect(getFindError('([', { regex: false })).toBeNull();
+    expect(getFindError('', { regex: true })).toBeNull();
+  });
+
+  it('invalid regex leaves replaceInPage unchanged', () => {
+    const original = mk([b('1', 'кот')]);
+    const one = replaceInPage(original, '([', 'x', { regex: true, all: true });
+    expect(one.replaced).toBe(0);
+    expect(one.page).toBe(original);
+    const single = replaceInPage(original, '([', 'x', { regex: true });
+    expect(single.replaced).toBe(0);
+    expect(single.page).toBe(original);
+  });
+
+  it('non-regex mode still treats the query literally even with regex-like chars', () => {
+    const page = mk([b('1', 'a.b axb')]);
+    expect(findInPage(page, 'a.b').map((m) => m.start)).toEqual([0]);
+    expect(findInPage(page, 'a.b', { regex: true }).map((m) => m.start)).toEqual([0, 4]);
+  });
+});
+
+describe('findInText', () => {
+  it('returns all matches with text, groups and named groups', () => {
+    const found = findInText('id=7, id=42', 'id=(?<num>\\d+)', {
+      regex: true,
+      caseSensitive: true,
+    });
+    expect(found.map((m) => [m.start, m.end, m.text])).toEqual([
+      [0, 4, 'id=7'],
+      [6, 11, 'id=42'],
+    ]);
+    expect(found[0].groups).toEqual(['7']);
+    expect(found[0].namedGroups).toEqual({ num: '7' });
+    expect(found[1].namedGroups).toEqual({ num: '42' });
+  });
+
+  it('returns empty for empty text or query', () => {
+    expect(findInText('', 'x')).toEqual([]);
+    expect(findInText('abc', '')).toEqual([]);
+  });
+});
+
+describe('replaceInPage: regex groups', () => {
+  it('expands numbered groups and $& / $$ safely', () => {
+    const original = mk([b('1', '2027-01-02 и 2027-12-31')]);
+    const result = replaceInPage(original, '(\\d{4})-(\\d{2})-(\\d{2})', '$3.$2.$1 ($$)', {
+      regex: true,
+      all: true,
+    });
+    expect(result.replaced).toBe(2);
+    expect(result.page.blocks[0].text).toBe('02.01.2027 ($) и 31.12.2027 ($)');
+  });
+
+  it('supports named groups and $&', () => {
+    const original = mk([b('1', 'кот Вася')]);
+    const result = replaceInPage(original, '(?<who>\\p{L}+)\\s+(?<name>\\p{L}+)', '$<name> — $<who> [$&]', {
+      regex: true,
+    });
+    expect(result.replaced).toBe(1);
+    expect(result.page.blocks[0].text).toBe('Вася — кот [кот Вася]');
+  });
+
+  it('leaves nonexistent groups literal and unmatched groups empty', () => {
+    const original = mk([b('1', 'a b')]);
+    const result = replaceInPage(original, '(a)|(z)', '[$1][$2][$3][$10]', {
+      regex: true,
+      all: true,
+    });
+    expect(result.replaced).toBe(1);
+    // Для 'a': $1='a', $2='' (не участвовала), $3 не существует → как есть,
+    // $10 трактуется как группа 1 + '0' (как в String.replace).
+    expect(result.page.blocks[0].text).toBe('[a][][$3][a0] b');
+  });
+
+  it('replaces a single regex match at blockId+start with groups', () => {
+    const original = mk([b('1', 'x1 x22'), b('2', 'y333')]);
+    const result = replaceInPage(original, '(\\w)(\\d+)', '$1#$2', {
+      regex: true,
+      blockId: '2',
+      start: 0,
+    });
+    expect(result.replaced).toBe(1);
+    expect(result.page.blocks[0]).toBe(original.blocks[0]);
+    expect(result.page.blocks[1].text).toBe('y#333');
+  });
+
+  it('keeps replacement literal in non-regex mode', () => {
+    const original = mk([b('1', 'a a')]);
+    const result = replaceInPage(original, 'a', '$1 $& $<x>', { all: true });
+    expect(result.page.blocks[0].text).toBe('$1 $& $<x> $1 $& $<x>');
+  });
+
+  it('regex replace respects wholeWord and caseSensitive', () => {
+    const original = mk([b('1', 'Кот который кот и кот2')]);
+    const result = replaceInPage(original, 'кот', 'X', {
+      regex: true,
+      wholeWord: true,
+      caseSensitive: true,
+      all: true,
+    });
+    expect(result.replaced).toBe(1);
+    expect(result.page.blocks[0].text).toBe('Кот который X и кот2');
+  });
+
+  it('replaces all regex matches across blocks in page order', () => {
+    const original = mk([b('1', 'a1 a2'), b('2', 'b3')]);
+    const result = replaceInPage(original, '([ab])(\\d)', '$2$1', { regex: true, all: true });
+    expect(result.replaced).toBe(3);
+    expect(result.page.blocks.map((x) => x.text)).toEqual(['1a 2a', '3b']);
   });
 });

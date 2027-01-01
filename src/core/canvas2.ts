@@ -176,6 +176,8 @@ export interface ConnectorRoute {
   mid: Point;
   /** Вершины пути: для elbow — ломаная, для straight — [start, end]. */
   points: Point[];
+  /** Контрольные точки кубической кривой Безье (только для style='curve'). */
+  controls?: [Point, Point];
 }
 
 function fmt(n: number): string {
@@ -372,6 +374,7 @@ export function routeConnector(
       toSide: sides.to,
       mid,
       points: [start, end],
+      controls: [c1, c2],
     };
   }
 
@@ -479,6 +482,47 @@ export function updateConnector(
 /** Удаляет коннектор по id (чисто). */
 export function removeConnector(connectors: readonly Connector[], id: string): Connector[] {
   return (connectors ?? []).filter((c) => c.id !== id);
+}
+
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/**
+ * Минимальное расстояние от точки (x, y) до маршрута коннектора.
+ * Для curve кривая приближается 24 отрезками по сохранённым control-точкам,
+ * для straight/elbow — по вершинам route.points.
+ */
+export function connectorDistance(route: ConnectorRoute, x: number, y: number): number {
+  if (!route || !route.start || !route.end) return Infinity;
+  if (route.style === 'curve' && route.controls && route.controls.length === 2) {
+    const [c1, c2] = route.controls;
+    const steps = 24;
+    let prev = route.start;
+    let best = Infinity;
+    for (let i = 1; i <= steps; i++) {
+      const cur = bezierPoint(route.start, c1, c2, route.end, i / steps);
+      const d = distToSegment(x, y, prev.x, prev.y, cur.x, cur.y);
+      if (d < best) best = d;
+      prev = cur;
+    }
+    return best;
+  }
+  const pts =
+    Array.isArray(route.points) && route.points.length >= 2
+      ? route.points
+      : [route.start, route.end];
+  let best = Infinity;
+  for (let i = 1; i < pts.length; i++) {
+    const d = distToSegment(x, y, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+    if (d < best) best = d;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------

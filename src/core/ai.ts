@@ -5,6 +5,8 @@
  * подходит для запуска в Node (тесты).
  */
 
+import { extractDelta, makeSseParser, type SseEvent } from './aiEdit';
+
 export type AiProvider = 'openai' | 'openrouter' | 'ollama' | 'custom';
 
 export interface AiSettings {
@@ -173,11 +175,20 @@ export interface RequestParts {
   };
 }
 
+export interface ChatRequestOptions {
+  /** Запросить потоковый ответ (SSE): в тело добавляется stream: true. */
+  stream?: boolean;
+}
+
 /**
  * Собрать параметры fetch-запроса к chat/completions: заголовки, тело JSON,
  * температура в пределах 0..2 (по умолчанию 0.4).
  */
-export function buildChatRequest(settings: AiSettings, messages: ChatMessage[]): RequestParts {
+export function buildChatRequest(
+  settings: AiSettings,
+  messages: ChatMessage[],
+  opts?: ChatRequestOptions,
+): RequestParts {
   const url = chatUrl(settings.baseUrl);
   if (!url) throw new Error('Не задан адрес API');
   const model = (settings.model ?? '').trim();
@@ -194,6 +205,7 @@ export function buildChatRequest(settings: AiSettings, messages: ChatMessage[]):
     messages,
     temperature: temp,
   };
+  if (opts?.stream) payload.stream = true;
   if (typeof settings.maxTokens === 'number' && Number.isFinite(settings.maxTokens) && settings.maxTokens > 0) {
     payload.max_tokens = Math.floor(settings.maxTokens);
   }
@@ -218,44 +230,16 @@ export interface ChatResult {
   error?: string;
 }
 
-/**
- * Выполнить запрос к chat/completions и вернуть текст ответа модели.
- * Никогда не бросает исключений: сетевые ошибки и отмена возвращаются в error.
- */
-export async function runChat(
-  settings: AiSettings,
-  messages: ChatMessage[],
-  fetchImpl?: typeof fetch,
-  signal?: AbortSignal,
-): Promise<ChatResult> {
-  let parts: RequestParts;
-  try {
-    parts = buildChatRequest(settings, messages);
-  } catch (e) {
-    return { ok: false, content: '', error: e instanceof Error ? e.message : String(e) };
-  }
+function errorName(e: unknown): string {
+  return e && typeof e === 'object' && 'name' in e ? String((e as { name: unknown }).name) : '';
+}
 
-  const f = fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
-  if (!f) return { ok: false, content: '', error: 'Fetch недоступен' };
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
 
-  let res: Response;
-  try {
-    res = await f(parts.url, { ...parts.init, signal });
-  } catch (e) {
-    const name = e && typeof e === 'object' && 'name' in e ? String((e as { name: unknown }).name) : '';
-    if (name === 'AbortError' || signal?.aborted) {
-      return { ok: false, content: '', error: 'Запрос отменён' };
-    }
-    return { ok: false, content: '', error: e instanceof Error ? e.message : String(e) };
-  }
-
-  let raw = '';
-  try {
-    raw = await res.text();
-  } catch (e) {
-    return { ok: false, content: '', error: e instanceof Error ? e.message : String(e) };
-  }
-
+/** Разобрать тело обычного (не потокового) ответа chat/completions. */
+function parseChatResponseBody(res: Response, raw: string): ChatResult {
   let parsed: unknown;
   let jsonOk = false;
   try {
@@ -297,6 +281,254 @@ export async function runChat(
     content = choice.text;
   }
   return { ok: true, content: content.trim() };
+}
+
+/**
+ * Выполнить запрос к chat/completions и вернуть текст ответа модели.
+ * Никогда не бросает исключений: сетевые ошибки и отмена возвращаются в error.
+ */
+export async function runChat(
+  settings: AiSettings,
+  messages: ChatMessage[],
+  fetchImpl?: typeof fetch,
+  signal?: AbortSignal,
+): Promise<ChatResult> {
+  let parts: RequestParts;
+  try {
+    parts = buildChatRequest(settings, messages);
+  } catch (e) {
+    return { ok: false, content: '', error: e instanceof Error ? e.message : String(e) };
+  }
+
+  const f = fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
+  if (!f) return { ok: false, content: '', error: 'Fetch недоступен' };
+
+  let res: Response;
+  try {
+    res = await f(parts.url, { ...parts.init, signal });
+  } catch (e) {
+    if (errorName(e) === 'AbortError' || signal?.aborted) {
+      return { ok: false, content: '', error: 'Запрос отменён' };
+    }
+    return { ok: false, content: '', error: errorMessage(e) };
+  }
+
+  let raw = '';
+  try {
+    raw = await res.text();
+  } catch (e) {
+    return { ok: false, content: '', error: errorMessage(e) };
+  }
+
+  return parseChatResponseBody(res, raw);
+}
+
+export interface RunChatStreamOptions {
+  fetchImpl?: typeof fetch;
+  /** Отмена запроса и чтения потока. */
+  signal?: AbortSignal;
+  /** Прирост текста: (дельта, весь накопленный текст). */
+  onDelta?: (delta: string, content: string) => void;
+  /** Запрашивать потоковый ответ (по умолчанию true). */
+  stream?: boolean;
+}
+
+function contentTypesOf(res: Response): string[] {
+  try {
+    const headers = res.headers;
+    if (!headers || typeof headers.get !== 'function') return [];
+    const value = headers.get('content-type');
+    return value ? String(value).toLowerCase().split(';').map((s) => s.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function isAbortError(e: unknown, signal?: AbortSignal): boolean {
+  return errorName(e) === 'AbortError' || !!signal?.aborted;
+}
+
+/**
+ * Запрос к chat/completions с потоковым разбором SSE (OpenAI-совместимые
+ * delta.content). Если сервер не отдал поток или стрим не дал текста —
+ * автоматически переходит к обычному JSON-ответу. Никогда не бросает исключений.
+ */
+export async function runChatStream(
+  settings: AiSettings,
+  messages: ChatMessage[],
+  options: RunChatStreamOptions = {},
+): Promise<ChatResult> {
+  const { fetchImpl, signal, onDelta, stream = true } = options;
+  let parts: RequestParts;
+  try {
+    parts = buildChatRequest(settings, messages, { stream });
+  } catch (e) {
+    return { ok: false, content: '', error: errorMessage(e) };
+  }
+
+  const f = fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
+  if (!f) return { ok: false, content: '', error: 'Fetch недоступен' };
+
+  const headers: Record<string, string> = { ...parts.init.headers };
+  if (stream) headers.Accept = 'text/event-stream';
+
+  let res: Response;
+  try {
+    res = await f(parts.url, { method: parts.init.method, headers, body: parts.init.body, signal });
+  } catch (e) {
+    if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+    return { ok: false, content: '', error: errorMessage(e) };
+  }
+
+  const emitFallback = (result: ChatResult): ChatResult => {
+    if (result.ok && result.content) onDelta?.(result.content, result.content);
+    return result;
+  };
+
+  if (!stream) {
+    let raw = '';
+    try {
+      raw = await res.text();
+    } catch (e) {
+      if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+      return { ok: false, content: '', error: errorMessage(e) };
+    }
+    return emitFallback(parseChatResponseBody(res, raw));
+  }
+
+  // Ошибка HTTP: тело небольшое, читаем целиком и разбираем сообщение.
+  if (!res.ok) {
+    let raw = '';
+    try {
+      raw = await res.text();
+    } catch {
+      raw = '';
+    }
+    return parseChatResponseBody(res, raw);
+  }
+
+  const types = contentTypesOf(res);
+  const looksJson = types.some((t) => t === 'application/json' || t.endsWith('+json'));
+  if (looksJson) {
+    let raw = '';
+    try {
+      raw = await res.text();
+    } catch (e) {
+      if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+      return { ok: false, content: '', error: errorMessage(e) };
+    }
+    const fallback = parseChatResponseBody(res, raw);
+    // Сервер проигнорировал stream и вернул обычный JSON.
+    return emitFallback(fallback);
+  }
+
+  const body = res.body;
+  if (body && typeof body.getReader === 'function') {
+    const reader = body.getReader();
+    const parser = makeSseParser();
+    const decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
+    let raw = '';
+    let full = '';
+    let sawDone = false;
+    let streamError: unknown = null;
+
+    const processEvents = (events: SseEvent[]): void => {
+      for (const ev of events) {
+        if (sawDone) continue;
+        if (ev.done) {
+          sawDone = true;
+          continue;
+        }
+        const delta = extractDelta(ev.data);
+        if (delta) {
+          full += delta;
+          onDelta?.(delta, full);
+        }
+      }
+    };
+
+    try {
+      while (!sawDone) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        const value = chunk.value;
+        const text =
+          typeof value === 'string'
+            ? value
+            : decoder
+              ? decoder.decode(value, { stream: true })
+              : String(value ?? '');
+        if (!text) continue;
+        raw += text;
+        processEvents(parser.feed(text));
+      }
+      if (!sawDone) {
+        const tail = decoder ? decoder.decode() : '';
+        if (tail) {
+          raw += tail;
+          processEvents(parser.feed(tail));
+        }
+        processEvents(parser.flush());
+      }
+      if (sawDone && typeof reader.cancel === 'function') {
+        try {
+          await reader.cancel();
+        } catch {
+          /* поток уже закрыт */
+        }
+      }
+    } catch (e) {
+      streamError = e;
+    }
+
+    if (streamError) {
+      if (isAbortError(streamError, signal)) {
+        return { ok: false, content: full.trim(), error: 'Запрос отменён' };
+      }
+      // Ошибка стрима: если текст уже пришёл — возвращаем его; иначе пробуем JSON.
+      if (full.trim()) return { ok: true, content: full.trim() };
+      let rawFallback = raw;
+      if (!rawFallback) {
+        try {
+          rawFallback = await res.text();
+        } catch {
+          rawFallback = '';
+        }
+      }
+      const fallback = parseChatResponseBody(res, rawFallback);
+      if (fallback.ok) return emitFallback(fallback);
+      return { ok: false, content: '', error: errorMessage(streamError) };
+    }
+
+    if (full.trim()) return { ok: true, content: full.trim() };
+
+    // Поток не дал текста (сервер вернул JSON без content-type или пустой SSE) —
+    // пробуем разобрать накопленный ответ как обычный JSON.
+    return emitFallback(parseChatResponseBody(res, raw));
+  }
+
+  // Нет тела-потока (или Response без getReader): читаем целиком и пробуем SSE, затем JSON.
+  let raw = '';
+  try {
+    raw = await res.text();
+  } catch (e) {
+    if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+    return { ok: false, content: '', error: errorMessage(e) };
+  }
+
+  const parser = makeSseParser();
+  const events = [...parser.feed(raw), ...parser.flush()];
+  let full = '';
+  for (const ev of events) {
+    if (ev.done) break;
+    const delta = extractDelta(ev.data);
+    if (delta) {
+      full += delta;
+      onDelta?.(delta, full);
+    }
+  }
+  if (full.trim()) return { ok: true, content: full.trim() };
+  return emitFallback(parseChatResponseBody(res, raw));
 }
 
 /** Проверить подключение: отправить минимальный запрос и вернуть результат. */

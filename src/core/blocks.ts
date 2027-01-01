@@ -46,6 +46,10 @@ export function splitBlock(block: Block, offset: number): { left: Block; right: 
   if (block.type === 'todo') {
     right.checked = false;
   }
+  // Блок кода: язык наследуется новой частью.
+  if (block.type === 'code' && block.language) {
+    right.language = block.language;
+  }
   return { left, right };
 }
 

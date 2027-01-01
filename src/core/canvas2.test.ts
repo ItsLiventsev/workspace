@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addConnector,
   anchorPoint,
+  connectorDistance,
   connectorMidpoint,
   createUndoStack,
   handlePositions,
@@ -207,6 +208,35 @@ describe('anchorPoint и маршруты коннекторов', () => {
 
     // Без mid и points — середина отрезка start-end.
     expect(connectorMidpoint({ start: { x: 0, y: 0 }, end: { x: 10, y: 20 } })).toEqual({ x: 5, y: 10 });
+  });
+
+  it('connectorDistance находит расстояние до прямой, ломаной и кривой', () => {
+    const straight = routeConnector(a, b, { fromSide: 'e', toSide: 'w' });
+    expect(connectorDistance(straight, 150, 25)).toBeCloseTo(0, 6);
+    expect(connectorDistance(straight, 150, 35)).toBeCloseTo(10, 6);
+    expect(connectorDistance(straight, 50, 25)).toBeCloseTo(50, 6);
+
+    const elbow = routeConnector(a, { x: 220, y: 120, w: 80, h: 40 }, {
+      style: 'elbow',
+      fromSide: 'e',
+      toSide: 'w',
+    });
+    // Любая вершина ломаной лежит на маршруте.
+    for (const p of elbow.points) {
+      expect(connectorDistance(elbow, p.x, p.y)).toBeCloseTo(0, 6);
+    }
+    expect(connectorDistance(elbow, 500, 500)).toBeGreaterThan(100);
+
+    const curve = routeConnector(a, b, { style: 'curve', fromSide: 'e', toSide: 'w' });
+    expect(curve.controls).toBeDefined();
+    expect(curve.controls).toHaveLength(2);
+    // Середина кривой Безье лежит на маршруте, а точка далеко в стороне — нет.
+    expect(connectorDistance(curve, curve.mid.x, curve.mid.y)).toBeLessThan(1);
+    expect(connectorDistance(curve, curve.mid.x, curve.mid.y + 80)).toBeGreaterThan(50);
+
+    // Маршрут без points и controls считается по отрезку start-end.
+    const bare = { ...straight, points: [] as { x: number; y: number }[] };
+    expect(connectorDistance(bare, 150, 25)).toBeCloseTo(0, 6);
   });
 
   it('addConnector/updateConnector/removeConnector — чистые операции над массивом', () => {

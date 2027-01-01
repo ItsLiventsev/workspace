@@ -49,6 +49,10 @@ export interface DockProps {
   ai: AiSettings;
   aiTextOverride?: string;
   onAiApply: (next: Page) => void;
+  /** Необязательно: отдельный обработчик полной замены страницы кнопкой ИИ (иначе onAiApply). */
+  onAiReplace?: (next: Page) => void;
+  /** Необязательно: ключ истории чата ИИ (по умолчанию — id страницы). */
+  aiChatStorageKey?: string;
   onAiClose: () => void;
   onOpenSettings: () => void;
 }
@@ -529,6 +533,8 @@ export function Dock({
   ai,
   aiTextOverride,
   onAiApply,
+  onAiReplace,
+  aiChatStorageKey,
   onAiClose,
   onOpenSettings,
 }: DockProps) {
@@ -857,6 +863,8 @@ export function Dock({
               textOverride={aiTextOverride}
               onClose={onAiClose}
               onApply={onAiApply}
+              onReplace={onAiReplace}
+              chatStorageKey={aiChatStorageKey}
               onOpenSettings={onOpenSettings}
             />
           </div>

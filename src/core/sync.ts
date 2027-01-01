@@ -1,6 +1,15 @@
 import type { AppSettings } from './settings';
 import type { Store } from './store';
 import { basicAuth, davUrl, webdavPut, type FetchLike } from './webdav';
+import type { MergeConflict } from './merge3';
+import {
+  loadSyncBases,
+  mergeSyncContents,
+  pruneSyncBases,
+  saveSyncBases,
+  setSyncBase,
+  type SyncBases,
+} from './syncMerge';
 
 export interface SyncStateEntry {
   etag: string;
@@ -9,16 +18,54 @@ export interface SyncStateEntry {
 
 export type SyncState = Record<string, SyncStateEntry>;
 
+/** Выбор пользователя при конфликте: локальная, серверная или объединённая версия. */
+export type ConflictChoice = 'local' | 'remote' | 'merged';
+
+/** Подробности конфликта для askConflict / UI разрешения конфликтов. */
+export interface SyncConflictInfo {
+  path: string;
+  /** Есть ли сохранённый базовый снимок (общий предок) для 3-way merge. */
+  hasBase: boolean;
+  base?: string;
+  local: string;
+  remote?: string;
+  /** Результат merge3: автослияние или текст с маркерами конфликтов. */
+  merged?: string;
+  /** Пересекающиеся фрагменты (пусто при автослиянии и без base). */
+  conflicts: MergeConflict[];
+  /** true, если слияние чистое (для неконфликтного случая askConflict не вызывается). */
+  autoMerged: boolean;
+}
+
+export interface SyncConflictDecision {
+  choice: ConflictChoice;
+  /** Итоговый текст (например, отредактированная объединённая версия). */
+  text?: string;
+}
+
+export type SyncConflictAnswer = ConflictChoice | SyncConflictDecision;
+
 export interface SyncOptions {
   fetchImpl?: FetchLike;
-  /** Ответ пользователя на конфликт: оставить локальную версию или взять серверную. */
-  askConflict?: (path: string) => Promise<'local' | 'remote'> | 'local' | 'remote';
+  /**
+   * Ответ пользователя на конфликт.
+   * Обратная совместимость: старый вид `(path) => 'local' | 'remote'`.
+   * При наличии base передаётся info с результатом merge3 (merged / conflicts).
+   */
+  askConflict?: (
+    path: string,
+    info?: SyncConflictInfo,
+  ) => Promise<SyncConflictAnswer> | SyncConflictAnswer;
   now?: () => Date;
+  /** Использовать 3-way merge при наличии базового снимка (по умолчанию true). */
+  useMerge?: boolean;
 }
 
 export interface SyncSummary {
   uploaded: number;
   downloaded: number;
+  /** Файлы, слитые через 3-way merge (автоматически или по выбору «объединённая»). */
+  merged: number;
   conflicts: number;
   skipped: number;
   errors: string[];
@@ -170,7 +217,10 @@ async function mkcol(url: string, user: string, pass: string, f: FetchLike): Pro
  * Двусторонняя синхронизация сторежки с WebDAV-папкой `<url>/itsnotes`:
  * - локальные изменения уходят на сервер (PUT, If-Match по сохранённому ETag),
  * - серверные изменения приходят локально (GET + writeFile),
- * - при конфликте спрашиваем пользователя и сохраняем конфликт-копию.
+ * - при конфликте с сохранённым базовым снимком выполняется 3-way merge
+ *   (непересекающиеся правки сливаются автоматически, пересекающиеся — через
+ *   askConflict с результатом merge3 и маркерами), затем сохраняется конфликт-копия.
+ *   Без базового снимка — прежнее поведение: вопрос «локально / сервер».
  */
 export async function syncWithWebDav(
   store: Store,
@@ -181,7 +231,15 @@ export async function syncWithWebDav(
   const user = settings.webdavUser;
   const pass = settings.webdavPass;
   const now = opts.now ?? (() => new Date());
-  const summary: SyncSummary = { uploaded: 0, downloaded: 0, conflicts: 0, skipped: 0, errors: [] };
+  const useMerge = opts.useMerge !== false;
+  const summary: SyncSummary = {
+    uploaded: 0,
+    downloaded: 0,
+    merged: 0,
+    conflicts: 0,
+    skipped: 0,
+    errors: [],
+  };
 
   if (!settings.webdavUrl.trim()) throw new Error('Не указан адрес WebDAV');
   const base = davUrl(settings.webdavUrl, 'itsnotes');
@@ -194,6 +252,7 @@ export async function syncWithWebDav(
   const remote = await listRemote(base, user, pass, f);
   const state = loadSyncState();
   const nextState: SyncState = { ...state };
+  const bases: SyncBases = loadSyncBases();
 
   const paths = new Set<string>([...Object.keys(local), ...Object.keys(remote)]);
 
@@ -206,24 +265,96 @@ export async function syncWithWebDav(
     const remoteChanged = re !== undefined && (!st || st.etag !== re);
     const fileUrl = `${base}/${path}`;
 
+    /**
+     * Разрешение конфликта (локально и на сервере разные версии).
+     * При наличии base — merge3(base, local, remote): чистое слияние применяется
+     * автоматически; при пересечениях спрашиваем askConflict и сохраняем
+     * конфликт-копию. Без base — прежний выбор «локальная / серверная».
+     */
     const resolveConflict = async (remoteContent: string | null): Promise<void> => {
-      summary.conflicts += 1;
-      const choice = opts.askConflict ? await opts.askConflict(path) : 'local';
-      const cp = conflictPath(path, now());
-      if (choice === 'remote' && remoteContent != null) {
-        await store.writeFile(cp, lc as string);
-        await store.writeFile(path, remoteContent);
-        summary.downloaded += 1;
-        nextState[path] = { etag: re ?? '', hash: hashText(remoteContent) };
-        nextState[cp] = { etag: '', hash: hashText(lc as string) };
-      } else {
-        if (remoteContent != null) await store.writeFile(cp, remoteContent);
-        const put = await webdavPut(fileUrl, user, pass, lc as string, re, f);
-        if (put.ok) summary.uploaded += 1;
-        else summary.errors.push(`${path}: PUT ${put.status}`);
-        nextState[path] = { etag: await davEtag(fileUrl, user, pass, f), hash: lh ?? '' };
-        if (remoteContent != null) nextState[cp] = { etag: '', hash: hashText(remoteContent) };
+      const localText = lc as string;
+      const baseText = bases[path];
+      const hasRemote = remoteContent != null;
+      const outcome =
+        useMerge && baseText !== undefined && hasRemote
+          ? mergeSyncContents({ base: baseText, local: localText, remote: remoteContent as string })
+          : null;
+
+      // Автослияние непересекающихся правок: без вопроса и без конфликт-копии.
+      if (outcome && outcome.status === 'merged') {
+        const mergedText = outcome.text;
+        await store.writeFile(path, mergedText);
+        const put = await webdavPut(fileUrl, user, pass, mergedText, re, f);
+        if (put.ok) {
+          summary.merged += 1;
+          setSyncBase(bases, path, mergedText);
+          nextState[path] = {
+            etag: await davEtag(fileUrl, user, pass, f),
+            hash: hashText(mergedText),
+          };
+        } else {
+          summary.errors.push(`${path}: PUT ${put.status}`);
+        }
+        return;
       }
+
+      summary.conflicts += 1;
+      const info: SyncConflictInfo = {
+        path,
+        hasBase: baseText !== undefined,
+        ...(baseText !== undefined ? { base: baseText } : {}),
+        local: localText,
+        ...(hasRemote ? { remote: remoteContent as string } : {}),
+        ...(outcome ? { merged: outcome.text, conflicts: outcome.conflicts } : { conflicts: [] }),
+        autoMerged: false,
+      };
+      const raw = opts.askConflict ? await opts.askConflict(path, info) : 'local';
+      const decision: SyncConflictDecision =
+        typeof raw === 'string'
+          ? { choice: raw }
+          : raw && typeof raw === 'object'
+            ? raw
+            : { choice: 'local' };
+      const choice: ConflictChoice =
+        decision.choice === 'remote' || decision.choice === 'merged' ? decision.choice : 'local';
+      const cp = conflictPath(path, now());
+
+      if (choice === 'remote' && hasRemote) {
+        const remoteText = remoteContent as string;
+        await store.writeFile(cp, localText);
+        await store.writeFile(path, remoteText);
+        summary.downloaded += 1;
+        setSyncBase(bases, path, remoteText);
+        setSyncBase(bases, cp, localText);
+        nextState[path] = { etag: re ?? '', hash: hashText(remoteText) };
+        nextState[cp] = { etag: '', hash: hashText(localText) };
+        return;
+      }
+
+      if (choice === 'merged' && (decision.text !== undefined || outcome)) {
+        const mergedText = decision.text !== undefined ? decision.text : (outcome as { text: string }).text;
+        if (hasRemote) await store.writeFile(cp, remoteContent as string);
+        await store.writeFile(path, mergedText);
+        const put = await webdavPut(fileUrl, user, pass, mergedText, re, f);
+        if (put.ok) summary.merged += 1;
+        else summary.errors.push(`${path}: PUT ${put.status}`);
+        setSyncBase(bases, path, mergedText);
+        if (hasRemote) setSyncBase(bases, cp, remoteContent as string);
+        nextState[path] = { etag: await davEtag(fileUrl, user, pass, f), hash: hashText(mergedText) };
+        if (hasRemote) nextState[cp] = { etag: '', hash: hashText(remoteContent as string) };
+        return;
+      }
+
+      // 'local' (и прежний default): локальная версия уходит на сервер,
+      // серверная сохраняется конфликт-копией.
+      if (hasRemote) await store.writeFile(cp, remoteContent as string);
+      const put = await webdavPut(fileUrl, user, pass, localText, re, f);
+      if (put.ok) summary.uploaded += 1;
+      else summary.errors.push(`${path}: PUT ${put.status}`);
+      setSyncBase(bases, path, localText);
+      if (hasRemote) setSyncBase(bases, cp, remoteContent as string);
+      nextState[path] = { etag: await davEtag(fileUrl, user, pass, f), hash: lh ?? '' };
+      if (hasRemote) nextState[cp] = { etag: '', hash: hashText(remoteContent as string) };
     };
 
     try {
@@ -231,6 +362,7 @@ export async function syncWithWebDav(
         const put = await webdavPut(fileUrl, user, pass, lc, undefined, f);
         if (put.ok) {
           summary.uploaded += 1;
+          setSyncBase(bases, path, lc);
           nextState[path] = { etag: await davEtag(fileUrl, user, pass, f), hash: lh ?? '' };
         } else {
           summary.errors.push(`${path}: PUT ${put.status}`);
@@ -245,6 +377,7 @@ export async function syncWithWebDav(
         } else {
           await store.writeFile(path, content);
           summary.downloaded += 1;
+          setSyncBase(bases, path, content);
           nextState[path] = { etag: re, hash: hashText(content) };
         }
         continue;
@@ -253,6 +386,8 @@ export async function syncWithWebDav(
       if (lc === undefined || re === undefined) continue;
 
       if (!localChanged && !remoteChanged) {
+        // файл не менялся — при отсутствии снимка (старое состояние) запоминаем текущий
+        if (bases[path] === undefined) setSyncBase(bases, path, lc);
         summary.skipped += 1;
         continue;
       }
@@ -261,6 +396,7 @@ export async function syncWithWebDav(
         const put = await webdavPut(fileUrl, user, pass, lc, re, f);
         if (put.ok) {
           summary.uploaded += 1;
+          setSyncBase(bases, path, lc);
           nextState[path] = { etag: await davEtag(fileUrl, user, pass, f), hash: lh ?? '' };
         } else if (put.conflict) {
           await resolveConflict(await davGet(fileUrl, user, pass, f));
@@ -276,11 +412,13 @@ export async function syncWithWebDav(
           summary.errors.push(`${path}: GET не удался`);
         } else if (hashText(content) === lh) {
           // содержимое фактически не изменилось — только обновляем ETag в состоянии
+          if (bases[path] === undefined) setSyncBase(bases, path, lc);
           nextState[path] = { etag: re, hash: lh ?? '' };
           summary.skipped += 1;
         } else {
           await store.writeFile(path, content);
           summary.downloaded += 1;
+          setSyncBase(bases, path, content);
           nextState[path] = { etag: re, hash: hashText(content) };
         }
         continue;
@@ -289,6 +427,7 @@ export async function syncWithWebDav(
       // изменились и локально, и на сервере
       const content = await davGet(fileUrl, user, pass, f);
       if (content != null && hashText(content) === lh) {
+        setSyncBase(bases, path, lc);
         nextState[path] = { etag: re, hash: lh ?? '' };
         summary.skipped += 1;
         continue;
@@ -299,6 +438,9 @@ export async function syncWithWebDav(
     }
   }
 
+  // Снимки удалённых/пропавших путей больше не нужны.
+  pruneSyncBases(bases, new Set(Object.keys(nextState)));
   saveSyncState(nextState);
+  saveSyncBases(bases);
   return summary;
 }

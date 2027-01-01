@@ -8,6 +8,8 @@ import {
   isContentUri,
   isTouchDragStart,
   normalizeVaultPath,
+  parseLifecycleEvent,
+  parseNativeShare,
   parseSharePayload,
   safeJoinVault,
   shouldAutoClearClipboard,
@@ -34,6 +36,43 @@ describe('platform: шеринг', () => {
       url: 'https://e.ru',
     });
     expect(parseSharePayload(null)).toEqual({});
+  });
+});
+
+describe('platform: нативные события Android', () => {
+  it('parseNativeShare разбирает JSON-строку и объект, отбрасывает пустое', () => {
+    expect(parseNativeShare('{"title":"Статья","text":"Текст заметки"}')).toEqual({
+      title: 'Статья',
+      text: 'Текст заметки',
+    });
+    expect(parseNativeShare({ text: 'https://example.com' })).toEqual({ text: 'https://example.com' });
+    expect(parseNativeShare('null')).toBeNull();
+    expect(parseNativeShare('')).toBeNull();
+    expect(parseNativeShare('не json')).toBeNull();
+    expect(parseNativeShare({ title: 'только заголовок' })).toBeNull();
+    expect(parseNativeShare({ text: '   ' })).toBeNull();
+    expect(parseNativeShare(null)).toBeNull();
+  });
+
+  it('parseLifecycleEvent разбирает pause/resume и нормализует числа', () => {
+    expect(parseLifecycleEvent({ event: 'pause', at: 1000, awayMs: 0 })).toEqual({
+      event: 'pause',
+      at: 1000,
+      awayMs: 0,
+    });
+    expect(parseLifecycleEvent({ event: 'resume', at: '1500', awayMs: 500 })).toEqual({
+      event: 'resume',
+      at: 1500,
+      awayMs: 500,
+    });
+    expect(parseLifecycleEvent({ event: 'resume', at: 'abc', awayMs: -5 })).toEqual({
+      event: 'resume',
+      at: 0,
+      awayMs: 0,
+    });
+    expect(parseLifecycleEvent({ event: 'other' })).toBeNull();
+    expect(parseLifecycleEvent(null)).toBeNull();
+    expect(parseLifecycleEvent('pause')).toBeNull();
   });
 });
 

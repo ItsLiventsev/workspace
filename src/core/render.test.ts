@@ -118,11 +118,41 @@ describe('renderPageHtml', () => {
       '<ul class="md-list">\n<li data-block-id="b3">раз</li>\n<li data-block-id="b4">два</li>\n</ul>',
     );
     expect(html).toContain('<input type="checkbox" disabled checked>');
-    expect(html).toContain('<pre data-block-id="b6"><code>&lt;b&gt;x&lt;/b&gt;</code></pre>');
+    expect(html).toContain('<pre data-block-id="b6" class="md-code"><code>&lt;b&gt;x&lt;/b&gt;</code></pre>');
     expect(html).toContain('<div data-block-id="b7"><div class="md-table">');
     expect(html).toContain('Рисунок на канвасе');
     expect(html).toContain('class="md-callout"');
     expect(html).toContain('<blockquote data-block-id="b10">цитата</blockquote>');
     expect(html).toContain('<hr data-block-id="b11">');
+  });
+
+  it('highlights code blocks in preview and exposes language classes', () => {
+    const page: Page = {
+      id: 'p2',
+      title: 'Код',
+      tags: [],
+      blocks: [
+        { id: 'c1', type: 'code', text: 'const x = 1; // ok', language: 'js' },
+        { id: 'c2', type: 'code', text: 'def f():\n    return 1', language: 'py' },
+        { id: 'c3', type: 'code', text: '<b>raw</b>', language: 'weirdlang' },
+        { id: 'c4', type: 'code', text: 'plain <tag>' },
+      ],
+    };
+    const html = renderPageHtml(page);
+    expect(html).toContain(
+      '<pre data-block-id="c1" class="md-code md-code--js" data-lang="js"><code>',
+    );
+    expect(html).toContain('<span class="tok-kw">const</span>');
+    expect(html).toContain('<span class="tok-num">1</span>');
+    expect(html).toContain('<span class="tok-com">// ok</span>');
+    expect(html).toContain('<pre data-block-id="c2" class="md-code md-code--python" data-lang="python">');
+    expect(html).toContain('<span class="tok-kw">def</span>');
+    // Неизвестный язык — безопасный fallback: только экранирование, без разметки.
+    expect(html).toContain(
+      '<pre data-block-id="c3" class="md-code md-code--weirdlang" data-lang="weirdlang"><code>&lt;b&gt;raw&lt;/b&gt;</code></pre>',
+    );
+    // Без языка — класс md-code, без data-lang.
+    expect(html).toContain('<pre data-block-id="c4" class="md-code"><code>plain &lt;tag&gt;</code></pre>');
+    expect(html).not.toContain('<b>raw</b>');
   });
 });

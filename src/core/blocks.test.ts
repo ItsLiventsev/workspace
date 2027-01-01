@@ -38,6 +38,15 @@ describe('splitBlock', () => {
     expect(right.type).toBe('todo');
     expect(right.checked).toBe(false);
   });
+
+  it('keeps code language on both halves of a code block', () => {
+    const block = { ...createBlock('code', 'const a = 1;\nconst b = 2;'), id: 'c1', language: 'js' };
+    const { left, right } = splitBlock(block, 12);
+    expect(left.language).toBe('js');
+    expect(right.language).toBe('js');
+    expect(left.text).toBe('const a = 1;');
+    expect(right.text).toBe('\nconst b = 2;');
+  });
 });
 
 describe('mergeBlocks', () => {

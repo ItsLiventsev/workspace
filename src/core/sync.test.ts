@@ -1,5 +1,20 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { conflictPath, hashText, loadSyncState, parsePropfind, syncWithWebDav } from './sync';
+import {
+  conflictPath,
+  hashText,
+  loadSyncState,
+  parsePropfind,
+  syncWithWebDav,
+  type SyncConflictInfo,
+} from './sync';
+import {
+  SYNC_BASE_KEY,
+  loadSyncBases,
+  mergeSyncContents,
+  pruneSyncBases,
+  saveSyncBases,
+  setSyncBase,
+} from './syncMerge';
 import type { AppSettings } from './settings';
 import type { Store } from './store';
 
@@ -234,5 +249,226 @@ describe('syncWithWebDav', () => {
     await expect(
       syncWithWebDav(store, { ...settings, webdavUrl: '' }, { fetchImpl: new FakeDav().fetch }),
     ).rejects.toThrow();
+  });
+
+  it('auto-merges non-overlapping edits via 3-way merge', async () => {
+    const dav = new FakeDav();
+    const baseText = ['строка 1', 'строка 2', 'строка 3', 'строка 4', 'строка 5'].join('\n');
+    const store = makeStore({ 'pages/A.md': baseText });
+    await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+    expect(loadSyncBases()['pages/A.md']).toBe(baseText);
+
+    store.files['pages/A.md'] = ['LOCAL', 'строка 2', 'строка 3', 'строка 4', 'строка 5'].join('\n');
+    dav.files.set('itsnotes/pages/A.md', {
+      content: ['строка 1', 'строка 2', 'строка 3', 'строка 4', 'REMOTE'].join('\n'),
+      etag: 'server-2',
+    });
+
+    const asks: string[] = [];
+    const r = await syncWithWebDav(store, settings, {
+      fetchImpl: dav.fetch,
+      now: () => NOW,
+      askConflict: (path) => {
+        asks.push(path);
+        return 'local';
+      },
+    });
+
+    const expected = ['LOCAL', 'строка 2', 'строка 3', 'строка 4', 'REMOTE'].join('\n');
+    expect(r.merged).toBe(1);
+    expect(r.conflicts).toBe(0);
+    expect(r.errors).toEqual([]);
+    expect(asks).toEqual([]);
+    expect(store.files['pages/A.md']).toBe(expected);
+    expect(dav.files.get('itsnotes/pages/A.md')?.content).toBe(expected);
+    expect(Object.keys(store.files).some((k) => k.includes('.conflict-'))).toBe(false);
+    expect(loadSyncBases()['pages/A.md']).toBe(expected);
+
+    // повторная синхронизация после слияния — всё синхронно, повторного merge нет
+    const second = await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+    expect(second.merged).toBe(0);
+    expect(second.conflicts).toBe(0);
+    expect(second.uploaded).toBe(0);
+    expect(second.downloaded).toBe(0);
+  });
+
+  it('conflict: passes merge3 result to askConflict and applies merged markers + saves conflict copy', async () => {
+    const dav = new FakeDav();
+    const baseText = ['строка 1', 'строка 2', 'строка 3'].join('\n');
+    const store = makeStore({ 'pages/A.md': baseText });
+    await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+
+    store.files['pages/A.md'] = ['строка 1', 'L', 'строка 3'].join('\n');
+    dav.files.set('itsnotes/pages/A.md', {
+      content: ['строка 1', 'R', 'строка 3'].join('\n'),
+      etag: 'server-2',
+    });
+
+    let received: SyncConflictInfo | undefined;
+    const r = await syncWithWebDav(store, settings, {
+      fetchImpl: dav.fetch,
+      now: () => NOW,
+      askConflict: (_path, info) => {
+        received = info;
+        return 'merged';
+      },
+    });
+
+    expect(r.conflicts).toBe(1);
+    expect(r.merged).toBe(1);
+    expect(r.errors).toEqual([]);
+    expect(received?.hasBase).toBe(true);
+    expect(received?.base).toBe(baseText);
+    expect(received?.local).toBe(['строка 1', 'L', 'строка 3'].join('\n'));
+    expect(received?.remote).toBe(['строка 1', 'R', 'строка 3'].join('\n'));
+    expect(received?.merged).toContain('<<<<<<< local');
+    expect(received?.merged).toContain('=======');
+    expect(received?.merged).toContain('>>>>>>> remote');
+    expect(received?.conflicts).toHaveLength(1);
+    expect(received?.conflicts[0]).toMatchObject({ local: 'L', remote: 'R' });
+
+    const expected = ['строка 1', '<<<<<<< local', 'L', '=======', 'R', '>>>>>>> remote', 'строка 3'].join('\n');
+    expect(store.files['pages/A.md']).toBe(expected);
+    expect(dav.files.get('itsnotes/pages/A.md')?.content).toBe(expected);
+    expect(loadSyncBases()['pages/A.md']).toBe(expected);
+
+    // конфликт-копия серверной версии сохранена
+    const cpKey = Object.keys(store.files).find((k) => k.includes('.conflict-'));
+    expect(cpKey).toBe('pages/A.conflict-2027-01-01T12-00-00.md');
+    expect(store.files[cpKey!]).toBe(['строка 1', 'R', 'строка 3'].join('\n'));
+  });
+
+  it('conflict: accepts edited merged text from decision object', async () => {
+    const dav = new FakeDav();
+    const baseText = 'a\nb\nc';
+    const store = makeStore({ 'pages/A.md': baseText });
+    await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+
+    store.files['pages/A.md'] = 'a\nL\nc';
+    dav.files.set('itsnotes/pages/A.md', { content: 'a\nR\nc', etag: 'server-2' });
+
+    const custom = 'a\nL и R\nc';
+    const r = await syncWithWebDav(store, settings, {
+      fetchImpl: dav.fetch,
+      now: () => NOW,
+      askConflict: () => ({ choice: 'merged', text: custom }),
+    });
+    expect(r.conflicts).toBe(1);
+    expect(r.merged).toBe(1);
+    expect(store.files['pages/A.md']).toBe(custom);
+    expect(dav.files.get('itsnotes/pages/A.md')?.content).toBe(custom);
+    expect(store.files['pages/A.conflict-2027-01-01T12-00-00.md']).toBe('a\nR\nc');
+  });
+
+  it('conflict without saved base falls back to askConflict (no merge, legacy behavior)', async () => {
+    const dav = new FakeDav();
+    const store = makeStore({ 'pages/A.md': 'v1' });
+    await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+
+    // имитируем состояние синхронизации от старой версии: базовый снимок потерян
+    globalThis.localStorage.removeItem(SYNC_BASE_KEY);
+    expect(loadSyncBases()).toEqual({});
+
+    store.files['pages/A.md'] = 'local-edit';
+    dav.files.set('itsnotes/pages/A.md', { content: 'remote-edit', etag: 'server-2' });
+
+    let received: SyncConflictInfo | undefined;
+    const r = await syncWithWebDav(store, settings, {
+      fetchImpl: dav.fetch,
+      now: () => NOW,
+      askConflict: (_path, info) => {
+        received = info;
+        return 'local';
+      },
+    });
+
+    expect(received?.hasBase).toBe(false);
+    expect(received?.merged).toBeUndefined();
+    expect(received?.conflicts).toEqual([]);
+    expect(r.conflicts).toBe(1);
+    expect(r.merged).toBe(0);
+    expect(dav.files.get('itsnotes/pages/A.md')?.content).toBe('local-edit');
+    expect(store.files['pages/A.conflict-2027-01-01T12-00-00.md']).toBe('remote-edit');
+  });
+
+  it('useMerge: false keeps legacy local/remote resolution even with base', async () => {
+    const dav = new FakeDav();
+    const baseText = ['строка 1', 'строка 2', 'строка 3'].join('\n');
+    const store = makeStore({ 'pages/A.md': baseText });
+    await syncWithWebDav(store, settings, { fetchImpl: dav.fetch, now: () => NOW });
+
+    store.files['pages/A.md'] = ['LOCAL', 'строка 2', 'строка 3'].join('\n');
+    dav.files.set('itsnotes/pages/A.md', {
+      content: ['строка 1', 'строка 2', 'REMOTE'].join('\n'),
+      etag: 'server-2',
+    });
+
+    let received: SyncConflictInfo | undefined;
+    const r = await syncWithWebDav(store, settings, {
+      fetchImpl: dav.fetch,
+      now: () => NOW,
+      useMerge: false,
+      askConflict: (_path, info) => {
+        received = info;
+        return 'remote';
+      },
+    });
+    expect(r.merged).toBe(0);
+    expect(r.conflicts).toBe(1);
+    expect(received?.hasBase).toBe(true);
+    expect(received?.merged).toBeUndefined();
+    expect(received?.conflicts).toEqual([]);
+    expect(store.files['pages/A.md']).toBe(['строка 1', 'строка 2', 'REMOTE'].join('\n'));
+  });
+});
+
+describe('syncMerge', () => {
+  it('mergeSyncContents: no-base, clean merge и конфликт с маркерами', () => {
+    const noBase = mergeSyncContents({ local: 'L', remote: 'R' });
+    expect(noBase.status).toBe('no-base');
+    expect(noBase.text).toBe('L');
+    expect(noBase.conflicts).toEqual([]);
+
+    const base = ['1', '2', '3'].join('\n');
+    const clean = mergeSyncContents({
+      base,
+      local: ['LOCAL', '2', '3'].join('\n'),
+      remote: ['1', '2', 'REMOTE'].join('\n'),
+    });
+    expect(clean.status).toBe('merged');
+    expect(clean.clean).toBe(true);
+    expect(clean.text).toBe(['LOCAL', '2', 'REMOTE'].join('\n'));
+
+    const conflict = mergeSyncContents({
+      base,
+      local: ['1', 'L', '3'].join('\n'),
+      remote: ['1', 'R', '3'].join('\n'),
+    });
+    expect(conflict.status).toBe('conflict');
+    expect(conflict.clean).toBe(false);
+    expect(conflict.conflicts).toHaveLength(1);
+    expect(conflict.text).toContain('<<<<<<< local');
+    expect(conflict.text).toContain('>>>>>>> remote');
+  });
+
+  it('load/saveSyncBases переживают битый JSON и нестроковые значения', () => {
+    localStorage.setItem(SYNC_BASE_KEY, 'не json');
+    expect(loadSyncBases()).toEqual({});
+    localStorage.setItem(SYNC_BASE_KEY, JSON.stringify({ 'pages/A.md': 'a', bad: 42 }));
+    expect(loadSyncBases()).toEqual({ 'pages/A.md': 'a' });
+  });
+
+  it('setSyncBase обновляет свежесть, pruneSyncBases удаляет лишние пути', () => {
+    const bases: Record<string, string> = {};
+    setSyncBase(bases, 'pages/A.md', 'a1');
+    setSyncBase(bases, 'pages/B.md', 'b1');
+    setSyncBase(bases, 'pages/A.md', 'a2');
+    expect(Object.keys(bases)).toEqual(['pages/B.md', 'pages/A.md']);
+    expect(bases['pages/A.md']).toBe('a2');
+
+    pruneSyncBases(bases, new Set(['pages/A.md']));
+    expect(Object.keys(bases)).toEqual(['pages/A.md']);
+    saveSyncBases(bases);
+    expect(loadSyncBases()).toEqual({ 'pages/A.md': 'a2' });
   });
 });

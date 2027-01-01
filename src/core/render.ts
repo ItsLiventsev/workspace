@@ -6,6 +6,7 @@ import { renderMath, renderMathBlock } from './math';
 import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from './live';
 import { parseColumns } from './columns';
 import { collectTagIndex } from './tagSync';
+import { highlightCode, normalizeLang } from './highlight';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -181,8 +182,14 @@ function renderBlockHtml(b: Block): string {
       const cls = v === 'note' ? 'md-callout' : `md-callout md-callout--${v}`;
       return `<div${id} class="${cls}">${icon} ${renderInline(b.text)}</div>`;
     }
-    case 'code':
-      return `<pre${id}><code>${escapeHtml(b.text)}</code></pre>`;
+    case 'code': {
+      // Подсветка синтаксиса: классы `.md-code`, `.md-code--<lang>`, data-lang для UI/тем.
+      const lang = normalizeLang(b.language);
+      const cls = lang ? `md-code md-code--${escapeHtml(lang)}` : 'md-code';
+      const langAttr = lang ? ` data-lang="${escapeHtml(lang)}"` : '';
+      const body = highlightCode(b.text ?? '', lang);
+      return `<pre${id} class="${cls}"${langAttr}><code>${body}</code></pre>`;
+    }
     case 'table':
       return `<div${id}>${renderTableHtml(b.text)}</div>`;
     case 'divider':

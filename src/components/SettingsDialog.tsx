@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { AppSettings } from '../core/settings';
 import { webdavCheck } from '../core/webdav';
@@ -18,16 +19,19 @@ import {
   type Density,
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
+import type { Plugin2Info, PluginDuplicateReport } from '../core/pluginLoader';
 import { searchSettings, SETTINGS_SECTION_LABELS } from '../core/settingsSearch';
 import { Icon, type IconName } from './Icon';
+import { PluginsManager } from './PluginsManager';
 
-type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins';
+type SectionId = 'sync' | 'appearance' | 'ai' | 'plugins' | 'privacy';
 
 const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
   { id: 'sync', label: 'Синхронизация', icon: 'cloud' },
   { id: 'appearance', label: 'Внешний вид', icon: 'palette' },
   { id: 'ai', label: 'ИИ-помощник', icon: 'sparkles' },
   { id: 'plugins', label: 'Плагины', icon: 'puzzle' },
+  { id: 'privacy', label: 'Приватность', icon: 'eye' },
 ];
 
 export interface SettingsDialogProps {
@@ -38,6 +42,20 @@ export interface SettingsDialogProps {
   onSync?: (s: AppSettings) => Promise<string>;
   plugins?: PluginInfo[];
   onTogglePlugin?: (id: string, enabled: boolean) => void;
+  /** Плагины 2.0 из vault (loader.list()); если не передано, блок «Плагины 2.0» не показывается. */
+  plugins2?: Plugin2Info[];
+  /** Конфликты идентификаторов плагинов 2.0 (loader.duplicates()). */
+  plugins2Duplicates?: PluginDuplicateReport;
+  /** Включить/выключить плагин 2.0 по id. */
+  onTogglePlugin2?: (id: string, enabled: boolean) => void;
+  /** Перечитать плагины 2.0 из vault. */
+  onReloadPlugins2?: () => void;
+  /** Удалить папку плагина 2.0 из vault. */
+  onRemovePlugin2?: (id: string, dir: string) => void;
+  /** Идёт перечитывание списка плагинов 2.0. */
+  plugins2Busy?: boolean;
+  /** Содержимое раздела «Приватность» (LockScreen/PrivacySettings из app.tsx). */
+  privacyPanel?: ComponentChildren;
 }
 
 export function SettingsDialog({
@@ -48,6 +66,13 @@ export function SettingsDialog({
   onSync,
   plugins,
   onTogglePlugin,
+  plugins2,
+  plugins2Duplicates,
+  onTogglePlugin2,
+  onReloadPlugins2,
+  onRemovePlugin2,
+  plugins2Busy,
+  privacyPanel,
 }: SettingsDialogProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [check, setCheck] = useState<string | null>(null);
@@ -498,6 +523,7 @@ export function SettingsDialog({
         )}
 
         {tab === 'plugins' && (
+        <>
         <div class="settings__group">
           <div class="settings__label">Плагины</div>
           {(!plugins || plugins.length === 0) && (
@@ -522,6 +548,28 @@ export function SettingsDialog({
             <code>register</code>, <code>commands</code>, <code>slashItems</code>, <code>themes</code>,{' '}
             <code>blockTypes</code>.
           </p>
+        </div>
+        {plugins2 && (
+          <PluginsManager
+            plugins={plugins2}
+            duplicates={plugins2Duplicates}
+            onToggle={onTogglePlugin2}
+            onReload={onReloadPlugins2}
+            onRemove={onRemovePlugin2}
+            busy={plugins2Busy}
+          />
+        )}
+        </>
+        )}
+
+        {tab === 'privacy' && (
+        <div class="settings__group">
+          <div class="settings__label">Приватность и блокировка</div>
+          {privacyPanel ? (
+            privacyPanel
+          ) : (
+            <p class="search__hint">Настройки приватности недоступны.</p>
+          )}
         </div>
         )}
           </div>

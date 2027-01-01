@@ -51,6 +51,55 @@ export function parseSharePayload(payload: unknown): ShareInput {
   return {};
 }
 
+// ——— Нативные события Android-оболочки (MainActivity.java) ———
+
+/** DOM-событие, которое шлёт MainActivity при ACTION_SEND (detail: { title?, text }). */
+export const NATIVE_SHARE_EVENT = 'itsnotes:share';
+/** DOM-событие жизненного цикла: detail { event: 'pause' | 'resume', at, awayMs }. */
+export const NATIVE_LIFECYCLE_EVENT = 'itsnotes:lifecycle';
+
+/**
+ * Разбирает шаринг из Android: JSON-строку `window.itsnotesNative.takeShare()`
+ * или `event.detail` события `itsnotes:share`. Пустой/битый пейлоад → null.
+ */
+export function parseNativeShare(payload: unknown): ShareInput | null {
+  let value = payload;
+  if (typeof value === 'string') {
+    const raw = value.trim();
+    if (!raw || raw === 'null') return null;
+    try {
+      value = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  const parsed = parseSharePayload(value);
+  if (!parsed.text && !parsed.url) return null;
+  return parsed;
+}
+
+export interface LifecycleEvent {
+  event: 'pause' | 'resume';
+  /** Момент события (мс epoch). */
+  at: number;
+  /** Сколько приложение было в фоне (для resume); 0 — неизвестно/сразу. */
+  awayMs: number;
+}
+
+/** Разбирает detail события `itsnotes:lifecycle` из MainActivity. */
+export function parseLifecycleEvent(detail: unknown): LifecycleEvent | null {
+  if (!detail || typeof detail !== 'object') return null;
+  const o = detail as Record<string, unknown>;
+  if (o.event !== 'pause' && o.event !== 'resume') return null;
+  const at = Number(o.at);
+  const away = Number(o.awayMs);
+  return {
+    event: o.event,
+    at: Number.isFinite(at) ? at : 0,
+    awayMs: Number.isFinite(away) && away > 0 ? away : 0,
+  };
+}
+
 // ——— SAF-пути и безопасная склейка ———
 
 export function isContentUri(path: string): boolean {

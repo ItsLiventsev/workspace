@@ -1,14 +1,41 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Block, BlockType, Page } from '../core/types';
-import { createBlock, matchMarkdownShortcut, splitBlock, mergeBlocks } from '../core/blocks';
+import { createBlock, matchMarkdownShortcut } from '../core/blocks';
 import { createSketch } from '../core/sketch';
 import { SketchCanvas } from './SketchCanvas';
-import { downloadPageMd, printPage } from '../core/export';
-import { parseMarkdown } from '../core/md';
+import { codeFileExtension, downloadCodeBlock, downloadPageMd, printPage } from '../core/export';
+import {
+  SUPPORTED_LANGUAGES,
+  detectLanguage,
+  highlightCode,
+  normalizeLang,
+} from '../core/highlight';
+import { parseMarkdown, serializeBlock } from '../core/md';
 import { renderPageHtml } from '../core/render';
 import { keyOf } from '../core/pages';
-import { findInPage, replaceInPage } from '../core/findreplace';
+import { findInPage, replaceInPage, getFindError, type FindOptions } from '../core/findreplace';
+import { smartPasteToBlocks } from '../core/smartpaste';
+import {
+  EMPTY_SELECTION,
+  collapseSelected,
+  copySelected,
+  cutSelected,
+  deleteSelected,
+  expandSelected,
+  handleBackspace,
+  handleEnter,
+  moveSelected,
+  normalizeSelection,
+  pasteBlocks,
+  selectAll as selectAllBlocks,
+  selectRange,
+  selectSingle,
+  toggleSelect,
+  turnInto,
+  type BlockOpResult,
+  type SelectionState,
+} from '../core/blockselection';
 import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
 import { DatabaseBlock } from './DatabaseBlock';
 import { MermaidBlock } from './MermaidBlock';
@@ -32,6 +59,8 @@ import { tagColorClass } from '../core/tagColor';
 import { canonicalTag, collectTagIndex, suggestTags } from '../core/tagSync';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
+import { renderSnippet, type Snippet } from '../core/snippets';
+import { SnippetsDialog } from './SnippetsDialog';
 
 export interface BlockEditorProps {
   page: Page;
@@ -58,6 +87,25 @@ export interface BlockEditorProps {
   onSelectComment?: (id: string | null) => void;
   /** Предки страницы от корня до родителя (хлебные крошки). */
   breadcrumbs?: Page[];
+  /** Показ тоста приложения (если передан); без него — локальный фидбек на кнопке. */
+  onToast?: (text: string, kind?: 'info' | 'success' | 'error') => void;
+  /**
+   * Пункты `/`-меню из плагинов 2.0 (совместимо с `PluginLoader.slashItems()`):
+   * показываются отдельной группой «Плагины». Если задан `blockType` и он известен
+   * редактору — создаётся блок этого типа; иначе вставляется абзац-заглушка.
+   */
+  pluginSlashItems?: Array<{
+    id: string;
+    title: string;
+    hint?: string;
+    icon?: string;
+    blockType?: string;
+    pluginId: string;
+  }>;
+  /** Сниппеты для `/`-меню (core/snippets). Выбор пункта разворачивает блоки сниппета. */
+  snippets?: Snippet[];
+  /** Сохранение библиотеки сниппетов после создания/редактирования/удаления. */
+  onSnippetsChange?: (next: Snippet[]) => void;
 }
 
 export type MenuType =
@@ -69,7 +117,9 @@ export type MenuType =
   | 'callout-tip'
   | 'columns-2'
   | 'columns-3'
-  | 'columns-4';
+  | 'columns-4'
+  | `plugin:${string}`
+  | `snippet:${string}`;
 
 export interface MenuItem {
   id: string;
@@ -81,6 +131,11 @@ export interface MenuItem {
   keywords?: string;
   description: string;
   previewTitle?: string;
+  /** Пункт плагина: id плагина и (опционально) запрошенный тип блока. */
+  pluginId?: string;
+  pluginBlockType?: string;
+  /** Пункт сниппета: id сниппета. */
+  snippetId?: string;
 }
 
 const MENU_ITEMS: MenuItem[] = [
@@ -120,16 +175,48 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'datetime', type: 'action:datetime', group: 'Вставка', label: 'Текущая дата и время', icon: '📅', keywords: 'datetime дата время', description: 'Вставить дату и время' },
 ];
 
-function filterMenu(query: string): MenuItem[] {
+function filterMenu(query: string, extra: MenuItem[] = []): MenuItem[] {
+  const all = extra.length ? [...MENU_ITEMS, ...extra] : MENU_ITEMS;
   const q = query.trim().toLowerCase();
-  if (!q) return MENU_ITEMS;
-  return MENU_ITEMS.filter((it) =>
+  if (!q) return all;
+  return all.filter((it) =>
     `${it.label} ${it.group} ${it.keywords ?? ''}`.toLowerCase().includes(q),
   );
 }
 
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
 const CUSTOM_BLOCKS: BlockType[] = ['children', 'tags', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'metric', 'columns'];
+
+/** Все типы блоков, которые редактор умеет создавать (для пунктов плагинов). */
+const KNOWN_BLOCK_TYPES: ReadonlySet<string> = new Set<string>([
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'bullets',
+  'ordered',
+  'todo',
+  'quote',
+  'code',
+  'callout',
+  'divider',
+  'image',
+  'canvas',
+  'pdf',
+  'table',
+  'db',
+  'mermaid',
+  'children',
+  'tags',
+  'pagebreak',
+  'audio',
+  'video',
+  'link',
+  'toggle',
+  'math',
+  'metric',
+  'columns',
+]);
 
 const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
@@ -222,6 +309,223 @@ function caretOffset(el: HTMLElement): number {
   return pre.toString().length;
 }
 
+/** Начало и конец выделения в символах текста contenteditable (по его текстовым узлам). */
+function selectionOffsets(el: HTMLElement): { start: number; end: number } {
+  const len = (el.textContent ?? '').length;
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return { start: len, end: len };
+  const range = sel.getRangeAt(0);
+  if (!el.contains(range.startContainer) || !el.contains(range.endContainer)) {
+    return { start: len, end: len };
+  }
+  const pre = document.createRange();
+  pre.selectNodeContents(el);
+  pre.setEnd(range.startContainer, range.startOffset);
+  const start = pre.toString().length;
+  pre.setEnd(range.endContainer, range.endOffset);
+  const end = pre.toString().length;
+  return { start: Math.max(0, Math.min(start, len)), end: Math.max(0, Math.min(end, len)) };
+}
+
+/** Копирование текста в буфер с резервным путём для офлайн-окружений без Clipboard API. */
+async function copyCodeText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* переходим к резервному способу */
+  }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Блок кода: настройки отображения и клавиши редактирования
+// ---------------------------------------------------------------------------
+
+/** Сколько строк показывать в свёрнутом длинном блоке кода. */
+const CODE_COLLAPSE_LINES = 20;
+const CODE_INDENT = '  ';
+const CODE_WRAP_KEY = 'itsnotes.code.wrap';
+const CODE_NUMS_KEY = 'itsnotes.code.numbers';
+
+/** Автопары: открывающий символ → закрывающий. */
+const CODE_PAIRS: Record<string, string> = {
+  '(': ')',
+  '[': ']',
+  '{': '}',
+  '"': '"',
+  "'": "'",
+  '`': '`',
+};
+
+function readBoolPref(key: string, fallback: boolean): boolean {
+  try {
+    const v = window.localStorage.getItem(key);
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch {
+    /* localStorage недоступен */
+  }
+  return fallback;
+}
+
+function writeBoolPref(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    /* игнорируем */
+  }
+}
+
+type CodeKeyResult =
+  | { kind: 'edit'; text: string; caret: number }
+  | { kind: 'move'; caret: number }
+  | { kind: 'none' }
+  | null;
+
+interface CodeKeyInput {
+  key: string;
+  text: string;
+  start: number;
+  end: number;
+  shift: boolean;
+  ctrl: boolean;
+  meta: boolean;
+  alt: boolean;
+  composing?: boolean;
+}
+
+/**
+ * Чистая логика клавиш в блоке кода: Tab/Shift+Tab (2 пробела), Enter с сохранением
+ * отступа и продолжением `//`, автопары `() [] {} "" '' `` ` `` и пропуск закрывающей.
+ * `null` — клавишу обрабатывает браузер как обычно.
+ */
+function codeKeyEdit(input: CodeKeyInput): CodeKeyResult {
+  const { key, text, shift, ctrl, meta, alt, composing } = input;
+  if (ctrl || meta || alt || composing) return null;
+  const start = Math.max(0, Math.min(input.start, text.length));
+  const end = Math.max(start, Math.min(input.end, text.length));
+
+  if (key === 'Tab') {
+    if (shift) {
+      // Убираем до двух пробелов в начале каждой затронутой строки.
+      const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+      let lineEnd = text.indexOf('\n', end);
+      if (lineEnd < 0) lineEnd = text.length;
+      const chunk = text.slice(lineStart, lineEnd);
+      let removed = 0;
+      let firstRemoved = 0;
+      const outdented = chunk
+        .split('\n')
+        .map((ln, i) => {
+          const m = /^ {1,2}/.exec(ln);
+          const n = m ? m[0].length : 0;
+          if (i === 0) firstRemoved = n;
+          removed += n;
+          return ln.slice(n);
+        })
+        .join('\n');
+      if (!removed) return { kind: 'none' };
+      return {
+        kind: 'edit',
+        text: text.slice(0, lineStart) + outdented + text.slice(lineEnd),
+        caret: Math.max(lineStart, start - firstRemoved),
+      };
+    }
+    return {
+      kind: 'edit',
+      text: text.slice(0, start) + CODE_INDENT + text.slice(end),
+      caret: start + CODE_INDENT.length,
+    };
+  }
+
+  if (key === 'Enter') {
+    const lineStart = text.lastIndexOf('\n', start - 1) + 1;
+    const lineBefore = text.slice(lineStart, start);
+    const lead = /^[ \t]*/.exec(lineBefore)?.[0] ?? '';
+    let nextIndent = lead;
+    // Продолжение строчного комментария //.
+    if (/^[ \t]*\/\//.test(lineBefore)) {
+      nextIndent = `${lead}// `;
+    } else if (/[{\[(]\s*$/.test(lineBefore)) {
+      nextIndent = lead + CODE_INDENT;
+    }
+    const ins = `\n${nextIndent}`;
+    return {
+      kind: 'edit',
+      text: text.slice(0, start) + ins + text.slice(end),
+      caret: start + ins.length,
+    };
+  }
+
+  if (key === 'Backspace' && start === end && start > 0) {
+    const prev = text[start - 1] ?? '';
+    const next = text[start] ?? '';
+    if (CODE_PAIRS[prev] && CODE_PAIRS[prev] === next) {
+      return {
+        kind: 'edit',
+        text: text.slice(0, start - 1) + text.slice(start + 1),
+        caret: start - 1,
+      };
+    }
+    return null;
+  }
+
+  // Автопары и пропуск уже стоящей закрывающей скобки/кавычки.
+  if (Object.prototype.hasOwnProperty.call(CODE_PAIRS, key)) {
+    const close = CODE_PAIRS[key];
+    const nextChar = text[end] ?? '';
+    const prevChar = text[start - 1] ?? '';
+    if (start === end && nextChar === close && key !== '(' && key !== '[' && key !== '{') {
+      // Курсор перед уже закрытой кавычкой — перешагиваем её.
+      return { kind: 'move', caret: start + 1 };
+    }
+    const pairAllowed = nextChar === '' || /[\s)\]},.;:]/.test(nextChar);
+    if (start !== end) {
+      const selected = text.slice(start, end);
+      const ins = key + selected + close;
+      return {
+        kind: 'edit',
+        text: text.slice(0, start) + ins + text.slice(end),
+        caret: start + ins.length,
+      };
+    }
+    const isQuote = key === '"' || key === "'" || key === '`';
+    if (isQuote && /\w/.test(prevChar)) return null;
+    if (!pairAllowed) return null;
+    return {
+      kind: 'edit',
+      text: text.slice(0, start) + key + close + text.slice(end),
+      caret: start + key.length,
+    };
+  }
+
+  if (key === ')' || key === ']' || key === '}' || key === '"' || key === "'" || key === '`') {
+    if (start === end && (text[start] ?? '') === key) {
+      return { kind: 'move', caret: start + 1 };
+    }
+  }
+
+  return null;
+}
+
 /** Текстовые блоки, к которым можно привязать комментарий. */
 const COMMENTABLE: BlockType[] = ['p', 'h1', 'h2', 'h3', 'bullets', 'ordered', 'todo', 'quote', 'callout', 'code'];
 
@@ -290,12 +594,20 @@ function findBlockElement(root: ParentNode, blockId: string, editableOnly: boole
 interface EditableProps {
   block: Block;
   placeholder?: string;
+  className?: string;
   onInput: (text: string, caret: number) => void;
   onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
   onPaste?: (e: JSX.TargetedClipboardEvent<HTMLDivElement>) => void;
 }
 
-function EditableBlock({ block, placeholder, onInput, onKeyDown, onPaste }: EditableProps) {
+function EditableBlock({
+  block,
+  placeholder,
+  className,
+  onInput,
+  onKeyDown,
+  onPaste,
+}: EditableProps) {
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -309,7 +621,7 @@ function EditableBlock({ block, placeholder, onInput, onKeyDown, onPaste }: Edit
   return (
     <div
       ref={ref}
-      class="block__text"
+      class={className ? `block__text ${className}` : 'block__text'}
       contentEditable
       spellcheck={false}
       data-block-id={block.id}
@@ -328,12 +640,13 @@ function EditableBlock({ block, placeholder, onInput, onKeyDown, onPaste }: Edit
 interface SlashMenuProps {
   query: string;
   active: number;
+  extraItems?: MenuItem[];
   onHover: (i: number) => void;
-  onPick: (type: MenuType) => void;
+  onPick: (item: MenuItem) => void;
 }
 
-function SlashMenu({ query, active, onHover, onPick }: SlashMenuProps) {
-  const items = filterMenu(query);
+function SlashMenu({ query, active, extraItems, onHover, onPick }: SlashMenuProps) {
+  const items = filterMenu(query, extraItems);
   const current = items.length ? items[Math.min(active, items.length - 1)] : null;
   let lastGroup = '';
   return (
@@ -352,7 +665,7 @@ function SlashMenu({ query, active, onHover, onPick }: SlashMenuProps) {
                 class={i === active ? 'slash-menu__item is-active' : 'slash-menu__item'}
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseEnter={() => onHover(i)}
-                onClick={() => onPick(item.type)}
+                onClick={() => onPick(item)}
               >
                 <span class="slash-menu__icon" aria-hidden="true">
                   {item.icon}
@@ -699,6 +1012,230 @@ function MetricBlock({
   );
 }
 
+interface CodeBlockProps {
+  block: Block;
+  wrap: boolean;
+  numbers: boolean;
+  onToggleWrap: () => void;
+  onToggleNumbers: () => void;
+  onPatch: (patch: Partial<Block>) => void;
+  onToast?: (text: string, kind?: 'info' | 'success' | 'error') => void;
+  onInput: (text: string, caret: number) => void;
+  onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
+  onPaste: (e: JSX.TargetedClipboardEvent<HTMLDivElement>) => void;
+}
+
+/**
+ * Блок кода v2: панель (язык, «Авто», копировать, перенос строк, номера строк,
+ * свернуть, скачать .ext), подсвеченный предпросмотр длинного свёрнутого кода
+ * и contenteditable-редактор с удобным вводом (см. codeKeyEdit).
+ */
+function CodeBlock({
+  block,
+  wrap,
+  numbers,
+  onToggleWrap,
+  onToggleNumbers,
+  onPatch,
+  onToast,
+  onInput,
+  onKeyDown,
+  onPaste,
+}: CodeBlockProps) {
+  const text = block.text ?? '';
+  const lang = normalizeLang(block.language);
+  const lines = text.split('\n');
+  const lineCount = lines.length;
+  const isLong = lineCount > CODE_COLLAPSE_LINES;
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const focusAfterExpand = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!expanded || !focusAfterExpand.current) return;
+    focusAfterExpand.current = false;
+    const el = rootRef.current?.querySelector<HTMLElement>('.block__text[data-block-id]');
+    if (el) {
+      el.focus();
+      placeCaret(el, true);
+    }
+  }, [expanded]);
+
+  const collapsed = isLong && !expanded;
+
+  const doCopy = async () => {
+    const ok = await copyCodeText(text);
+    if (!ok) {
+      onToast?.('Не удалось скопировать', 'error');
+      return;
+    }
+    setCopied(true);
+    if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+    copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
+    onToast?.('Скопировано', 'success');
+  };
+
+  const pickLang = (value: string) => {
+    const next = normalizeLang(value);
+    onPatch({ language: next || undefined });
+  };
+
+  const guessLang = () => {
+    const detected = detectLanguage(text);
+    if (detected) onPatch({ language: detected });
+    else onToast?.('Язык не определён', 'info');
+  };
+
+  const extraLang =
+    lang && !(SUPPORTED_LANGUAGES as readonly string[]).includes(lang) ? lang : '';
+  const ext = codeFileExtension(lang);
+
+  return (
+    <div
+      ref={rootRef}
+      class={[
+        'code-block',
+        `code-block--${lang || 'plain'}`,
+        wrap ? 'code-block--wrap' : '',
+        numbers && !wrap ? 'code-block--nums' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div class="code-block__bar" role="toolbar" aria-label="Панель блока кода">
+        <select
+          class="code-block__lang"
+          aria-label="Язык блока кода"
+          title="Язык блока кода (сохраняется в .md)"
+          value={lang}
+          onChange={(e) => pickLang(e.currentTarget.value)}
+        >
+          <option value="">Без языка</option>
+          {SUPPORTED_LANGUAGES.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
+          {extraLang && <option value={extraLang}>{extraLang}</option>}
+        </select>
+        <button
+          type="button"
+          class="code-block__btn"
+          title="Определить язык по содержимому"
+          onClick={guessLang}
+        >
+          Авто
+        </button>
+        <span class="code-block__spacer" />
+        <button
+          type="button"
+          class={copied ? 'code-block__btn is-active' : 'code-block__btn'}
+          title="Скопировать чистый код"
+          onClick={() => void doCopy()}
+        >
+          {copied ? 'Скопировано ✓' : 'Копировать'}
+        </button>
+        <button
+          type="button"
+          class={wrap ? 'code-block__btn is-active' : 'code-block__btn'}
+          title="Перенос длинных строк"
+          aria-pressed={wrap}
+          onClick={onToggleWrap}
+        >
+          Перенос
+        </button>
+        <button
+          type="button"
+          class={numbers ? 'code-block__btn is-active' : 'code-block__btn'}
+          title={
+            wrap
+              ? 'Номера строк (скрыты при переносе строк)'
+              : 'Номера строк'
+          }
+          aria-pressed={numbers}
+          onClick={onToggleNumbers}
+        >
+          №
+        </button>
+        {isLong && expanded && (
+          <button
+            type="button"
+            class="code-block__btn"
+            title="Свернуть длинный код"
+            onClick={() => setExpanded(false)}
+          >
+            Свернуть
+          </button>
+        )}
+        <button
+          type="button"
+          class="code-block__btn"
+          title={`Скачать код файлом .${ext}`}
+          onClick={() => downloadCodeBlock(text, lang)}
+        >
+          Скачать .{ext}
+        </button>
+      </div>
+
+      {collapsed ? (
+        <div class="code-block__collapsed-wrap">
+          <pre
+            class={lang ? `md-code md-code--${lang} code-block__collapsed` : 'md-code code-block__collapsed'}
+            title="Нажмите, чтобы развернуть и редактировать"
+            onClick={() => {
+              focusAfterExpand.current = true;
+              setExpanded(true);
+            }}
+          >
+            <code
+              dangerouslySetInnerHTML={{
+                __html: highlightCode(lines.slice(0, CODE_COLLAPSE_LINES).join('\n'), lang),
+              }}
+            />
+          </pre>
+          <button
+            type="button"
+            class="code-block__more"
+            onClick={() => {
+              focusAfterExpand.current = true;
+              setExpanded(true);
+            }}
+          >
+            Показать ещё · осталось {lineCount - CODE_COLLAPSE_LINES} строк
+          </button>
+        </div>
+      ) : (
+        <div class="code-block__body">
+          {numbers && !wrap && (
+            <div class="code-block__gutter" aria-hidden="true">
+              {lines.map((_, i) => (
+                <span key={i}>{i + 1}</span>
+              ))}
+            </div>
+          )}
+          <EditableBlock
+            block={block}
+            className="code-block__editor"
+            placeholder="Код…  Tab — отступ, Enter — новая строка"
+            onInput={onInput}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BlockEditor({
   page,
   pages,
@@ -715,8 +1252,24 @@ export function BlockEditor({
   activeCommentId,
   onSelectComment,
   breadcrumbs,
+  onToast,
+  pluginSlashItems,
+  snippets,
+  onSnippetsChange,
 }: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
+  const [snippetsOpen, setSnippetsOpen] = useState(false);
+  const [snippetsSeed, setSnippetsSeed] = useState<Block[] | undefined>(undefined);
+  const [localSnippets, setLocalSnippets] = useState<Snippet[] | null>(null);
+  const activeSnippets = onSnippetsChange ? (snippets ?? []) : (localSnippets ?? snippets ?? []);
+  const updateSnippets = (next: Snippet[]) => {
+    if (onSnippetsChange) onSnippetsChange(next);
+    else setLocalSnippets(next);
+  };
+  const openSnippets = (seed?: Block[]) => {
+    setSnippetsSeed(seed);
+    setSnippetsOpen(true);
+  };
   const [suggest, setSuggest] = useState<SuggestState | null>(null);
   const [pending, setPending] = useState<PendingFocus>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -725,7 +1278,11 @@ export function BlockEditor({
   const [findQuery, setFindQuery] = useState('');
   const [replaceWith, setReplaceWith] = useState('');
   const [findCase, setFindCase] = useState(false);
+  const [findRegex, setFindRegex] = useState(false);
+  const [findWhole, setFindWhole] = useState(false);
   const [findIndex, setFindIndex] = useState(0);
+  const [blockSel, setBlockSel] = useState<SelectionState>(EMPTY_SELECTION);
+  const [clipBlocks, setClipBlocks] = useState<Block[]>([]);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(
     null,
   );
@@ -751,14 +1308,32 @@ export function BlockEditor({
   const [tagInput, setTagInput] = useState('');
   const [tagOpen, setTagOpen] = useState(false);
   const [tagActive, setTagActive] = useState(0);
+  // Настройки отображения блоков кода (общие для всех блоков, запоминаются в localStorage).
+  const [codeWrap, setCodeWrap] = useState(() => readBoolPref(CODE_WRAP_KEY, false));
+  const [codeNumbers, setCodeNumbers] = useState(() => readBoolPref(CODE_NUMS_KEY, true));
+
+  const toggleCodeWrap = () =>
+    setCodeWrap((v) => {
+      writeBoolPref(CODE_WRAP_KEY, !v);
+      return !v;
+    });
+  const toggleCodeNumbers = () =>
+    setCodeNumbers((v) => {
+      writeBoolPref(CODE_NUMS_KEY, !v);
+      return !v;
+    });
 
   const blocksRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const iconBtnRef = useRef<HTMLButtonElement | null>(null);
+  // Ctrl+Shift+V: запоминаем намерение «вставить как текст» до события paste.
+  const pastePlainRef = useRef(false);
 
   const blocks = page.blocks;
   const comments = page.comments ?? [];
   const openCount = openComments(page).length;
+  // Актуальное состояние мультивыбора (без устаревших id после удаления/перестановки блоков).
+  const blockSelection = normalizeSelection(blocks, blockSel);
   // Синхронизация тегов: все существующие теги (свойства + инлайн #теги) по всем страницам.
   const tagIndex = collectTagIndex([
     page,
@@ -766,7 +1341,14 @@ export function BlockEditor({
   ]);
   const tagSuggestions = suggestTags(tagIndex, tagInput, page.tags, 8);
 
-  const matches = findOpen ? findInPage(page, findQuery, { caseSensitive: findCase }) : [];
+  const findOptions: FindOptions = {
+    caseSensitive: findCase,
+    regex: findRegex,
+    wholeWord: findWhole,
+  };
+  const findError = findOpen && findQuery ? getFindError(findQuery, findOptions) : null;
+  const matches =
+    findOpen && findQuery && !findError ? findInPage(page, findQuery, findOptions) : [];
   const activeMatch = matches.length ? Math.min(findIndex, matches.length - 1) : -1;
 
   useEffect(() => {
@@ -794,13 +1376,14 @@ export function BlockEditor({
     setTagInput('');
     setTagOpen(false);
     setTagActive(0);
+    setBlockSel(EMPTY_SELECTION);
   }, [page.id]);
 
   const doReplaceOne = () => {
-    if (!matches.length || activeMatch < 0) return;
+    if (findError || !matches.length || activeMatch < 0) return;
     const m = matches[activeMatch];
     const res = replaceInPage(page, findQuery, replaceWith, {
-      caseSensitive: findCase,
+      ...findOptions,
       all: false,
       blockId: m.blockId,
       start: m.start,
@@ -809,8 +1392,8 @@ export function BlockEditor({
   };
 
   const doReplaceAll = () => {
-    if (!matches.length) return;
-    const res = replaceInPage(page, findQuery, replaceWith, { caseSensitive: findCase, all: true });
+    if (findError || !matches.length) return;
+    const res = replaceInPage(page, findQuery, replaceWith, { ...findOptions, all: true });
     if (res.replaced > 0) onChange(res.page);
     setFindIndex(0);
   };
@@ -888,12 +1471,166 @@ export function BlockEditor({
   const updateBlock = (id: string, patch: Partial<Block>) =>
     setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
 
+  // ——— Мультивыбор блоков и групповые операции (ядро core/blockselection) ———
+
+  /** Применяет результат операции ядра: блоки, выделение и позиция курсора. */
+  const applyBlockOp = (res: BlockOpResult, caretAtStart = false) => {
+    setBlocks(res.blocks);
+    setBlockSel(res.selection);
+    if (res.caret) {
+      setPending({
+        id: res.caret.blockId,
+        at: caretAtStart ? 'start' : 'end',
+        offset: res.caret.offset,
+      });
+    }
+  };
+
+  const writeBlocksToClipboard = (list: Block[]) => {
+    const md = list.map((b) => serializeBlock(b)).join('\n\n');
+    if (md) void copyCodeText(md);
+  };
+
+  const copyBlockSelection = (): Block[] => {
+    const copied = copySelected(blocks, blockSelection);
+    if (!copied.length) return [];
+    setClipBlocks(copied);
+    writeBlocksToClipboard(copied);
+    onToast?.(copied.length > 1 ? `Скопировано блоков: ${copied.length}` : 'Блок скопирован', 'success');
+    return copied;
+  };
+
+  const cutBlockSelection = () => {
+    const res = cutSelected(blocks, blockSelection);
+    if (!res.copied.length) return;
+    setClipBlocks(res.copied);
+    writeBlocksToClipboard(res.copied);
+    onToast?.(res.copied.length > 1 ? `Вырезано блоков: ${res.copied.length}` : 'Блок вырезан', 'success');
+    applyBlockOp(res, true);
+  };
+
+  const pasteBlockClipboard = (): boolean => {
+    if (!clipBlocks.length) return false;
+    const lastSelected = blockSelection.ids.length
+      ? blockSelection.ids[blockSelection.ids.length - 1]
+      : null;
+    const res = pasteBlocks(blocks, clipBlocks, { afterId: lastSelected, select: true });
+    setBlocks(res.blocks);
+    setBlockSel(res.selection);
+    if (res.caret) {
+      setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
+    }
+    return true;
+  };
+
+  const deleteBlockSelection = () => {
+    const res = deleteSelected(blocks, blockSelection);
+    applyBlockOp(res, true);
+  };
+
+  const moveBlockSelection = (dir: 'up' | 'down') => {
+    const res = moveSelected(blocks, blockSelection, dir);
+    if (res.blocks === blocks) return;
+    setBlocks(res.blocks);
+    setBlockSel(res.selection);
+  };
+
+  const turnBlockSelection = (type: BlockType) => {
+    const res = turnInto(blocks, blockSelection, type);
+    setBlocks(res.blocks);
+    setBlockSel(res.selection);
+  };
+
+  const collapseBlockSelection = () => setCollapsed((prev) => collapseSelected(prev, blockSelection));
+  const expandBlockSelection = () => setCollapsed((prev) => expandSelected(prev, blockSelection));
+
+  /** Shift+↑/↓ в режиме выделения: расширяет/сужает диапазон от якоря. */
+  const extendBlockSelection = (dir: 1 | -1) => {
+    if (!blocks.length) return;
+    const anchorId = blockSelection.anchor ?? blockSelection.ids[0] ?? null;
+    if (!anchorId) return;
+    const anchorIdx = blocks.findIndex((b) => b.id === anchorId);
+    if (anchorIdx < 0) return;
+    const ids = blockSelection.ids;
+    let farId = anchorId;
+    if (ids.length > 1) {
+      if (ids[0] === anchorId) farId = ids[ids.length - 1];
+      else if (ids[ids.length - 1] === anchorId) farId = ids[0];
+      else farId = dir > 0 ? ids[ids.length - 1] : ids[0];
+    }
+    const farIdx = blocks.findIndex((b) => b.id === farId);
+    const nextIdx = Math.max(0, Math.min(blocks.length - 1, (farIdx < 0 ? anchorIdx : farIdx) + dir));
+    setBlockSel(selectRange(blocks, anchorId, blocks[nextIdx].id));
+  };
+
   const isSlash = (text: string, block: Block) =>
     block.type !== 'code' && text.startsWith('/') && !text.includes('\n');
 
-  const pickMenu = (block: Block, type: MenuType) => {
+  // Пункты `/`-меню из плагинов 2.0 (group «Плагины»); необязательный проп.
+  const pluginMenuItems: MenuItem[] = (pluginSlashItems ?? []).map((it) => ({
+    id: `plugin:${it.pluginId}:${it.id}`,
+    type: `plugin:${it.pluginId}:${it.id}` as MenuType,
+    label: it.title,
+    group: 'Плагины',
+    icon: it.icon || '🧩',
+    keywords: `${it.title} ${it.hint ?? ''} ${it.pluginId} плагин plugin`.toLowerCase(),
+    description: it.hint || `Пункт плагина «${it.pluginId}»`,
+    previewTitle: it.title,
+    pluginId: it.pluginId,
+    pluginBlockType: it.blockType,
+  }));
+
+  // Сниппеты в `/`-меню: выбор разворачивает блоки сниппета вместо текущего блока.
+  const snippetMenuItems: MenuItem[] = activeSnippets.map((sn) => ({
+    id: `snippet:${sn.id}`,
+    type: `snippet:${sn.id}` as MenuType,
+    label: sn.name,
+    group: 'Сниппеты',
+    icon: '📋',
+    keywords: `${sn.name} ${sn.hint ?? ''} ${sn.category} ${(sn.tags ?? []).join(' ')} сниппет snippet`.toLowerCase(),
+    description: sn.hint || sn.category || 'Вставить сниппет',
+    previewTitle: sn.name,
+    snippetId: sn.id,
+  }));
+  const extraMenuItems = [...snippetMenuItems, ...pluginMenuItems];
+
+  const pickMenu = (block: Block, item: MenuItem) => {
     setMenu(null);
     const idx = blocks.findIndex((b) => b.id === block.id);
+    let type: MenuType = item.type;
+
+    // Пункт сниппета: заменить блок на развёрнутые блоки сниппета.
+    if (typeof type === 'string' && type.startsWith('snippet:')) {
+      const sn = activeSnippets.find((s) => `snippet:${s.id}` === type);
+      if (!sn) return;
+      const rendered = renderSnippet(sn, { now: new Date(), title: page.title, vars: {} });
+      if (rendered.length === 0) return;
+      const next = [...blocks.slice(0, Math.max(0, idx)), ...rendered, ...blocks.slice(Math.max(0, idx) + 1)];
+      setBlocks(next);
+      const last = rendered[rendered.length - 1];
+      setPending({ id: last.id, at: 'end' });
+      onToast?.(`Сниппет «${sn.name}» вставлен`, 'success');
+      return;
+    }
+
+    // Пункт плагина: создать блок запрошенного типа либо абзац-заглушку.
+    if (typeof type === 'string' && type.startsWith('plugin:')) {
+      const requested = (item.pluginBlockType ?? '').trim();
+      if (requested && KNOWN_BLOCK_TYPES.has(requested)) {
+        type = requested as MenuType;
+      } else {
+        updateBlock(block.id, { type: 'p', text: '', caption: undefined, src: undefined });
+        const who = item.pluginId ? ` плагина ${item.pluginId}` : '';
+        onToast?.(
+          requested
+            ? `Тип блока «${requested}»${who} пока не поддерживается — вставлен абзац`
+            : `Пункт плагина${who}: «${item.label}» — вставлен абзац`,
+          'info',
+        );
+        setPending({ id: block.id, at: 'end' });
+        return;
+      }
+    }
 
     if (type === 'action:date' || type === 'action:time' || type === 'action:datetime') {
       const now = new Date();
@@ -906,8 +1643,8 @@ export function BlockEditor({
       return;
     }
 
-    if (type === 'columns-2' || type === 'columns-3' || type === 'columns-4') {
-      const n = type === 'columns-2' ? 2 : type === 'columns-3' ? 3 : 4;
+    if (type === 'columns-2' || type === 'columns-3' || type === 'columns-4' || type === 'columns') {
+      const n = type === 'columns-2' ? 2 : type === 'columns-3' ? 3 : type === 'columns-4' ? 4 : 2;
       updateBlock(block.id, {
         type: 'columns',
         text: serializeColumns(createColumnsModel(n)),
@@ -1094,6 +1831,17 @@ export function BlockEditor({
     reader.readAsDataURL(file);
   };
 
+  /** Вставка обычного текста в текущую позицию contenteditable (Ctrl+Shift+V и блок кода). */
+  const pastePlainAtSelection = (block: Block, el: HTMLElement, text: string) => {
+    const current = block.text ?? '';
+    const { start, end } = selectionOffsets(el);
+    const from = Math.min(start, current.length);
+    const to = Math.min(Math.max(end, from), current.length);
+    const pasted = text.replace(/\r\n?/g, '\n');
+    updateBlock(block.id, { text: current.slice(0, from) + pasted + current.slice(to) });
+    setPending({ id: block.id, at: 'end', offset: from + pasted.length });
+  };
+
   const handlePaste = (
     block: Block,
     index: number,
@@ -1111,21 +1859,98 @@ export function BlockEditor({
       insertFileBlock(attFile, index);
       return;
     }
-    const text = e.clipboardData?.getData('text/plain') ?? '';
-    if (!text.includes('\n')) return; // одиночная строка — обычная вставка
+    const cd = e.clipboardData;
+    const plain = cd?.getData('text/plain') ?? '';
+    const html = cd?.getData('text/html') ?? '';
+    if (block.type === 'code') {
+      // В блок кода многострочный текст вставляем как код в текущую позицию,
+      // не разбирая его на markdown-блоки.
+      if (!plain) return;
+      e.preventDefault();
+      pastePlainAtSelection(block, e.currentTarget, plain);
+      return;
+    }
+    // Ctrl+Shift+V — «вставить как текст»: без разбора HTML/таблиц/markdown.
+    const pasteShift = (e as unknown as { shiftKey?: boolean }).shiftKey === true;
+    const asPlain = pasteShift || pastePlainRef.current;
+    pastePlainRef.current = false;
+    if (asPlain) {
+      if (!plain) return;
+      e.preventDefault();
+      pastePlainAtSelection(block, e.currentTarget, plain);
+      return;
+    }
+    if (!plain && !html) return;
+
+    type SmartResult = ReturnType<typeof smartPasteToBlocks>;
+    const tryDetect = (text: string, mime: string): SmartResult | null => {
+      if (!text) return null;
+      const res = smartPasteToBlocks(text, { mime });
+      return res.blocks.length && res.kind !== 'empty' ? res : null;
+    };
+
+    // 1) Явные форматы из text/plain (URL, JSON, TSV/CSV, data-картинка) — приоритетнее HTML.
+    let smart: SmartResult | null = null;
+    if (plain) {
+      const p = tryDetect(plain, '');
+      if (p && (p.kind === 'url' || p.kind === 'json' || p.kind === 'table' || p.kind === 'image')) {
+        smart = p;
+      }
+    }
+    // 2) Богатый HTML → Markdown.
+    if (!smart && html) smart = tryDetect(html, 'text/html');
+    // 3) Обычный текст (markdown или строки).
+    if (!smart && plain) smart = tryDetect(plain, '');
+
+    if (!smart) {
+      // Прежнее поведение: одиночная строка — стандартная вставка, многострочный markdown — блоками.
+      if (!plain.includes('\n')) return;
+      e.preventDefault();
+      const parsed = parseMarkdown(plain);
+      if (!parsed.length) return;
+      const keepCurrent = (block.text ?? '').trim() !== '';
+      const next = [
+        ...blocks.slice(0, index),
+        ...(keepCurrent ? [block] : []),
+        ...parsed,
+        ...blocks.slice(index + 1),
+      ];
+      setBlocks(next);
+      const last = parsed[parsed.length - 1];
+      setPending({ id: last.id, at: 'end' });
+      return;
+    }
+
+    const first = smart.blocks[0];
+    const blockLevelKind = ['url', 'json', 'table', 'image'].includes(smart.kind);
+
+    // Одиночный простой абзац (HTML→Markdown-строка, markdown-строка) — вставляем инлайн в позицию курсора.
+    if (
+      !blockLevelKind &&
+      smart.blocks.length === 1 &&
+      first.type === 'p' &&
+      !first.text.includes('\n')
+    ) {
+      if (smart.kind === 'text' && plain && !plain.includes('\n')) return; // как раньше: обычный текст
+      if (smart.kind === 'html' && plain && first.text.trim() === plain.trim()) return; // простой текстовый HTML
+      e.preventDefault();
+      pastePlainAtSelection(block, e.currentTarget, first.text);
+      return;
+    }
+
+    // Блочная вставка через pasteBlocks: пустой абзац заменяется, иначе блоки вставляются после текущего.
     e.preventDefault();
-    const parsed = parseMarkdown(text);
-    if (!parsed.length) return;
-    const keepCurrent = (block.text ?? '').trim() !== '';
-    const next = [
-      ...blocks.slice(0, index),
-      ...(keepCurrent ? [block] : []),
-      ...parsed,
-      ...blocks.slice(index + 1),
-    ];
-    setBlocks(next);
-    const last = parsed[parsed.length - 1];
-    setPending({ id: last.id, at: 'end' });
+    const currentEmpty = block.type === 'p' && (block.text ?? '').trim() === '';
+    const base = currentEmpty
+      ? [...blocks.slice(0, index), ...blocks.slice(index + 1)]
+      : blocks;
+    const insertIndex = currentEmpty ? index : index + 1;
+    const res = pasteBlocks(base, smart.blocks, { index: insertIndex, select: false });
+    setBlocks(res.blocks);
+    setBlockSel(EMPTY_SELECTION);
+    if (res.caret) {
+      setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
+    }
   };
 
   const handleKeyDown = (
@@ -1133,6 +1958,13 @@ export function BlockEditor({
     index: number,
     e: JSX.TargetedKeyboardEvent<HTMLDivElement>,
   ) => {
+    // Ctrl+Shift+V — «вставить как текст»: помечаем для ближайшего события paste.
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
+      pastePlainRef.current = true;
+      window.setTimeout(() => {
+        pastePlainRef.current = false;
+      }, 800);
+    }
     if (suggest && suggest.blockId === block.id) {
       const items = suggestItems(suggest);
       if (e.key === 'Escape') {
@@ -1162,16 +1994,43 @@ export function BlockEditor({
       }
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
-        const len = Math.max(1, filterMenu(menu.query).length);
+        const len = Math.max(1, filterMenu(menu.query, extraMenuItems).length);
         const dir = e.key === 'ArrowDown' ? 1 : -1;
         setMenu({ ...menu, active: (menu.active + dir + len) % len });
         return;
       }
       if (e.key === 'Enter') {
         e.preventDefault();
-        const filtered = filterMenu(menu.query);
+        const filtered = filterMenu(menu.query, extraMenuItems);
         const choice = filtered[menu.active] ?? filtered[0];
-        if (choice) pickMenu(block, choice.type);
+        if (choice) pickMenu(block, choice);
+        return;
+      }
+    }
+
+    // Блок кода: Tab/Shift+Tab, Enter с отступом, автопары, пропуск закрывающих.
+    if (block.type === 'code') {
+      const el = e.currentTarget;
+      const { start, end } = selectionOffsets(el);
+      const res = codeKeyEdit({
+        key: e.key,
+        text: block.text ?? '',
+        start,
+        end,
+        shift: e.shiftKey,
+        ctrl: e.ctrlKey,
+        meta: e.metaKey,
+        alt: e.altKey,
+        composing: e.isComposing,
+      });
+      if (res) {
+        e.preventDefault();
+        if (res.kind === 'edit') {
+          updateBlock(block.id, { text: res.text });
+          setPending({ id: block.id, at: 'end', offset: res.caret });
+        } else if (res.kind === 'move') {
+          setPending({ id: block.id, at: 'end', offset: res.caret });
+        }
         return;
       }
     }
@@ -1179,40 +2038,33 @@ export function BlockEditor({
     if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
       e.preventDefault();
       const offset = caretOffset(e.currentTarget);
-      const listTypes: BlockType[] = ['bullets', 'ordered', 'todo'];
-      if (listTypes.includes(block.type) && (block.text ?? '').trim() === '') {
-        updateBlock(block.id, { type: 'p' });
-        return;
+      const res = handleEnter(blocks, block.id, offset);
+      if (!res.handled) return;
+      let nextBlocks = res.blocks;
+      // Цитата/callout: правая часть после разделения становится обычным абзацем (как раньше).
+      if ((block.type === 'quote' || block.type === 'callout') && res.caret && res.caret.blockId !== block.id) {
+        const rightId = res.caret.blockId;
+        nextBlocks = nextBlocks.map((b) =>
+          b.id === rightId ? { ...b, type: 'p' as BlockType } : b,
+        );
       }
-      const { left, right } = splitBlock(block, offset);
-      let rightBlock = right;
-      if (['h1', 'h2', 'h3', 'quote', 'callout'].includes(block.type)) {
-        rightBlock = { ...right, type: 'p' };
-      }
-      setBlocks([
-        ...blocks.slice(0, index),
-        left,
-        rightBlock,
-        ...blocks.slice(index + 1),
-      ]);
-      setPending({ id: rightBlock.id, at: 'start' });
+      setBlocks(nextBlocks);
+      setBlockSel(EMPTY_SELECTION);
+      if (res.caret) setPending({ id: res.caret.blockId, at: 'start', offset: res.caret.offset });
       return;
     }
 
     if (e.key === 'Backspace') {
-      const offset = caretOffset(e.currentTarget);
-      if (offset === 0) {
-        if (block.type !== 'p') {
+      // В режиме мультивыбора Backspace удаляет выбранные блоки (обрабатывается ниже, на window).
+      if (blockSelection.ids.length > 0) return;
+      const { start, end } = selectionOffsets(e.currentTarget);
+      if (start === 0 && end === 0) {
+        const res = handleBackspace(blocks, block.id, 0);
+        if (res.handled) {
           e.preventDefault();
-          updateBlock(block.id, { type: 'p' });
-          return;
-        }
-        if (index > 0) {
-          e.preventDefault();
-          const prev = blocks[index - 1];
-          const merged = mergeBlocks(prev, block);
-          setBlocks([...blocks.slice(0, index - 1), merged, ...blocks.slice(index + 1)]);
-          setPending({ id: prev.id, at: 'end' });
+          setBlocks(res.blocks);
+          setBlockSel(EMPTY_SELECTION);
+          if (res.caret) setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
           return;
         }
       }
@@ -1225,6 +2077,77 @@ export function BlockEditor({
       updateBlock(block.id, { indent: next });
     }
   };
+
+  // Клавиатура в режиме мультивыбора блоков (работает и когда фокус вне contenteditable).
+  useEffect(() => {
+    if (!blockSelection.ids.length) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const target = e.target as HTMLElement | null;
+      if (target && target.closest && target.closest('input, textarea, select')) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+
+      if (e.key === 'Escape' && !mod) {
+        e.preventDefault();
+        setBlockSel(EMPTY_SELECTION);
+        return;
+      }
+      if (e.shiftKey && !mod && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        extendBlockSelection(e.key === 'ArrowDown' ? 1 : -1);
+        return;
+      }
+      if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+        e.preventDefault();
+        moveBlockSelection(e.key === 'ArrowUp' ? 'up' : 'down');
+        return;
+      }
+      if (mod && key === 'a' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        setBlockSel(selectAllBlocks(blocks));
+        return;
+      }
+      if (mod && key === 'v' && e.shiftKey) {
+        pastePlainRef.current = true;
+        window.setTimeout(() => {
+          pastePlainRef.current = false;
+        }, 800);
+        return;
+      }
+
+      const textSel = window.getSelection();
+      const inEditable = !!target?.closest?.('.block__text');
+      const hasTextSelection =
+        !!textSel && !textSel.isCollapsed && textSel.toString().length > 0 && inEditable;
+
+      if (mod && key === 'c' && !e.shiftKey) {
+        if (hasTextSelection) return;
+        e.preventDefault();
+        copyBlockSelection();
+        return;
+      }
+      if (mod && key === 'x' && !e.shiftKey) {
+        if (hasTextSelection) return;
+        e.preventDefault();
+        cutBlockSelection();
+        return;
+      }
+      if (mod && key === 'v' && !e.shiftKey) {
+        if (!clipBlocks.length) return;
+        e.preventDefault();
+        pasteBlockClipboard();
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) {
+        if (hasTextSelection) return;
+        e.preventDefault();
+        deleteBlockSelection();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [blockSelection, blocks, clipBlocks, page]);
 
   const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
     const files = Array.from(e.dataTransfer?.files ?? []);
@@ -1430,7 +2353,95 @@ export function BlockEditor({
     if (idx < 0) return [];
     const b = blocks[idx];
     const close = () => setBlockMenu(null);
+
+    // Правая кнопка на блоке из мультивыбора — групповые операции над выбранными.
+    if (blockSelection.ids.length > 1 && blockSelection.ids.includes(b.id)) {
+      const count = blockSelection.ids.length;
+      return [
+        {
+          label: `Копировать выбранные (${count})`,
+          onClick: () => {
+            copyBlockSelection();
+            close();
+          },
+        },
+        {
+          label: `Вырезать выбранные (${count})`,
+          onClick: () => {
+            cutBlockSelection();
+            close();
+          },
+        },
+        {
+          label: 'Вставить после выбранных',
+          disabled: !clipBlocks.length,
+          onClick: () => {
+            pasteBlockClipboard();
+            close();
+          },
+        },
+        {
+          label: `Удалить выбранные (${count})`,
+          danger: true,
+          onClick: () => {
+            deleteBlockSelection();
+            close();
+          },
+        },
+        {
+          label: 'Переместить выбранные вверх',
+          onClick: () => {
+            moveBlockSelection('up');
+            close();
+          },
+        },
+        {
+          label: 'Переместить выбранные вниз',
+          onClick: () => {
+            moveBlockSelection('down');
+            close();
+          },
+        },
+        {
+          label: 'Свернуть выбранные',
+          onClick: () => {
+            collapseBlockSelection();
+            close();
+          },
+        },
+        {
+          label: 'Развернуть выбранные',
+          onClick: () => {
+            expandBlockSelection();
+            close();
+          },
+        },
+        {
+          label: `Сохранить выбранные как сниппет (${count})`,
+          onClick: () => {
+            const selected = blocks.filter((x) => blockSelection.ids.includes(x.id));
+            openSnippets(selected);
+            close();
+          },
+        },
+        {
+          label: 'Снять выделение',
+          onClick: () => {
+            setBlockSel(EMPTY_SELECTION);
+            close();
+          },
+        },
+      ];
+    }
+
     const items: CtxItem[] = [
+      {
+        label: 'Сохранить как сниппет…',
+        onClick: () => {
+          openSnippets([b]);
+          close();
+        },
+      },
       {
         label: 'Дублировать блок',
         onClick: () => {
@@ -1644,6 +2655,15 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
+          title="Сниппеты: создать/редактировать библиотеку"
+          aria-label="Сниппеты"
+          onClick={() => openSnippets()}
+        >
+          <Icon name="list" />
+        </button>
+        <button
+          type="button"
+          class="editor__icon"
           title="История версий"
           aria-label="История версий"
           onClick={onHistory}
@@ -1848,12 +2868,40 @@ export function BlockEditor({
             />
             Учитывать регистр
           </label>
-          <span class="findbar__count">
-            {!findQuery
-              ? 'Введите запрос'
-              : matches.length
-                ? `${activeMatch + 1} из ${matches.length}`
-                : 'Нет совпадений'}
+          <label class="findbar__check" title="Регулярное выражение (JavaScript)">
+            <input
+              type="checkbox"
+              checked={findRegex}
+              onChange={(e) => {
+                setFindRegex(e.currentTarget.checked);
+                setFindIndex(0);
+              }}
+            />
+            regex
+          </label>
+          <label class="findbar__check" title="Только целые слова">
+            <input
+              type="checkbox"
+              checked={findWhole}
+              onChange={(e) => {
+                setFindWhole(e.currentTarget.checked);
+                setFindIndex(0);
+              }}
+            />
+            Слово целиком
+          </label>
+          <span
+            class="findbar__count"
+            style={findError ? { color: 'var(--hn-danger, #c0392b)' } : undefined}
+            title={findError ?? undefined}
+          >
+            {findError
+              ? `Ошибка regex: ${findError}`
+              : !findQuery
+                ? 'Введите запрос'
+                : matches.length
+                  ? `${activeMatch + 1} из ${matches.length}`
+                  : 'Нет совпадений'}
           </span>
           <button
             type="button"
@@ -1881,6 +2929,96 @@ export function BlockEditor({
         </div>
       )}
 
+      {!preview && blockSelection.ids.length > 0 && (
+        <div class="findbar blocksel-bar" role="toolbar" aria-label="Действия с выбранными блоками">
+          <span class="findbar__count">Выбрано блоков: {blockSelection.ids.length}</span>
+          <button type="button" class="findbar__btn" onClick={() => copyBlockSelection()}>
+            Копировать
+          </button>
+          <button type="button" class="findbar__btn" onClick={cutBlockSelection}>
+            Вырезать
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            disabled={!clipBlocks.length}
+            onClick={() => pasteBlockClipboard()}
+          >
+            Вставить
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Удалить выбранные блоки (Delete)"
+            onClick={deleteBlockSelection}
+          >
+            Удалить
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Переместить выбранные вверх (Alt+↑)"
+            onClick={() => moveBlockSelection('up')}
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Переместить выбранные вниз (Alt+↓)"
+            onClick={() => moveBlockSelection('down')}
+          >
+            ↓
+          </button>
+          <select
+            class="findbar__btn"
+            aria-label="Преобразовать выбранные блоки"
+            title="Преобразовать тип выбранных блоков"
+            value=""
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              if (v && KNOWN_BLOCK_TYPES.has(v)) turnBlockSelection(v as BlockType);
+            }}
+          >
+            <option value="">Преобразовать…</option>
+            <option value="p">Текст</option>
+            <option value="h1">Заголовок 1</option>
+            <option value="h2">Заголовок 2</option>
+            <option value="h3">Заголовок 3</option>
+            <option value="bullets">Список</option>
+            <option value="ordered">Нумерованный список</option>
+            <option value="todo">Задача</option>
+            <option value="quote">Цитата</option>
+            <option value="callout">Заметка (callout)</option>
+            <option value="code">Код</option>
+          </select>
+          <button type="button" class="findbar__btn" onClick={collapseBlockSelection}>
+            Свернуть
+          </button>
+          <button type="button" class="findbar__btn" onClick={expandBlockSelection}>
+            Развернуть
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Сохранить выбранные блоки как сниппет"
+            onClick={() =>
+              openSnippets(blocks.filter((x) => blockSelection.ids.includes(x.id)))
+            }
+          >
+            В сниппет
+          </button>
+          <button
+            type="button"
+            class="findbar__btn"
+            title="Снять выделение (Esc)"
+            onClick={() => setBlockSel(EMPTY_SELECTION)}
+          >
+            Снять
+          </button>
+        </div>
+      )}
+
       {preview ? (
         <div
           ref={previewRef}
@@ -1902,14 +3040,24 @@ export function BlockEditor({
           {blocks.map((block, index) => {
             if (hiddenIds.has(block.id)) return null;
             const isThin = THIN_BLOCKS.includes(block.type);
+            const selected = blockSelection.ids.includes(block.id);
+            const isCollapsedHere = collapsed.has(block.id) && headingLevel(block.type) === 0;
             const rowClass = [
               'block',
               `block--${block.type}`,
               block.type === 'callout' && block.caption ? `block--callout-${block.caption}` : '',
               block.indent ? `block--indent-${block.indent}` : '',
+              selected ? 'block--selected' : '',
             ]
               .filter(Boolean)
               .join(' ');
+            const rowStyle: JSX.CSSProperties = {};
+            if (block.indent) rowStyle.marginLeft = `${block.indent * 20}px`;
+            if (selected) {
+              rowStyle.background = 'color-mix(in srgb, var(--ws-accent, #4f6ef7) 12%, transparent)';
+              rowStyle.boxShadow = 'inset 3px 0 0 var(--ws-accent, #4f6ef7)';
+              rowStyle.borderRadius = '6px';
+            }
 
             const embedMatch = pages ? EMBED_FULL_RE.exec((block.text ?? '').trim()) : null;
             const embedPage =
@@ -1921,7 +3069,42 @@ export function BlockEditor({
               <div
                 key={block.id}
                 class={rowClass}
-                style={block.indent ? { marginLeft: `${block.indent * 20}px` } : undefined}
+                style={Object.keys(rowStyle).length ? rowStyle : undefined}
+                onMouseDown={(e) => {
+                  const target = e.target as HTMLElement | null;
+                  if (!target) return;
+                  const control = target.closest(
+                    'input, textarea, select, button, a, .table-block, .db, .sketch, .block__embed, .mention-menu, .slash-menu, .blocksel-bar',
+                  );
+                  const editable = target.closest('.block__text');
+                  const isHandle = !!target.closest('.block__handle');
+                  if ((e.ctrlKey || e.metaKey) && !e.altKey && !control) {
+                    e.preventDefault();
+                    setBlockSel((prev) => toggleSelect(blocks, prev, block.id));
+                    return;
+                  }
+                  if (
+                    e.shiftKey &&
+                    !e.altKey &&
+                    !e.ctrlKey &&
+                    !e.metaKey &&
+                    !control &&
+                    blockSelection.anchor
+                  ) {
+                    e.preventDefault();
+                    setBlockSel((prev) =>
+                      selectRange(blocks, prev.anchor ?? block.id, block.id),
+                    );
+                    return;
+                  }
+                  if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                    if (editable || control) {
+                      if (blockSelection.ids.length) setBlockSel(EMPTY_SELECTION);
+                    } else if (!isHandle) {
+                      setBlockSel(selectSingle(blocks, block.id));
+                    }
+                  }
+                }}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => dropOn(block.id, e)}
                 onContextMenu={(e) => {
@@ -1932,8 +3115,13 @@ export function BlockEditor({
                 <span
                   class="block__handle"
                   draggable
-                  title="Перетащить · клик — меню блока"
+                  title="Перетащить · клик — меню блока · Ctrl/Shift+клик — выделение"
                   onClick={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.shiftKey) {
+                      e.stopPropagation();
+                      return;
+                    }
+                    setBlockSel(selectSingle(blocks, block.id));
                     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     setBlockMenu({ x: r.left, y: r.bottom + 4, blockId: block.id });
                   }}
@@ -1972,6 +3160,25 @@ export function BlockEditor({
                 {block.type === 'bullets' && <span class="block__marker">•</span>}
                 {block.type === 'ordered' && <span class="block__marker">{numbers.get(block.id)}.</span>}
 
+                {isCollapsedHere && (
+                  <div
+                    class="block__hint"
+                    style={{ cursor: 'pointer', flex: '1 1 auto' }}
+                    title="Нажмите, чтобы развернуть блок"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleFold(block.id);
+                    }}
+                  >
+                    ▸{' '}
+                    {((block.text || block.caption || block.src || '').replace(/\s+/g, ' ').trim() ||
+                      `Блок «${block.type}»`).slice(0, 90)}{' '}
+                    — свёрнуто
+                  </div>
+                )}
+
+                {!isCollapsedHere && (
+                  <>
                 {block.type === 'divider' && <hr class="block__hr" />}
 
                 {block.type === 'canvas' && (
@@ -2060,6 +3267,19 @@ export function BlockEditor({
                     text={block.text ?? ''}
                     onChange={(t) => updateBlock(block.id, { text: t })}
                   />
+                ) : block.type === 'code' ? (
+                  <CodeBlock
+                    block={block}
+                    wrap={codeWrap}
+                    numbers={codeNumbers}
+                    onToggleWrap={toggleCodeWrap}
+                    onToggleNumbers={toggleCodeNumbers}
+                    onPatch={(patch) => updateBlock(block.id, patch)}
+                    onToast={onToast}
+                    onInput={(text, caret) => handleInput(block, text, caret)}
+                    onKeyDown={(e) => handleKeyDown(block, index, e)}
+                    onPaste={(e) => handlePaste(block, index, e)}
+                  />
                 ) : (
                   !isThin &&
                   !CUSTOM_BLOCKS.includes(block.type) && (
@@ -2098,15 +3318,18 @@ export function BlockEditor({
                     />
                   </div>
                 )}
+                  </>
+                )}
 
                 {menu && menu.blockId === block.id && (
                   <SlashMenu
                     query={menu.query}
                     active={menu.active}
+                    extraItems={extraMenuItems}
                     onHover={(i) =>
                       setMenu((m) => (m && m.blockId === block.id ? { ...m, active: i } : m))
                     }
-                    onPick={(type) => pickMenu(block, type)}
+                    onPick={(item) => pickMenu(block, item)}
                   />
                 )}
 
@@ -2303,6 +3526,15 @@ export function BlockEditor({
           onClose={() => setBlockMenu(null)}
         />
       )}
+
+      <SnippetsDialog
+        open={snippetsOpen}
+        snippets={activeSnippets}
+        sourceBlocks={snippetsSeed}
+        onClose={() => setSnippetsOpen(false)}
+        onChange={updateSnippets}
+        onToast={onToast}
+      />
     </div>
   );
 }

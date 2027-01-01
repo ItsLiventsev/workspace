@@ -11,6 +11,7 @@ import {
   getAiAction,
   isAiConfigured,
   runChat,
+  runChatStream,
   testAiConnection,
 } from './ai';
 import type { AiSettings, ChatMessage } from './ai';
@@ -221,6 +222,241 @@ describe('runChat', () => {
       return fakeResponse(200, '{}');
     }) as unknown as typeof fetch;
     const r = await runChat(settings({ model: '' }), messages, fetchImpl);
+    expect(called).toBe(false);
+    expect(r).toEqual({ ok: false, content: '', error: 'Не задана модель' });
+  });
+});
+
+function streamResponse(chunks: string[], opts: { contentType?: string; status?: number; statusText?: string } = {}): Response {
+  const encoder = new TextEncoder();
+  const status = opts.status ?? 200;
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    statusText: opts.statusText ?? '',
+    headers: new Headers({ 'content-type': opts.contentType ?? 'text/event-stream' }),
+    body,
+    text: async () => chunks.join(''),
+  } as unknown as Response;
+}
+
+describe('buildChatRequest: режим потокового ответа', () => {
+  const messages: ChatMessage[] = [{ role: 'user', content: 'привет' }];
+
+  it('без опции stream не добавляет поле stream', () => {
+    const body = JSON.parse(buildChatRequest(settings(), messages).init.body);
+    expect('stream' in body).toBe(false);
+  });
+
+  it('с stream: true добавляет stream: true', () => {
+    const body = JSON.parse(buildChatRequest(settings(), messages, { stream: true }).init.body);
+    expect(body.stream).toBe(true);
+  });
+});
+
+describe('runChatStream (SSE и fallback)', () => {
+  const messages: ChatMessage[] = [{ role: 'user', content: 'привет' }];
+
+  it('собирает потоковые дельты, вызывает onDelta и возвращает полный текст', async () => {
+    let sentBody = '';
+    let acceptHeader: string | undefined;
+    const fetchImpl = (async (_url: string, init?: RequestInit) => {
+      sentBody = String(init?.body ?? '');
+      acceptHeader = (init?.headers as Record<string, string>)?.Accept;
+      return streamResponse([
+        'data: {"choices":[{"delta":{"content":"При"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"вет"}}]}\n\n',
+        'data: [DONE]\n\n',
+      ]);
+    }) as unknown as typeof fetch;
+    const deltas: Array<[string, string]> = [];
+    const r = await runChatStream(settings(), messages, {
+      fetchImpl,
+      onDelta: (delta, full) => deltas.push([delta, full]),
+    });
+    expect(r).toEqual({ ok: true, content: 'Привет' });
+    expect(deltas).toEqual([
+      ['При', 'При'],
+      ['вет', 'Привет'],
+    ]);
+    expect(JSON.parse(sentBody).stream).toBe(true);
+    expect(acceptHeader).toBe('text/event-stream');
+  });
+
+  it('склеивает событие, разорванное между чанками, и пропускает служебные чанки', async () => {
+    const fetchImpl = (async () =>
+      streamResponse([
+        'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n',
+        'data: {"choices":[{"delta":{"content":"Hello"',
+        '}}]}\n\ndata: {"choices":[{"delta":{"content":" world"}}]}\n\n',
+      ])) as unknown as typeof fetch;
+    const deltas: string[] = [];
+    const r = await runChatStream(settings(), messages, { fetchImpl, onDelta: (d) => deltas.push(d) });
+    expect(r).toEqual({ ok: true, content: 'Hello world' });
+    expect(deltas).toEqual(['Hello', ' world']);
+  });
+
+  it('делает fallback на обычный JSON, если сервер вернул application/json', async () => {
+    const fetchImpl = (async () =>
+      streamResponse(
+        [JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Обычный ответ' } }] })],
+        { contentType: 'application/json; charset=utf-8' },
+      )) as unknown as typeof fetch;
+    const deltas: Array<[string, string]> = [];
+    const r = await runChatStream(settings(), messages, {
+      fetchImpl,
+      onDelta: (delta, full) => deltas.push([delta, full]),
+    });
+    expect(r).toEqual({ ok: true, content: 'Обычный ответ' });
+    expect(deltas).toEqual([['Обычный ответ', 'Обычный ответ']]);
+  });
+
+  it('fallback на JSON при неизвестном content-type и отсутствии SSE-событий', async () => {
+    const fetchImpl = (async () =>
+      streamResponse(
+        [JSON.stringify({ choices: [{ message: { content: 'Без event-stream' } }] })],
+        { contentType: 'text/plain' },
+      )) as unknown as typeof fetch;
+    const deltas: string[] = [];
+    const r = await runChatStream(settings(), messages, {
+      fetchImpl,
+      onDelta: (d) => deltas.push(d),
+    });
+    expect(r).toEqual({ ok: true, content: 'Без event-stream' });
+    expect(deltas).toEqual(['Без event-stream']);
+  });
+
+  it('fallback на JSON, если у Response нет тела-потока', async () => {
+    const fetchImpl = (async () =>
+      fakeResponse(200, JSON.stringify({ choices: [{ message: { content: 'Только text()' } }] }))) as unknown as typeof fetch;
+    const deltas: string[] = [];
+    const r = await runChatStream(settings(), messages, {
+      fetchImpl,
+      onDelta: (d) => deltas.push(d),
+    });
+    expect(r).toEqual({ ok: true, content: 'Только text()' });
+    expect(deltas).toEqual(['Только text()']);
+  });
+
+  it('читает SSE из text(), если getReader недоступен', async () => {
+    const fetchImpl = (async () =>
+      fakeResponse(
+        200,
+        'data: {"choices":[{"delta":{"content":"раз"}}]}\n\ndata: {"choices":[{"delta":{"content":" два"}}]}\n\ndata: [DONE]\n\n',
+      )) as unknown as typeof fetch;
+    const r = await runChatStream(settings(), messages, { fetchImpl });
+    expect(r).toEqual({ ok: true, content: 'раз два' });
+  });
+
+  it('отдаёт ошибку HTTP с сообщением из JSON', async () => {
+    const fetchImpl = (async () =>
+      fakeResponse(401, JSON.stringify({ error: { message: 'Invalid API key' } }), 'Unauthorized')) as unknown as typeof fetch;
+    const r = await runChatStream(settings(), messages, { fetchImpl });
+    expect(r).toEqual({ ok: false, content: '', error: 'HTTP 401: Invalid API key' });
+  });
+
+  it('возвращает «Запрос отменён» при AbortError до получения ответа', async () => {
+    const fetchImpl = (async () => {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      throw err;
+    }) as unknown as typeof fetch;
+    const ctrl = new AbortController();
+    const r = await runChatStream(settings(), messages, { fetchImpl, signal: ctrl.signal });
+    expect(r).toEqual({ ok: false, content: '', error: 'Запрос отменён' });
+  });
+
+  it('отмена посреди потока возвращает накопленный текст и ошибку отмены', async () => {
+    const encoder = new TextEncoder();
+    const ctrl = new AbortController();
+    let step = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (step === 0) {
+          step += 1;
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Часть"}}]}\n\n'));
+        } else {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          controller.error(err);
+        }
+      },
+    });
+    const res = {
+      ok: true,
+      status: 200,
+      statusText: '',
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body,
+      text: async () => '',
+    } as unknown as Response;
+    const fetchImpl = (async () => res) as unknown as typeof fetch;
+    const r = await runChatStream(settings(), messages, {
+      fetchImpl,
+      signal: ctrl.signal,
+      onDelta: () => ctrl.abort(),
+    });
+    expect(r).toEqual({ ok: false, content: 'Часть', error: 'Запрос отменён' });
+  });
+
+  it('при ошибке стрима без полученного текста пробует fallback на JSON', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.error(new Error('stream broke'));
+      },
+    });
+    const res = {
+      ok: true,
+      status: 200,
+      statusText: '',
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body,
+      text: async () => JSON.stringify({ choices: [{ message: { content: 'JSON после сбоя' } }] }),
+    } as unknown as Response;
+    const fetchImpl = (async () => res) as unknown as typeof fetch;
+    const r = await runChatStream(settings(), messages, { fetchImpl });
+    expect(r).toEqual({ ok: true, content: 'JSON после сбоя' });
+  });
+
+  it('ошибка стрима при уже полученных дельтах возвращает накопленный текст', async () => {
+    const encoder = new TextEncoder();
+    let step = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (step === 0) {
+          step += 1;
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"Уже есть"}}]}\n\n'));
+        } else {
+          controller.error(new Error('network reset'));
+        }
+      },
+    });
+    const res = {
+      ok: true,
+      status: 200,
+      statusText: '',
+      headers: new Headers({ 'content-type': 'text/event-stream' }),
+      body,
+      text: async () => '',
+    } as unknown as Response;
+    const fetchImpl = (async () => res) as unknown as typeof fetch;
+    const r = await runChatStream(settings(), messages, { fetchImpl });
+    expect(r).toEqual({ ok: true, content: 'Уже есть' });
+  });
+
+  it('без конфигурации не вызывает fetch', async () => {
+    let called = false;
+    const fetchImpl = (async () => {
+      called = true;
+      return streamResponse([]);
+    }) as unknown as typeof fetch;
+    const r = await runChatStream(settings({ model: '' }), messages, { fetchImpl });
     expect(called).toBe(false);
     expect(r).toEqual({ ok: false, content: '', error: 'Не задана модель' });
   });

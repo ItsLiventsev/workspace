@@ -122,6 +122,55 @@ const CORPUS: { name: string; md: string }[] = [
     ].join('\n'),
   },
   {
+    name: 'языки кода в fence и особые fence без языка',
+    md: [
+      '---',
+      'title: "Код с языками"',
+      'icon: ""',
+      'tags: []',
+      '---',
+      '',
+      '```js',
+      'const x = 1;',
+      'console.log(x);',
+      '```',
+      '',
+      '```python',
+      'def hello(name):',
+      '    return f"Привет, {name}!"',
+      '```',
+      '',
+      '```tsx',
+      'const App = () => <div>ok</div>;',
+      '```',
+      '',
+      '```sql',
+      'SELECT id FROM users WHERE active = true;',
+      '```',
+      '',
+      '```mermaid',
+      'graph TD',
+      '  A --> B',
+      '```',
+      '',
+      '```math',
+      'x^2 + y^2 = z^2',
+      '```',
+      '',
+      '```metric',
+      '{"title":"CPU","value":42,"unit":"%"}',
+      '```',
+      '',
+      '```itsnotes-db',
+      '{"name":"Задачи","properties":[],"rows":[]}',
+      '```',
+      '',
+      '```itsnotes-columns',
+      '{"columns":["слева","справа"]}',
+      '```',
+    ].join('\n'),
+  },
+  {
     name: 'экранированные символы и пустые строки',
     md: [
       '---',
@@ -162,6 +211,10 @@ describe('roundtrip .md: serialize → parse → serialize', () => {
       expect(second.blocks.map((b) => b.indent ?? 0)).toEqual(first.blocks.map((b) => b.indent ?? 0));
       expect(second.blocks.map((b) => b.checked ?? false)).toEqual(
         first.blocks.map((b) => b.checked ?? false),
+      );
+      // Язык блоков кода сохраняется (включая нормализацию алиасов).
+      expect(second.blocks.map((b) => b.language ?? '')).toEqual(
+        first.blocks.map((b) => b.language ?? ''),
       );
     });
   }
@@ -213,6 +266,54 @@ describe('roundtrip .md: новые блоки', () => {
     expect(toggle.text).toContain('Скрытое содержимое');
     const back = parsePage(serializePage(p), 'n1');
     expect(serializePage(back)).toBe(serializePage(p));
+  });
+});
+
+describe('roundtrip .md: языки блоков кода', () => {
+  it('fence-языки парсятся, нормализуются и переживают serialize → parse → serialize', () => {
+    const md = CORPUS.find((c) => c.name.startsWith('языки кода'))!.md;
+    const p = parsePage(md, 'lang1');
+    const code = p.blocks.filter((b) => b.type === 'code');
+    expect(code.map((b) => b.language)).toEqual(['js', 'python', 'ts', 'sql']);
+    expect(code[0].text).toBe('const x = 1;\nconsole.log(x);');
+    // tsx нормализуется к ts и пишется обратно как ```ts.
+    const md1 = serializePage(p);
+    expect(md1).toContain('```ts\nconst App = () => <div>ok</div>;\n```');
+    expect(md1).not.toContain('```tsx');
+
+    // Особые fence не получают language и остаются своими типами.
+    const special = p.blocks.filter((b) => ['mermaid', 'math', 'metric', 'db', 'columns'].includes(b.type));
+    expect(special.map((b) => b.type)).toEqual(['mermaid', 'math', 'metric', 'db', 'columns']);
+    for (const b of special) expect(b.language).toBeUndefined();
+
+    const back = parsePage(md1, 'lang1');
+    expect(back.blocks.map((b) => b.language ?? '')).toEqual(p.blocks.map((b) => b.language ?? ''));
+    expect(serializePage(back)).toBe(md1);
+  });
+
+  it('неизвестный язык кода сохраняется как есть', () => {
+    const md = [
+      '---',
+      'title: "Rust"',
+      'icon: ""',
+      'iconColor: ""',
+      'tags: []',
+      'created: ""',
+      'edited: ""',
+      'parent: ""',
+      'pinned: false',
+      '---',
+      '',
+      '```rust',
+      'fn main() {}',
+      '```',
+    ].join('\n');
+    const p = parsePage(md, 'lang2');
+    expect(p.blocks[0].type).toBe('code');
+    expect(p.blocks[0].language).toBe('rust');
+    const md1 = serializePage(p);
+    expect(md1).toContain('```rust\nfn main() {}\n```');
+    expect(serializePage(parsePage(md1, 'lang2'))).toBe(md1);
   });
 });
 

@@ -3,14 +3,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { newId } from '../core/ids';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
+  CONNECTOR_STYLES,
   NOTE_COLORS,
   NOTE_DEFAULT_H,
   NOTE_DEFAULT_W,
   SKETCH_GRID,
   addImage,
   addItem,
+  addSketchConnector,
   alignItems,
   bringToFront,
+  connectorArrowPoints,
+  createConnector,
   createNote,
   deleteItems,
   distributeItems,
@@ -19,9 +23,12 @@ import {
   duplicateSelection,
   eraseAt,
   exportSelectionSvg,
+  findConnector,
   getBackground,
+  hitConnector,
   hitItem,
   isResizableItem,
+  itemBounds,
   layerLocked,
   layerName,
   layerOpacity,
@@ -29,8 +36,12 @@ import {
   moveItems,
   paintSelection,
   preloadImages,
+  previewConnector,
+  pruneConnectors,
+  removeSketchConnector,
   renameLayer,
   resizeItems,
+  resolvedConnectors,
   selectItems,
   selectItemsLasso,
   SELECTION_PADDING,
@@ -45,7 +56,9 @@ import {
   toSVG,
   toggleLayerVisible,
   updateItemText,
+  updateSketchConnector,
   type AlignMode,
+  type ConnectorStyle,
 } from '../core/sketch';
 import {
   RESIZE_HANDLES,
@@ -74,6 +87,7 @@ const TOOLS: { id: SketchTool; label: string; key: string }[] = [
   { id: 'rect', label: 'Прямоугольник', key: 'r' },
   { id: 'ellipse', label: 'Окружность', key: 'o' },
   { id: 'arrow', label: 'Стрелка', key: 'a' },
+  { id: 'connector', label: 'Коннектор', key: 'c' },
   { id: 'text', label: 'Текст', key: 't' },
   { id: 'note', label: 'Заметка', key: 'n' },
   { id: 'eraser', label: 'Ластик', key: 'e' },
@@ -171,6 +185,15 @@ function ToolIcon({ id }: { id: ToolIconId }) {
         <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
           <line x1="4" y1="12" x2="19" y2="12" />
           <polyline points="13 6 19 12 13 18" />
+        </svg>
+      );
+    case 'connector':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <rect x="3" y="8" width="6" height="8" rx="1.5" />
+          <rect x="15" y="8" width="6" height="8" rx="1.5" />
+          <path d="M9 12h6" />
+          <polyline points="12.5 9.5 15 12 12.5 14.5" />
         </svg>
       );
     case 'line':
@@ -566,6 +589,15 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     h?: number;
   } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectedConnector, setSelectedConnector] = useState<string | null>(null);
+  const [pendingFrom, setPendingFrom] = useState<string | null>(null);
+  const [connectorPreview, setConnectorPreview] = useState<{
+    fromId: string;
+    x: number;
+    y: number;
+    targetId: string | null;
+  } | null>(null);
+  const [connectorStyle, setConnectorStyle] = useState<ConnectorStyle>('straight');
   const [marquee, setMarquee] = useState<SketchRect | null>(null);
   const [lasso, setLasso] = useState<CanvasPoint[] | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -590,10 +622,13 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const marqueeRef = useRef<SketchRect | null>(null);
   const lassoRef = useRef<CanvasPoint[] | null>(null);
   const selectedRef = useRef<string[]>([]);
+  const selectedConnectorRef = useRef<string | null>(null);
+  const pendingFromRef = useRef<string | null>(null);
   const sketchRef = useRef(sketch);
   const copyRef = useRef<() => void>(() => {});
   const pasteRef = useRef<() => void>(() => {});
   const duplicateRef = useRef<() => void>(() => {});
+  const deleteRef = useRef<() => void>(() => {});
   const undoStackRef = useRef<Sketch[]>([]);
   const redoStackRef = useRef<Sketch[]>([]);
   const undoActionRef = useRef<() => void>(() => {});
@@ -607,16 +642,13 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
   sketchRef.current = sketch;
   selectedRef.current = selectedIds;
+  selectedConnectorRef.current = selectedConnector;
+  pendingFromRef.current = pendingFrom;
 
   const clampZoom = (z: number) => Math.max(0.1, Math.min(5, z));
   const baseScale = fill ? 1 : stageSize.w > 0 ? stageSize.w / sketch.width : 1;
   const scale = Math.max(0.05, baseScale * zoom);
   scaleRef.current = scale;
-
-  const putSelection = (ids: string[]) => {
-    selectedRef.current = ids;
-    setSelectedIds(ids);
-  };
 
   const putMarquee = (rect: SketchRect | null) => {
     marqueeRef.current = rect;
@@ -626,6 +658,39 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const putLasso = (pts: CanvasPoint[] | null) => {
     lassoRef.current = pts;
     setLasso(pts);
+  };
+
+  const putConnectorSelection = (id: string | null) => {
+    selectedConnectorRef.current = id;
+    setSelectedConnector(id);
+    if (id !== null) {
+      if (selectedRef.current.length) {
+        selectedRef.current = [];
+        setSelectedIds([]);
+      }
+      putMarquee(null);
+      putLasso(null);
+    }
+  };
+
+  const putPendingFrom = (id: string | null) => {
+    pendingFromRef.current = id;
+    setPendingFrom(id);
+    if (id === null) setConnectorPreview(null);
+  };
+
+  const cancelConnectorDraft = () => {
+    putPendingFrom(null);
+    setConnectorPreview(null);
+  };
+
+  const putSelection = (ids: string[]) => {
+    selectedRef.current = ids;
+    setSelectedIds(ids);
+    if (selectedConnectorRef.current !== null) {
+      selectedConnectorRef.current = null;
+      setSelectedConnector(null);
+    }
   };
 
   const putDraft = (d: SketchItem | null) => {
@@ -661,6 +726,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     redoStackRef.current.push(sketchRef.current);
     sketchRef.current = prev;
     putSelection([]);
+    putConnectorSelection(null);
+    putPendingFrom(null);
+    setConnectorPreview(null);
     putMarquee(null);
     putLasso(null);
     putDraft(null);
@@ -675,6 +743,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     undoStackRef.current.push(sketchRef.current);
     sketchRef.current = next;
     putSelection([]);
+    putConnectorSelection(null);
+    putPendingFrom(null);
+    setConnectorPreview(null);
     setHistoryTick((v) => v + 1);
     onChange(next);
   };
@@ -716,6 +787,22 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     const ids = selectedRef.current;
     if (ids.length) commit(paintSelection(sketchRef.current, ids, c));
   };
+
+  /** Удаляет выделенный коннектор либо выделенные объекты (с очисткой висячих коннекторов). */
+  const deleteCurrent = () => {
+    const connId = selectedConnectorRef.current;
+    if (connId) {
+      const next = removeSketchConnector(sketchRef.current, connId);
+      if (next !== sketchRef.current) commit(next);
+      putConnectorSelection(null);
+      return;
+    }
+    const ids = selectedRef.current;
+    if (!ids.length) return;
+    commit(deleteItems(sketchRef.current, ids));
+    putSelection([]);
+  };
+  deleteRef.current = deleteCurrent;
 
   useEffect(() => {
     setImageLoadListener(() => setImageTick((v) => v + 1));
@@ -848,7 +935,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     if (!c) return;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    drawSketch(ctx, sketch, draft);
+    drawSketch(ctx, sketch, draft, undefined, { connectors: false });
     if (selectedIds.length) {
       const b = selectionBounds(sketch, selectedIds);
       if (b) {
@@ -917,7 +1004,15 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
       if (e.key === 'Escape') {
-        if (selectedRef.current.length) putSelection([]);
+        if (pendingFromRef.current) {
+          pendingFromRef.current = null;
+          setPendingFrom(null);
+          setConnectorPreview(null);
+        } else if (selectedConnectorRef.current) {
+          putConnectorSelection(null);
+        } else if (selectedRef.current.length) {
+          putSelection([]);
+        }
         putMarquee(null);
         putLasso(null);
         selectDragRef.current = null;
@@ -925,11 +1020,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         return;
       }
       if (typing) return;
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRef.current.length) {
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        (selectedRef.current.length || selectedConnectorRef.current)
+      ) {
         e.preventDefault();
-        const ids = selectedRef.current;
-        commit(deleteItems(sketchRef.current, ids));
-        putSelection([]);
+        deleteRef.current();
         return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
@@ -978,6 +1074,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     }
     if (next === tool) return;
     putSelection([]);
+    putConnectorSelection(null);
+    cancelConnectorDraft();
     putMarquee(null);
     putLasso(null);
     selectDragRef.current = null;
@@ -992,6 +1090,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     const next = !lassoMode;
     if (tool !== 'select') {
       putSelection([]);
+      putConnectorSelection(null);
+      cancelConnectorDraft();
       putMarquee(null);
       selectDragRef.current = null;
       draggingRef.current = false;
@@ -1053,21 +1153,53 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         selectDragRef.current = { mode: 'move', startX: x, startY: y, ...dragFrom, ids: [...ids], base: current };
       } else if (lassoMode) {
         if (ids.length) putSelection([]);
+        if (selectedConnectorRef.current) putConnectorSelection(null);
         selectDragRef.current = { mode: 'lasso', points: [{ x, y }] };
         putLasso([{ x, y }]);
       } else {
-        // Клик по элементу — выбрать его и начать перемещение; иначе — рамка выделения.
+        // Клик по элементу — выбрать его и начать перемещение; по коннектору — выделить его; иначе — рамка.
         const hit = hitItemAt(current, x, y);
         if (hit) {
           putSelection([hit]);
           selectDragRef.current = { mode: 'move', startX: x, startY: y, ...dragFrom, ids: [hit], base: current };
         } else {
+          const connHit = hitConnector(current, x, y, 9 / Math.max(0.2, scaleRef.current));
+          if (connHit) {
+            selectDragRef.current = null;
+            putConnectorSelection(connHit);
+            putMarquee(null);
+            return;
+          }
           if (ids.length) putSelection([]);
+          if (selectedConnectorRef.current) putConnectorSelection(null);
           selectDragRef.current = { mode: 'marquee', startX: x, startY: y };
           putMarquee({ x, y, w: 0, h: 0 });
         }
       }
       draggingRef.current = true;
+      return;
+    }
+
+    if (tool === 'connector') {
+      const hit = hitItemAt(current, x, y);
+      const fromId = pendingFromRef.current;
+      if (!fromId) {
+        if (hit) {
+          putSelection([]);
+          putPendingFrom(hit);
+          setConnectorPreview({ fromId: hit, x, y, targetId: null });
+        } else {
+          putSelection([]);
+        }
+      } else if (hit && hit !== fromId) {
+        const connector = createConnector(fromId, hit, { style: connectorStyle });
+        const next = addSketchConnector(current, connector);
+        if (next !== current) commit(next, current);
+        cancelConnectorDraft();
+        putConnectorSelection(connector.id);
+      } else if (!hit) {
+        cancelConnectorDraft();
+      }
       return;
     }
 
@@ -1112,6 +1244,31 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
   const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current) {
+      if (tool === 'connector') {
+        const fromId = pendingFromRef.current;
+        if (fromId) {
+          const [mx, my] = toCanvas(e);
+          const hit = hitItemAt(sketchRef.current, mx, my);
+          const targetId = hit && hit !== fromId ? hit : null;
+          const px = snap ? snapToGrid(mx, SKETCH_GRID) : mx;
+          const py = snap ? snapToGrid(my, SKETCH_GRID) : my;
+          setConnectorPreview((prev) => {
+            if (
+              prev &&
+              prev.fromId === fromId &&
+              prev.x === px &&
+              prev.y === py &&
+              prev.targetId === targetId
+            ) {
+              return prev;
+            }
+            return { fromId, x: px, y: py, targetId };
+          });
+        } else if (connectorPreview) {
+          setConnectorPreview(null);
+        }
+        return;
+      }
       // Подсветка курсора над resize-маркерами (без перетаскивания).
       if (tool === 'select') {
         const ids = selectedRef.current;
@@ -1472,20 +1629,46 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
   const clearLayer = () => {
     if (activeLocked) return;
-    const next: Sketch = {
+    const next = pruneConnectors({
       ...sketch,
       layers: sketch.layers.map((layer, i) =>
         i === sketch.activeLayer ? { ...layer, items: [] } : layer,
       ),
-    };
+    });
     commit(next);
+    const connId = selectedConnectorRef.current;
+    if (connId && !findConnector(next, connId)) putConnectorSelection(null);
+  };
+
+  const changeConnectorStyle = (style: ConnectorStyle) => {
+    setConnectorStyle(style);
+    const id = selectedConnectorRef.current;
+    if (id) commit(updateSketchConnector(sketchRef.current, id, { style }));
+  };
+
+  const changeConnectorLabel = (label: string) => {
+    const id = selectedConnectorRef.current;
+    if (!id) return;
+    commit(updateSketchConnector(sketchRef.current, id, { label }));
   };
 
   const activeLayer = sketch.layers[sketch.activeLayer];
   const activeLocked = activeLayer ? layerLocked(activeLayer) : false;
   const bg = getBackground(sketch);
+  const selectedConnectorObj = selectedConnector ? findConnector(sketch, selectedConnector) : null;
+  const activeConnectorStyle: ConnectorStyle = selectedConnectorObj?.style ?? connectorStyle;
+  const resolved = resolvedConnectors(sketch);
+  const preview =
+    tool === 'connector' && connectorPreview
+      ? previewConnector(sketch, {
+          fromId: connectorPreview.fromId,
+          toId: connectorPreview.targetId,
+          point: { x: connectorPreview.x, y: connectorPreview.y },
+          style: connectorStyle,
+        })
+      : null;
   const canvasCursor =
-    activeLocked && tool !== 'select' && tool !== 'pan'
+    activeLocked && tool !== 'select' && tool !== 'pan' && tool !== 'connector'
       ? 'not-allowed'
       : tool === 'pan'
         ? panRef.current
@@ -1525,16 +1708,26 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         chooseTool(t.id);
         return;
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRef.current.length) {
+      if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        (selectedRef.current.length || selectedConnectorRef.current)
+      ) {
         e.preventDefault();
-        commit(deleteItems(sketchRef.current, selectedRef.current));
-        selectedRef.current = [];
-        setSelectedIds([]);
+        deleteRef.current();
         return;
       }
       if (e.key === 'Escape') {
-        selectedRef.current = [];
-        setSelectedIds([]);
+        if (pendingFromRef.current) {
+          pendingFromRef.current = null;
+          setPendingFrom(null);
+          setConnectorPreview(null);
+        } else if (selectedConnectorRef.current) {
+          selectedConnectorRef.current = null;
+          setSelectedConnector(null);
+        } else {
+          selectedRef.current = [];
+          setSelectedIds([]);
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -1658,6 +1851,34 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           >
             <ToolIcon id="magnet" />
           </button>
+          {(tool === 'connector' || selectedConnectorObj) && (
+            <div class="sketch__connector-opts" role="group" aria-label="Коннектор">
+              <select
+                class="sketch__connector-style"
+                aria-label="Стиль коннектора"
+                title="Стиль коннектора"
+                value={activeConnectorStyle}
+                onChange={(e) => changeConnectorStyle(e.currentTarget.value as ConnectorStyle)}
+              >
+                {CONNECTOR_STYLES.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.label}
+                  </option>
+                ))}
+              </select>
+              {selectedConnectorObj && (
+                <input
+                  type="text"
+                  class="sketch__connector-label-input"
+                  aria-label="Подпись коннектора"
+                  placeholder="Подпись…"
+                  title="Подпись коннектора"
+                  value={selectedConnectorObj.label ?? ''}
+                  onInput={(e) => changeConnectorLabel(e.currentTarget.value)}
+                />
+              )}
+            </div>
+          )}
         </div>
 
         <span class="sketch__sep" aria-hidden="true" />
@@ -1821,6 +2042,23 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           </>
         )}
 
+        {selectedConnector && (
+          <>
+            <span class="sketch__sep" aria-hidden="true" />
+            <div class="sketch__export" role="group" aria-label="Коннектор">
+              <button
+                type="button"
+                class="sketch__btn sk__connector-delete"
+                aria-label="Удалить коннектор"
+                title="Удалить коннектор (Delete)"
+                onClick={() => deleteRef.current()}
+              >
+                <ToolIcon id="trash" />
+              </button>
+            </div>
+          </>
+        )}
+
         {(selectedIds.length > 0 || hasClipboard) && (
           <button
             type="button"
@@ -1968,6 +2206,14 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         </div>
       )}
 
+      {tool === 'connector' && (
+        <div class="sketch__connector-hint" role="status">
+          {pendingFrom
+            ? 'Коннектор: кликните объект-цель (Esc — отмена)'
+            : 'Коннектор: кликните объект-источник, затем объект-цель (Esc — отмена)'}
+        </div>
+      )}
+
       <div class="sketch__stage" ref={stageRef}>
         <div
           class="sketch__viewport"
@@ -1992,6 +2238,95 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
             onPointerCancel={() => onPointerUp()}
             onDblClick={onDoubleClick}
           />
+          <svg
+            class="sketch__connector-layer"
+            viewBox={`0 0 ${sketch.width} ${sketch.height}`}
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            {resolved.map((rc) => {
+              const selected = selectedConnector === rc.connector.id;
+              const label = (rc.connector.label ?? '').trim();
+              const mid = rc.route.mid;
+              return (
+                <g
+                  key={rc.connector.id}
+                  class={selected ? 'sketch__connector is-selected' : 'sketch__connector'}
+                  data-connector-id={rc.connector.id}
+                  style={rc.opacity < 1 ? { opacity: rc.opacity } : undefined}
+                >
+                  <path class="sketch__connector-line" d={rc.route.d} />
+                  <polygon class="sketch__connector-arrow" points={connectorArrowPoints(rc.route)} />
+                  {selected && (
+                    <>
+                      <circle
+                        class="sketch__connector-handle"
+                        cx={rc.route.start.x}
+                        cy={rc.route.start.y}
+                        r={4 / Math.max(0.35, scale)}
+                      />
+                      <circle
+                        class="sketch__connector-handle"
+                        cx={rc.route.end.x}
+                        cy={rc.route.end.y}
+                        r={4 / Math.max(0.35, scale)}
+                      />
+                    </>
+                  )}
+                  {label && (
+                    <text
+                      class="sketch__connector-label"
+                      x={mid.x}
+                      y={mid.y}
+                      text-anchor="middle"
+                      dominant-baseline="middle"
+                    >
+                      {label}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+            {preview && (
+              <g
+                class={
+                  preview.to
+                    ? 'sketch__connector sketch__connector--preview is-valid'
+                    : 'sketch__connector sketch__connector--preview'
+                }
+              >
+                {(() => {
+                  const fb = itemBounds(preview.from.item);
+                  return (
+                    <rect
+                      class="sketch__connector-source"
+                      x={fb.x}
+                      y={fb.y}
+                      width={fb.w}
+                      height={fb.h}
+                      vector-effect="non-scaling-stroke"
+                    />
+                  );
+                })()}
+                {preview.to &&
+                  (() => {
+                    const tb = itemBounds(preview.to.item);
+                    return (
+                      <rect
+                        class="sketch__connector-target"
+                        x={tb.x}
+                        y={tb.y}
+                        width={tb.w}
+                        height={tb.h}
+                        vector-effect="non-scaling-stroke"
+                      />
+                    );
+                  })()}
+                <path class="sketch__connector-line" d={preview.route.d} />
+                <polygon class="sketch__connector-arrow" points={connectorArrowPoints(preview.route)} />
+              </g>
+            )}
+          </svg>
           {textEdit && textEdit.kind === 'note' && (
             <textarea
               class="sketch__note-input"

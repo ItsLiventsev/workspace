@@ -146,6 +146,86 @@ describe('parseMarkdown', () => {
     expect(blocks.map((b) => b.type)).toEqual(['db', 'code']);
     expect(blocks[0].text).toBe('{"name":"Задачи"}');
     expect(blocks[1].text).toBe('let a = 1');
+    expect(blocks[1].language).toBe('js');
+    expect(blocks[0].language).toBeUndefined();
+  });
+
+  it('stores code fence language with alias normalization and keeps special fences typeless', () => {
+    const md = [
+      '```tsx',
+      'const x: number = 1;',
+      '```',
+      '',
+      '```py',
+      'print(1)',
+      '```',
+      '',
+      '```',
+      'plain code',
+      '```',
+      '',
+      '```mermaid',
+      'graph TD',
+      '```',
+      '',
+      '```math',
+      'x^2',
+      '```',
+      '',
+      '```metric',
+      '{}',
+      '```',
+      '',
+      '```itsnotes-columns',
+      '{"columns":[]}',
+      '```',
+    ].join('\n');
+    const blocks = parseMarkdown(md);
+    expect(blocks.map((b) => b.type)).toEqual([
+      'code',
+      'code',
+      'code',
+      'mermaid',
+      'math',
+      'metric',
+      'columns',
+    ]);
+    expect(blocks[0].language).toBe('ts');
+    expect(blocks[1].language).toBe('python');
+    expect(blocks[2].language).toBeUndefined();
+    for (const special of blocks.slice(3)) {
+      expect(special.language).toBeUndefined();
+    }
+  });
+
+  it('serializes code block language into the fence info string', () => {
+    expect(serializeBlock({ id: 'c', type: 'code', text: 'let a = 1', language: 'js' })).toBe(
+      '```js\nlet a = 1\n```',
+    );
+    expect(serializeBlock({ id: 'c', type: 'code', text: 'x = 1', language: 'py' })).toBe(
+      '```python\nx = 1\n```',
+    );
+    expect(serializeBlock({ id: 'c', type: 'code', text: 'plain' })).toBe('```\nplain\n```');
+  });
+
+  it('round-trips code language through serializePage / parsePage (idempotent)', () => {
+    const md = serializePage({
+      id: 'p10',
+      title: 'Код',
+      tags: [],
+      blocks: [
+        { id: '1', type: 'code', text: 'def f():\n    return 1', language: 'python' },
+        { id: '2', type: 'code', text: 'SELECT 1' },
+        { id: '3', type: 'mermaid', text: 'graph LR\nA --> B' },
+      ],
+    });
+    expect(md).toContain('```python\ndef f():\n    return 1\n```');
+    const back = parsePage(md);
+    expect(back.blocks.map((b) => b.type)).toEqual(['code', 'code', 'mermaid']);
+    expect(back.blocks[0].language).toBe('python');
+    expect(back.blocks[1].language).toBeUndefined();
+    expect(back.blocks[2].language).toBeUndefined();
+    expect(serializePage(back)).toBe(md);
   });
 });
 

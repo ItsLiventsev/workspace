@@ -2,14 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   addImage,
   addItem,
+  addSketchConnector,
   bringToFront,
   cloneItems,
+  connectorArrowPoints,
+  connectorToSVG,
+  createConnector,
   createSketch,
   deleteItems,
   duplicateSelection,
   eraseAt,
   exportSelectionSvg,
+  findConnector,
+  findItemById,
   getBackground,
+  getConnectors,
+  hitConnector,
   hitItem,
   itemBounds,
   layerLocked,
@@ -18,7 +26,13 @@ import {
   layerVisible,
   moveItems,
   pointInPolygon,
+  previewConnector,
+  pruneConnectors,
+  removeConnectorsForItems,
+  removeSketchConnector,
   renameLayer,
+  resolveConnector,
+  resolvedConnectors,
   selectItems,
   selectItemsLasso,
   selectionBounds,
@@ -31,6 +45,7 @@ import {
   SKETCH_LAYERS,
   toSVG,
   toggleLayerVisible,
+  updateSketchConnector,
   type ImageItem,
   type Shape,
   type Sketch,
@@ -900,5 +915,252 @@ describe('bringToFront / sendToBack', () => {
     const locked = setLayerLocked(s, s.layers[0].id, true);
     expect(bringToFront(locked, [a.id!])).toBe(locked);
     expect(sendToBack(locked, [b.id!])).toBe(locked);
+  });
+});
+
+describe('connectors: хранение и сериализация', () => {
+  it('createSketch содержит пустой список коннекторов; старый JSON без поля читается как []', () => {
+    const s = createSketch();
+    expect(getConnectors(s)).toEqual([]);
+    expect(s.connectors).toEqual([]);
+
+    const legacy = JSON.parse(
+      JSON.stringify({
+        version: 1,
+        width: 800,
+        height: 600,
+        activeLayer: 0,
+        layers: [
+          {
+            id: 'l1',
+            items: [
+              { kind: 'note', id: 'a', x: 0, y: 0, w: 100, h: 50, text: '', color: '#fde68a' },
+              { kind: 'note', id: 'b', x: 150, y: 0, w: 100, h: 50, text: '', color: '#bfdbfe' },
+            ],
+          },
+        ],
+      }),
+    ) as Sketch;
+    expect(legacy.connectors).toBeUndefined();
+    expect(getConnectors(legacy)).toEqual([]);
+    expect(resolvedConnectors(legacy)).toEqual([]);
+    expect(toSVG(legacy)).not.toContain('sketch-connectors');
+  });
+
+  it('createConnector задаёт id, стороны, стиль и подпись', () => {
+    const c = createConnector('a', 'b', {
+      id: 'c1',
+      style: 'elbow',
+      label: 'связь',
+      fromSide: 'e',
+      toSide: 'w',
+    });
+    expect(c).toEqual({
+      id: 'c1',
+      from: { objId: 'a', side: 'e' },
+      to: { objId: 'b', side: 'w' },
+      style: 'elbow',
+      label: 'связь',
+    });
+
+    const auto = createConnector('a', 'b', { id: 'c2' });
+    expect(auto).toEqual({
+      id: 'c2',
+      from: { objId: 'a', side: 'auto' },
+      to: { objId: 'b', side: 'auto' },
+    });
+    expect(typeof createConnector('a', 'b').id).toBe('string');
+    expect(createConnector('a', 'b').id.length).toBeGreaterThan(0);
+  });
+
+  it('add/update/remove коннекторов иммутабельны и не меняют исходный скетч', () => {
+    const s = createSketch();
+    const c1 = createConnector('a', 'b', { id: 'c1', label: '1' });
+    const added = addSketchConnector(s, c1);
+    expect(added).not.toBe(s);
+    expect(getConnectors(added)).toEqual([c1]);
+    expect(getConnectors(s)).toEqual([]);
+
+    // Повтор id игнорируется.
+    expect(addSketchConnector(added, createConnector('x', 'y', { id: 'c1' }))).toBe(added);
+
+    const updated = updateSketchConnector(added, 'c1', {
+      label: '2',
+      style: 'curve',
+      to: { objId: 'c', side: 'n' },
+    });
+    expect(updated).not.toBe(added);
+    expect(findConnector(updated, 'c1')).toEqual({
+      id: 'c1',
+      from: { objId: 'a', side: 'auto' },
+      to: { objId: 'c', side: 'n' },
+      label: '2',
+      style: 'curve',
+    });
+    expect(findConnector(added, 'c1')?.label).toBe('1');
+    expect(updateSketchConnector(added, 'нет', { label: 'x' })).toBe(added);
+
+    const removed = removeSketchConnector(added, 'c1');
+    expect(getConnectors(removed)).toEqual([]);
+    expect(getConnectors(added)).toHaveLength(1);
+    expect(removeSketchConnector(added, 'нет')).toBe(added);
+    expect(removeConnectorsForItems(added, ['a'])).not.toBe(added);
+    expect(getConnectors(removeConnectorsForItems(added, ['a']))).toEqual([]);
+    expect(getConnectors(removeConnectorsForItems(added, ['other']))).toHaveLength(1);
+  });
+
+  it('JSON roundtrip сохраняет коннекторы и подпись', () => {
+    let s = createSketch(640, 480);
+    s = addItem(s, { kind: 'note', id: 'a', x: 0, y: 0, w: 100, h: 50, text: '', color: '#fde68a' });
+    s = addItem(s, { kind: 'note', id: 'b', x: 200, y: 0, w: 100, h: 50, text: '', color: '#bfdbfe' });
+    s = addSketchConnector(s, createConnector('a', 'b', { id: 'c1', style: 'elbow', label: 'A < B' }));
+    const parsed = JSON.parse(JSON.stringify(s)) as Sketch;
+    expect(parsed.connectors).toEqual(s.connectors);
+    expect(findConnector(parsed, 'c1')?.style).toBe('elbow');
+    expect(toSVG(parsed)).toContain('data-connector-id="c1"');
+    expect(toSVG(parsed)).toContain('A &lt; B');
+  });
+});
+
+describe('connectors: маршруты, выделение и экспорт', () => {
+  const withPair = (): Sketch => {
+    let s = createSketch(800, 600);
+    s = addItem(s, { kind: 'note', id: 'a', x: 0, y: 0, w: 100, h: 50, text: '', color: '#fde68a' });
+    s = addItem(s, { kind: 'note', id: 'b', x: 200, y: 0, w: 100, h: 50, text: '', color: '#bfdbfe' });
+    return addSketchConnector(s, createConnector('a', 'b', { id: 'c1' }));
+  };
+
+  it('resolveConnector строит маршрут между объектами и обновляет его при перемещении', () => {
+    const s = withPair();
+    const c = findConnector(s, 'c1')!;
+    const rc = resolveConnector(s, c);
+    expect(rc).not.toBeNull();
+    expect(rc!.from.item.id).toBe('a');
+    expect(rc!.to.item.id).toBe('b');
+    expect(rc!.route.fromSide).toBe('e');
+    expect(rc!.route.toSide).toBe('w');
+    expect(rc!.route.start).toEqual({ x: 100, y: 25 });
+    expect(rc!.route.end).toEqual({ x: 200, y: 25 });
+    expect(rc!.opacity).toBe(1);
+
+    // Объект-цель переехал под источник — концы маршрута пересчитываются автоматически.
+    const moved = moveItems(s, ['b'], -200, 150);
+    const rc2 = resolveConnector(moved, c)!;
+    expect(rc2.route.fromSide).toBe('s');
+    expect(rc2.route.toSide).toBe('n');
+    expect(rc2.route.start).toEqual({ x: 50, y: 50 });
+    expect(rc2.route.end).toEqual({ x: 50, y: 150 });
+    // Исходный скетч не изменился.
+    expect(resolveConnector(s, c)!.route.end).toEqual({ x: 200, y: 25 });
+  });
+
+  it('resolveConnector возвращает null для отсутствующего/совпадающего конца и скрытого слоя', () => {
+    const s = withPair();
+    expect(resolveConnector(s, createConnector('a', 'missing'))).toBeNull();
+    expect(resolveConnector(s, createConnector('a', 'a'))).toBeNull();
+    expect(resolveConnector(s, createConnector('a', 'b', { id: 'c2' }))).not.toBeNull();
+
+    const hidden = setLayerVisible(s, s.layers[0].id, false);
+    expect(resolvedConnectors(hidden)).toEqual([]);
+    expect(hitConnector(hidden, 150, 25, 8)).toBeNull();
+
+    const zeroOpacity = setLayerOpacity(s, s.layers[0].id, 0);
+    expect(resolvedConnectors(zeroOpacity)).toEqual([]);
+  });
+
+  it('прозрачность коннектора — минимум прозрачностей слоёв концов', () => {
+    let s = withPair();
+    s = setActiveLayer(s, 1);
+    s = addItem(s, { kind: 'note', id: 'b2', x: 200, y: 0, w: 100, h: 50, text: '', color: '#bfdbfe' });
+    s = addSketchConnector(s, createConnector('a', 'b2', { id: 'c2' }));
+    s = setLayerOpacity(s, s.layers[0].id, 0.4);
+    s = setLayerOpacity(s, s.layers[1].id, 0.7);
+    const c1 = findConnector(s, 'c1')!;
+    const c2 = findConnector(s, 'c2')!;
+    expect(resolveConnector(s, c1)!.opacity).toBeCloseTo(0.4, 6);
+    expect(resolveConnector(s, c2)!.opacity).toBeCloseTo(0.4, 6);
+  });
+
+  it('hitConnector находит коннектор рядом с линией и не находит в стороне', () => {
+    const s = withPair();
+    expect(hitConnector(s, 150, 25, 6)).toBe('c1');
+    expect(hitConnector(s, 150, 30, 6)).toBe('c1');
+    expect(hitConnector(s, 150, 100, 6)).toBeNull();
+
+    // По ломаной: середина вертикального участка тоже попадает.
+    const elbow = updateSketchConnector(s, 'c1', { style: 'elbow' });
+    const rc = resolveConnector(elbow, findConnector(elbow, 'c1')!)!;
+    const mid = rc.route.mid;
+    expect(hitConnector(elbow, mid.x, mid.y, 4)).toBe('c1');
+  });
+
+  it('previewConnector строит превью к объекту-цели и к точке курсора', () => {
+    const s = withPair();
+    const toTarget = previewConnector(s, { fromId: 'a', toId: 'b', style: 'curve' });
+    expect(toTarget).not.toBeNull();
+    expect(toTarget!.to?.item.id).toBe('b');
+    expect(toTarget!.route.style).toBe('curve');
+
+    const toPoint = previewConnector(s, { fromId: 'a', toId: null, point: { x: 300, y: 25 } });
+    expect(toPoint).not.toBeNull();
+    expect(toPoint!.to).toBeNull();
+    expect(toPoint!.route.end).toEqual({ x: 300, y: 25 });
+
+    // Цель совпадает с источником — тянем к курсору.
+    const self = previewConnector(s, { fromId: 'a', toId: 'a', point: { x: 120, y: 60 } });
+    expect(self!.to).toBeNull();
+    expect(previewConnector(s, { fromId: 'missing', point: { x: 0, y: 0 } })).toBeNull();
+  });
+
+  it('удаление объекта и ластик убирают привязанные коннекторы и висячие ссылки', () => {
+    const s = withPair();
+    expect(getConnectors(s)).toHaveLength(1);
+
+    const deleted = deleteItems(s, ['b']);
+    expect(getConnectors(s)).toHaveLength(1);
+    expect(getConnectors(deleted)).toEqual([]);
+    expect(getConnectors(deleteItems(s, ['a']))).toEqual([]);
+
+    const erased = eraseAt(s, [[250, 25]], 10);
+    expect(getConnectors(erased)).toEqual([]);
+    expect(getConnectors(s)).toHaveLength(1);
+
+    const broken: Sketch = { ...s, connectors: [createConnector('a', 'ghost', { id: 'cx' })] };
+    expect(getConnectors(pruneConnectors(broken))).toEqual([]);
+    expect(pruneConnectors(s)).toBe(s);
+  });
+
+  it('toSVG/connectorToSVG включают линию, стрелку, подпись и прозрачность и скрывают скрытые слои', () => {
+    let s = updateSketchConnector(withPair(), 'c1', { label: 'A < B', style: 'curve' });
+    const rc = resolveConnector(s, findConnector(s, 'c1')!)!;
+    expect(connectorArrowPoints(rc.route).split(' ')).toHaveLength(3);
+
+    const svg = toSVG(s);
+    expect(svg).toContain('class="sketch-connectors"');
+    expect(svg).toContain('data-connector-id="c1"');
+    expect(svg).toContain('<path d="M 100 25 C ');
+    expect(svg).toContain('<polygon');
+    expect(svg).toContain('A &lt; B');
+
+    const half = setLayerOpacity(s, s.layers[0].id, 0.5);
+    const part = connectorToSVG(resolveConnector(half, findConnector(half, 'c1')!)!);
+    expect(part).toContain('opacity="0.5"');
+
+    const hidden = setLayerVisible(s, s.layers[0].id, false);
+    expect(toSVG(hidden)).not.toContain('data-connector-id="c1"');
+  });
+
+  it('exportSelectionSvg включает коннектор только когда выбраны оба его конца', () => {
+    const s = withPair();
+    expect(exportSelectionSvg(s, ['a', 'b'])).toContain('data-connector-id="c1"');
+    expect(exportSelectionSvg(s, ['a'])).not.toContain('data-connector-id="c1"');
+    expect(exportSelectionSvg(s, [])).toBe('');
+  });
+
+  it('findItemById находит объекты во всех слоях', () => {
+    const s = withPair();
+    expect(findItemById(s, 'a')?.layerIndex).toBe(0);
+    expect(findItemById(s, 'missing')).toBeNull();
+    expect(findItemById(s, '')).toBeNull();
   });
 });

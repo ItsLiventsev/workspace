@@ -55,6 +55,6 @@ describe('pageToHtml', () => {
     expect(html).toContain('<ul>');
     expect(html).toContain('<li>раз</li>');
     expect(html).toContain('☑ сделать');
-    expect(html).toContain('<pre><code>a &lt; b</code></pre>');
+    expect(html).toContain('<pre class="md-code"><code>a &lt; b</code></pre>');
   });
 });

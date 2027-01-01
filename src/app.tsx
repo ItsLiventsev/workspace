@@ -6,7 +6,14 @@ import { newId } from './core/ids';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
 import { createLocalStore, makeDemoPage, type Store } from './core/store';
-import { FolderStore, desktopApi } from './core/fsstore';
+import {
+  FolderStore,
+  desktopApi,
+  normalizeVaultEvent,
+  secretStoreApi,
+  SECRET_KEYS,
+  type VaultChangeEvent,
+} from './core/fsstore';
 import { loadFrecency, loadRecent, pushRecent, recordVisit } from './core/recent';
 import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
@@ -21,13 +28,19 @@ import { CommandPalette, type PaletteCommand } from './components/CommandPalette
 import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
 import { Dialog, type DialogOptions } from './components/Dialog';
+import { SyncConflictDialog } from './components/SyncConflictDialog';
+import { LockScreen } from './components/LockScreen';
+import { PrivacySettings } from './components/PrivacySettings';
 import { Toasts } from './components/Toasts';
 import { createToastStore, type ToastKind, type ToastStore } from './core/toasts';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
-import { parsePage, serializePage } from './core/md';
-import { downloadPageMd, downloadVaultZip } from './core/export';
+import { parseMarkdown, parsePage, serializePage } from './core/md';
+import { downloadPageMd, downloadText, downloadVaultZip } from './core/export';
+import { exportStandaloneHtml } from './core/standalone';
+import { setTodoChecked } from './core/today';
+import { TodayPanel } from './components/TodayPanel';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
-import { syncWithWebDav } from './core/sync';
+import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
 import { backlinksOf, findPageByTitle } from './core/wiki';
@@ -40,8 +53,39 @@ import {
   type PluginInfo,
   type PluginRegistry,
 } from './core/plugins';
+import {
+  createPluginLoader,
+  readPluginFiles,
+  type Plugin2Info,
+  type PluginLoader,
+} from './core/pluginLoader';
+import {
+  APP_LOCK_STORAGE_KEY,
+  parseAppLockConfig,
+  serializeAppLockConfig,
+  normalizeAppLockConfig,
+  createAppLockConfig,
+  setPanicPin,
+  initialAppLockState,
+  createAppLockState,
+  isLockConfigured,
+  isUnlocked,
+  recordActivity,
+  applyAutoLock,
+  lockOnBackground,
+  encryptVaultBackup,
+} from './core/appLock';
+import { isWebAuthnAvailable, buildWebAuthnRequestOptions } from './core/privacy';
+import {
+  NATIVE_LIFECYCLE_EVENT,
+  NATIVE_SHARE_EVENT,
+  parseLifecycleEvent,
+  parseNativeShare,
+} from './core/platform';
+import { loadSnippetLibrary, saveSnippetLibrary } from './core/snippets';
 
 const THEME_KEY = 'itsnotes.theme';
+const PLUGINS2_KEY = 'itsnotes.plugins2';
 const NAV_KEY = 'itsnotes.navmode';
 const SORT_KEY = 'itsnotes.sort';
 const SIDEBAR_KEY = 'itsnotes.sidebar';
@@ -181,6 +225,15 @@ export function App() {
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
   const [lastSync, setLastSync] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [lockConfig, setLockConfig] = useState(() => {
+    try {
+      return parseAppLockConfig(localStorage.getItem(APP_LOCK_STORAGE_KEY));
+    } catch {
+      return parseAppLockConfig(null);
+    }
+  });
+  const [lockState, setLockState] = useState(() => initialAppLockState(lockConfig));
+  const [snippetLibrary, setSnippetLibrary] = useState(() => loadSnippetLibrary());
   const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
   const [doc, setDoc] = useState<DocState>(() => {
@@ -190,6 +243,11 @@ export function App() {
 
   const storeRef = useRef<Store | null>(null);
   if (!storeRef.current) storeRef.current = createLocalStore();
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const menuActionRef = useRef<(action: string, payload?: unknown) => void>(() => {});
+  const vaultChangedRef = useRef<(ev: VaultChangeEvent) => void>(() => {});
+  const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
 
   const registryRef = useRef<PluginRegistry | null>(null);
   if (!registryRef.current) {
@@ -204,6 +262,25 @@ export function App() {
     registryRef.current = reg;
   }
   const [, bumpPlugins] = useState(0);
+
+  const plugin2LoaderRef = useRef<PluginLoader | null>(null);
+  if (!plugin2LoaderRef.current) {
+    let savedPlugins2: Record<string, boolean> = {};
+    try {
+      const raw = localStorage.getItem(PLUGINS2_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      if (parsed && typeof parsed === 'object') savedPlugins2 = parsed as Record<string, boolean>;
+    } catch {
+      /* ignore */
+    }
+    plugin2LoaderRef.current = createPluginLoader({ state: savedPlugins2 });
+  }
+  const [plugins2, setPlugins2] = useState<Plugin2Info[]>([]);
+  const [plugins2Busy, setPlugins2Busy] = useState(false);
+  const [syncConflict, setSyncConflict] = useState<{
+    info: SyncConflictInfo;
+    resolve: (answer: SyncConflictAnswer) => void;
+  } | null>(null);
 
   const toastStoreRef = useRef<ToastStore | null>(null);
   if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
@@ -251,10 +328,78 @@ export function App() {
     notify(enabled ? `Плагин «${id}» включён` : `Плагин «${id}» выключен`);
   };
 
+  const loadPlugins2 = async () => {
+    const loader = plugin2LoaderRef.current;
+    if (!loader) return;
+    const api = desktopApi();
+    let root: string | null = null;
+    try {
+      root = localStorage.getItem('itsnotes.vaultRoot');
+    } catch {
+      root = null;
+    }
+    if (!api || !root) {
+      setPlugins2(loader.list());
+      return;
+    }
+    setPlugins2Busy(true);
+    try {
+      const files = await readPluginFiles(
+        { listDir: (p) => api.listDir(p), readFile: (p) => api.readFile(p) },
+        `${root}/plugins`,
+      );
+      setPlugins2(loader.loadFiles(files));
+      bumpPlugins((v) => v + 1);
+    } catch {
+      setPlugins2(loader.list());
+    } finally {
+      setPlugins2Busy(false);
+    }
+  };
+
+  const togglePlugin2 = (id: string, enabled: boolean) => {
+    const loader = plugin2LoaderRef.current;
+    if (!loader) return;
+    const ok = loader.setEnabled(id, enabled);
+    try {
+      localStorage.setItem(PLUGINS2_KEY, JSON.stringify(loader.state));
+    } catch {
+      /* ignore */
+    }
+    setPlugins2(loader.list());
+    bumpPlugins((v) => v + 1);
+    notify(
+      ok
+        ? enabled
+          ? `Плагин «${id}» включён`
+          : `Плагин «${id}» выключен`
+        : `Не удалось загрузить плагин «${id}»`,
+      ok ? 'info' : 'error',
+    );
+  };
+
+  const removePlugin2 = (id: string, dir: string) => {
+    const loader = plugin2LoaderRef.current;
+    if (!loader) return;
+    loader.remove(id, dir);
+    try {
+      localStorage.setItem(PLUGINS2_KEY, JSON.stringify(loader.state));
+    } catch {
+      /* ignore */
+    }
+    setPlugins2(loader.list());
+    bumpPlugins((v) => v + 1);
+    notify(`Плагин «${id}» убран из списка`);
+  };
+
   useEffect(() => {
     let alive = true;
+    let offVault: (() => void) | undefined;
+    let offMenu: (() => void) | undefined;
+    let apiRef: ReturnType<typeof desktopApi> = null;
     (async () => {
       const api = desktopApi();
+      apiRef = api;
       if (api) {
         try {
           let root = localStorage.getItem('itsnotes.vaultRoot');
@@ -262,10 +407,20 @@ export function App() {
             root = await api.chooseFolder();
             if (root) localStorage.setItem('itsnotes.vaultRoot', root);
           }
-          if (root) storeRef.current = new FolderStore(root, api);
+          if (root) {
+            storeRef.current = new FolderStore(root, api);
+            await api.watchVault?.(root);
+          }
         } catch {
           /* остаёмся на localStorage */
         }
+        offVault = api.onVaultChanged?.((raw) => {
+          if (!alive) return;
+          vaultChangedRef.current(normalizeVaultEvent(raw));
+        });
+        offMenu = api.onMenuAction?.((action, payload) => {
+          if (alive) menuActionRef.current(action, payload);
+        });
       }
       const store = storeRef.current!;
       let list = await store.listPages();
@@ -274,9 +429,14 @@ export function App() {
         list = [saved];
       }
       if (alive) setPages(list);
+      if (alive) await loadPlugins2();
     })();
     return () => {
       alive = false;
+      offVault?.();
+      offMenu?.();
+      apiRef?.watchVault?.(null);
+      plugin2LoaderRef.current?.dispose();
     };
   }, []);
 
@@ -307,6 +467,92 @@ export function App() {
       resolveTheme(mode, systemDark),
     );
   }, [settings.appearance, mode, systemDark]);
+
+  // Приватность: сохраняем конфиг app-lock и следим за бездействием.
+  useEffect(() => {
+    try {
+      localStorage.setItem(APP_LOCK_STORAGE_KEY, serializeAppLockConfig(lockConfig));
+    } catch {
+      /* ignore */
+    }
+  }, [lockConfig]);
+
+  // Electron safeStorage: подтягиваем секреты (ключ ИИ, пароль WebDAV) при старте.
+  useEffect(() => {
+    const store = secretStoreApi();
+    if (!store) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const [apiKey, pass] = await Promise.all([
+          store.get(SECRET_KEYS.aiApiKey),
+          store.get(SECRET_KEYS.webdavPassword),
+        ]);
+        if (!alive) return;
+        setSettings((s) => ({
+          ...s,
+          webdavPass: pass ?? s.webdavPass,
+          ai: { ...s.ai, apiKey: apiKey ?? s.ai.apiKey },
+        }));
+      } catch {
+        /* ignore */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isLockConfigured(lockConfig)) return;
+    const touch = () => setLockState((s) => (isUnlocked(s) ? recordActivity(s, Date.now()) : s));
+    window.addEventListener('pointerdown', touch);
+    window.addEventListener('keydown', touch);
+    const id = window.setInterval(() => {
+      setLockState((s) => applyAutoLock(s, lockConfig, Date.now()));
+    }, 10000);
+    return () => {
+      window.removeEventListener('pointerdown', touch);
+      window.removeEventListener('keydown', touch);
+      window.clearInterval(id);
+    };
+  }, [lockConfig]);
+
+  // Android: пауза/возврат приложения — блокировка и авто-блокировка.
+  useEffect(() => {
+    const onLifecycle = (e: Event) => {
+      const ev = parseLifecycleEvent((e as CustomEvent).detail);
+      if (!ev) return;
+      if (ev.event === 'pause') setLockState((s) => lockOnBackground(s, lockConfig));
+      else setLockState((s) => applyAutoLock(s, lockConfig, Date.now()));
+    };
+    window.addEventListener(NATIVE_LIFECYCLE_EVENT, onLifecycle as EventListener);
+    return () =>
+      window.removeEventListener(NATIVE_LIFECYCLE_EVENT, onLifecycle as EventListener);
+  }, [lockConfig]);
+
+  // Android: шаринг текста в новую заметку.
+  useEffect(() => {
+    let alive = true;
+    const consume = (payload: unknown) => {
+      if (alive) shareHandlerRef.current(payload);
+    };
+    try {
+      const native = (
+        window as unknown as { itsnotesNative?: { takeShare?: () => unknown } }
+      ).itsnotesNative;
+      const pending = native?.takeShare?.();
+      if (pending) consume(pending);
+    } catch {
+      /* ignore */
+    }
+    const onShare = (e: Event) => consume((e as CustomEvent).detail);
+    window.addEventListener(NATIVE_SHARE_EVENT, onShare as EventListener);
+    return () => {
+      alive = false;
+      window.removeEventListener(NATIVE_SHARE_EVENT, onShare as EventListener);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -728,28 +974,29 @@ export function App() {
     downloadVaultZip(files);
   };
 
+  const exportStandaloneSite = () => {
+    const html = exportStandaloneHtml(pages, { title: 'itsnotes' });
+    downloadText(html, 'itsnotes-site.html', 'text/html;charset=utf-8');
+    notify('HTML-сайт сохранён', 'success');
+  };
+
   const runSync = async (s: AppSettings): Promise<string> => {
     const store = storeRef.current!;
     setCloudState('syncing');
     try {
       const res = await syncWithWebDav(store, s, {
-        askConflict: async (path) => {
-          const res = await askDialog({
-            title: 'Конфликт синхронизации',
-            message:
-              `Файл «${path}» изменён и здесь, и на сервере.\n\n` +
-              `Вторая копия сохранится как конфликт-файл.`,
-            actions: [
-              { label: 'Оставить локальную', kind: 'primary', value: 'local' },
-              { label: 'Взять с сервера', value: 'remote' },
-            ],
-          });
-          return res && res.value === 'remote' ? 'remote' : 'local';
-        },
+        askConflict: (path, info) =>
+          new Promise<SyncConflictAnswer>((resolve) => {
+            setSyncConflict({
+              info: info ?? { path, hasBase: false, local: '', conflicts: [], autoMerged: false },
+              resolve,
+            });
+          }),
       });
       await reloadPages();
       const parts = [`загружено ${res.uploaded}`, `скачано ${res.downloaded}`];
       if (res.skipped) parts.push(`без изменений ${res.skipped}`);
+      if (res.merged) parts.push(`объединено ${res.merged}`);
       if (res.conflicts) parts.push(`конфликтов ${res.conflicts}`);
       if (res.errors.length) parts.push(`ошибок ${res.errors.length}: ${res.errors[0]}`);
       setCloudState(res.errors.length ? 'error' : 'ok');
@@ -799,6 +1046,16 @@ export function App() {
       }))
     : [];
 
+  const plugin2Commands: PaletteCommand[] = (plugin2LoaderRef.current?.commands() ?? []).map(
+    (c) => ({
+      id: `plugin2:${c.pluginId}:${c.id}`,
+      title: c.title,
+      hint: c.hint,
+      group: 'Плагины',
+      run: c.run,
+    }),
+  );
+
   // Палитра Ctrl+K строится из модели меню (core/menu.ts): у каждой команды есть
   // путь по разделам («Вид → Тема») и клавиши быстрого вызова.
   const menuActions: Record<string, () => void> = {
@@ -847,8 +1104,141 @@ export function App() {
         run: () => openNew(t.id),
       }),
     ),
+    {
+      id: 'export-site',
+      title: 'Скачать HTML-сайт',
+      hint: 'Все страницы одним автономным HTML-файлом',
+      group: 'Файл',
+      keywords: 'экспорт скачать html сайт публикация',
+      run: exportStandaloneSite,
+    },
     ...pluginCommands,
+    ...plugin2Commands,
   ];
+
+  // Обработчики Electron: меню, watcher, Android share (через ref, чтобы не пересоздавать подписки).
+  menuActionRef.current = (action, payload) => {
+    switch (action) {
+      case 'new-page':
+        openNew();
+        break;
+      case 'search':
+      case 'find':
+        openSearch();
+        break;
+      case 'settings':
+        setSettingsOpen(true);
+        break;
+      case 'palette':
+        setPaletteOpen(true);
+        break;
+      case 'toggle-sidebar':
+        setSidebarOpen((v) => !v);
+        break;
+      case 'toggle-dock':
+        setDockOpen((v) => !v);
+        break;
+      case 'help':
+        setHelpOpen(true);
+        break;
+      case 'undo':
+        undoOnce();
+        break;
+      case 'redo':
+        redoOnce();
+        break;
+      case 'sync-now':
+        void runSync(settingsRef.current).then((msg) =>
+          notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
+        );
+        break;
+      case 'open-vault': {
+        if (typeof payload !== 'string' || !payload) break;
+        try {
+          localStorage.setItem('itsnotes.vaultRoot', payload);
+        } catch {
+          /* ignore */
+        }
+        const api = desktopApi();
+        if (api) {
+          storeRef.current = new FolderStore(payload, api);
+          void api.watchVault?.(payload);
+        }
+        void reloadPages();
+        void loadPlugins2();
+        notify('Папка заметок открыта', 'success');
+        break;
+      }
+      default:
+        break;
+    }
+  };
+
+  vaultChangedRef.current = (ev) => {
+    if (
+      ev.unknown ||
+      ev.files.some(
+        (f) =>
+          f.startsWith('pages/') ||
+          f.startsWith('sketches/') ||
+          f.startsWith('plugins/'),
+      )
+    ) {
+      void reloadPages();
+      if (ev.files.some((f) => f.startsWith('plugins/'))) void loadPlugins2();
+    }
+  };
+
+  shareHandlerRef.current = (payload) => {
+    const share = parseNativeShare(payload);
+    if (!share) return;
+    const text = [share.title, share.text, share.url].filter(Boolean).join('\n').trim();
+    if (!text) return;
+    void (async () => {
+      const title = (share.title || text.split('\n')[0] || 'Поделились').trim().slice(0, 60);
+      const page = createPage(title || 'Поделились');
+      const nowIso = new Date().toISOString();
+      page.created = nowIso;
+      page.edited = nowIso;
+      const blocks = parseMarkdown(text);
+      if (blocks.length) page.blocks = blocks;
+      const saved = await storeRef.current!.savePage(page);
+      await reloadPages();
+      openPage(saved);
+      notify('Заметка добавлена из Android', 'success');
+    })();
+  };
+
+  const locked = isLockConfigured(lockConfig) && !isUnlocked(lockState);
+  if (locked) {
+    return (
+      <div class="app" data-locked="true">
+        <LockScreen
+          config={lockConfig}
+          state={lockState}
+          onChange={setLockState}
+          onUnlocked={({ state }) => setLockState(state)}
+          onReset={() => {
+            setLockConfig(normalizeAppLockConfig({ enabled: false }));
+            setLockState(createAppLockState());
+          }}
+          biometricAvailable={lockConfig.biometric && isWebAuthnAvailable()}
+          onBiometric={async () => {
+            try {
+              if (typeof navigator === 'undefined' || !navigator.credentials) return false;
+              const publicKey = buildWebAuthnRequestOptions(
+                location.hostname || 'itsnotes.local',
+              ) as unknown as PublicKeyCredentialRequestOptions;
+              const cred = await navigator.credentials.get({ publicKey });
+              return !!cred;
+            } catch {
+              return false;
+            }
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div
@@ -1027,6 +1417,29 @@ export function App() {
                 markdown, <code>[[Страница]]</code> — wiki-ссылка, <code>| a | b |</code> —
                 таблица.
               </p>
+              <TodayPanel
+                pages={pages}
+                recentKeys={recent}
+                onOpenPage={openPage}
+                onNewPage={() => openNew()}
+                onNewBoard={openNewBoard}
+                onNewFromTemplate={(id) => openNew(id)}
+                onOpenSearch={() => openSearch()}
+                onTagClick={openTagSearch}
+                onToggleTask={(task, checked) => {
+                  void (async () => {
+                    const next = setTodoChecked(pages, task.pageId, task.blockId, checked);
+                    const page = next.find((p) => p.id === task.pageId);
+                    const prev = pages.find((p) => p.id === task.pageId);
+                    if (!page || page === prev) return;
+                    await storeRef.current!.savePage({
+                      ...page,
+                      edited: new Date().toISOString(),
+                    });
+                    await reloadPages();
+                  })();
+                }}
+              />
             </div>
           ) : doc.page.kind === 'board' ? (
             <BoardPage
@@ -1051,6 +1464,13 @@ export function App() {
               onAiBlock={(text) => {
                 setAiBlockText(text);
                 openDock('ai');
+              }}
+              onToast={notify}
+              pluginSlashItems={plugin2LoaderRef.current?.slashItems() ?? []}
+              snippets={snippetLibrary}
+              onSnippetsChange={(next) => {
+                setSnippetLibrary(next);
+                saveSnippetLibrary(next);
               }}
               onToggleDock={() => setDockOpen((v) => !v)}
               dockOpen={dockOpen}
@@ -1138,8 +1558,15 @@ export function App() {
         settings={settings}
         onClose={() => setSettingsOpen(false)}
         onSave={(s) => {
+          const secretStore = secretStoreApi();
           setSettings(s);
-          saveSettings(s);
+          if (secretStore) {
+            void secretStore.set(SECRET_KEYS.aiApiKey, s.ai.apiKey ?? '');
+            void secretStore.set(SECRET_KEYS.webdavPassword, s.webdavPass ?? '');
+            saveSettings({ ...s, webdavPass: '', ai: { ...s.ai, apiKey: '' } });
+          } else {
+            saveSettings(s);
+          }
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
           applyAppearance(s.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
           notify('Настройки сохранены', 'success');
@@ -1147,6 +1574,63 @@ export function App() {
         onSync={runSync}
         plugins={registryRef.current ? registryRef.current.list() : []}
         onTogglePlugin={togglePlugin}
+        plugins2={plugins2}
+        plugins2Duplicates={plugin2LoaderRef.current?.duplicates()}
+        onTogglePlugin2={togglePlugin2}
+        onReloadPlugins2={() => void loadPlugins2()}
+        onRemovePlugin2={removePlugin2}
+        plugins2Busy={plugins2Busy}
+        privacyPanel={
+          <PrivacySettings
+            config={lockConfig}
+            webAuthnAvailable={isWebAuthnAvailable()}
+            onEnabledChange={(enabled) =>
+              setLockConfig((c) => normalizeAppLockConfig({ ...c, enabled }))
+            }
+            onPinChange={async (pin) => {
+              const next = await createAppLockConfig(pin, {
+                timeoutMs: lockConfig.timeoutMs,
+                maxAttempts: lockConfig.maxAttempts,
+                biometric: lockConfig.biometric,
+              });
+              setLockConfig((c) =>
+                normalizeAppLockConfig({
+                  ...next,
+                  enabled: true,
+                  panicPinHash: c.panicPinHash,
+                }),
+              );
+              setLockState(initialAppLockState(next));
+              return true;
+            }}
+            onPinClear={() => {
+              setLockConfig((c) =>
+                normalizeAppLockConfig({ ...c, enabled: false, pinHash: '' }),
+              );
+              setLockState(createAppLockState());
+            }}
+            onTimeoutChange={(timeoutMs) =>
+              setLockConfig((c) => normalizeAppLockConfig({ ...c, timeoutMs }))
+            }
+            onMaxAttemptsChange={(maxAttempts) =>
+              setLockConfig((c) => normalizeAppLockConfig({ ...c, maxAttempts }))
+            }
+            onBiometricChange={(biometric) =>
+              setLockConfig((c) => normalizeAppLockConfig({ ...c, biometric }))
+            }
+            onPanicPinChange={async (pin) => {
+              const next = await setPanicPin(lockConfig, pin);
+              setLockConfig(next);
+              return true;
+            }}
+            onEncryptedBackup={async (passphrase) => {
+              const files = await storeRef.current!.dump();
+              const env = await encryptVaultBackup(files, passphrase);
+              downloadText(env, 'itsnotes-backup.itsenc', 'text/plain;charset=utf-8');
+              return 'Шифрованный бэкап скачан';
+            }}
+          />
+        }
       />
 
       <CommandPalette
@@ -1158,6 +1642,21 @@ export function App() {
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
 
       <Dialog open={dialogState !== null} options={dialogState} onClose={closeDialog} />
+
+      <SyncConflictDialog
+        open={syncConflict !== null}
+        info={syncConflict?.info ?? null}
+        onResolve={(decision) => {
+          const pending = syncConflict;
+          setSyncConflict(null);
+          pending?.resolve(decision);
+        }}
+        onCancel={() => {
+          const pending = syncConflict;
+          setSyncConflict(null);
+          pending?.resolve('local');
+        }}
+      />
 
       <Toasts store={toastStoreRef.current} />
 

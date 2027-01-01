@@ -42,6 +42,8 @@ export interface Block {
   /** Изображение / PDF: путь к файлу. */
   src?: string;
   caption?: string;
+  /** Блок кода: язык (нормализованный id: js, ts, python, json, …); нет — без языка. */
+  language?: string;
 }
 
 /** Ответ на комментарий (ветка обсуждения). */

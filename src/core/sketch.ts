@@ -1,4 +1,22 @@
 import { newId } from './ids';
+import {
+  addConnector,
+  connectorDistance,
+  connectorMidpoint,
+  removeConnector,
+  routeConnector,
+  updateConnector,
+} from './canvas2';
+import type {
+  Connector,
+  ConnectorEnd,
+  ConnectorRoute,
+  ConnectorSide,
+  ConnectorStyle,
+  Point,
+} from './canvas2';
+
+export type { Connector, ConnectorEnd, ConnectorSide, ConnectorStyle } from './canvas2';
 
 export type SketchTool =
   | 'select'
@@ -12,6 +30,7 @@ export type SketchTool =
   | 'rect'
   | 'ellipse'
   | 'arrow'
+  | 'connector'
   | 'text';
 
 export interface Stroke {
@@ -87,6 +106,8 @@ export interface Sketch {
   layers: SketchLayer[];
   activeLayer: number;
   bg?: SketchBackground;
+  /** Коннекторы (стрелки) между объектами; ссылаются на id элементов. */
+  connectors?: Connector[];
 }
 
 export interface SketchRect {
@@ -113,6 +134,15 @@ export const NOTE_COLORS: readonly string[] = [
 
 export const NOTE_DEFAULT_W = 220;
 export const NOTE_DEFAULT_H = 140;
+
+/** Оформление коннекторов (холст, SVG-оверлей и экспорт). */
+export const CONNECTOR_COLOR = '#3b6cf6';
+export const CONNECTOR_WIDTH = 2;
+export const CONNECTOR_STYLES: readonly { id: ConnectorStyle; label: string }[] = [
+  { id: 'straight', label: 'Прямая' },
+  { id: 'curve', label: 'Кривая' },
+  { id: 'elbow', label: 'Ломаная' },
+];
 
 /** Имя слоя с запасным вариантом «Слой N». */
 export function layerName(layer: SketchLayer, index: number): string {
@@ -155,6 +185,7 @@ export function createSketch(width = 1200, height = 800): Sketch {
     height,
     activeLayer: 0,
     bg: 'none',
+    connectors: [],
     layers: Array.from({ length: SKETCH_LAYERS }, (_, i) => ({
       id: newId('l'),
       name: `Слой ${i + 1}`,
@@ -325,6 +356,235 @@ export function setLayerVisible(sketch: Sketch, layerId: string, visible: boolea
   };
 }
 
+// ---------------------------------------------------------------------------
+// Коннекторы между объектами
+// ---------------------------------------------------------------------------
+
+/** Коннекторы скетча; для старых JSON без поля — пустой массив. */
+export function getConnectors(sketch: Sketch): Connector[] {
+  return Array.isArray(sketch.connectors) ? sketch.connectors : [];
+}
+
+/** Создаёт коннектор между двумя объектами (по умолчанию стороны 'auto'). */
+export function createConnector(
+  fromId: string,
+  toId: string,
+  opts: {
+    id?: string;
+    style?: ConnectorStyle;
+    fromSide?: ConnectorSide;
+    toSide?: ConnectorSide;
+    label?: string;
+  } = {},
+): Connector {
+  const connector: Connector = {
+    id: opts.id ?? newId('c'),
+    from: { objId: fromId, side: opts.fromSide ?? 'auto' },
+    to: { objId: toId, side: opts.toSide ?? 'auto' },
+  };
+  if (opts.label) connector.label = opts.label;
+  if (opts.style) connector.style = opts.style;
+  return connector;
+}
+
+/** Добавляет коннектор в скетч (чисто); повтор id игнорируется. */
+export function addSketchConnector(sketch: Sketch, connector: Connector): Sketch {
+  const current = getConnectors(sketch);
+  const next = addConnector(current, connector);
+  if (next.length === current.length) return sketch;
+  return { ...sketch, connectors: next };
+}
+
+/** Обновляет коннектор по id (чисто); неизвестный id — без изменений. */
+export function updateSketchConnector(
+  sketch: Sketch,
+  id: string,
+  patch: Partial<Omit<Connector, 'id'>>,
+): Sketch {
+  const current = getConnectors(sketch);
+  if (!current.some((c) => c.id === id)) return sketch;
+  return { ...sketch, connectors: updateConnector(current, id, patch) };
+}
+
+/** Удаляет коннектор по id (чисто). */
+export function removeSketchConnector(sketch: Sketch, id: string): Sketch {
+  const current = getConnectors(sketch);
+  const next = removeConnector(current, id);
+  if (next.length === current.length) return sketch;
+  return { ...sketch, connectors: next };
+}
+
+/** Удаляет коннекторы, привязанные к перечисленным объектам. */
+export function removeConnectorsForItems(sketch: Sketch, ids: string[]): Sketch {
+  if (!ids.length) return sketch;
+  const current = getConnectors(sketch);
+  if (!current.length) return sketch;
+  const gone = new Set(ids);
+  const next = current.filter((c) => !gone.has(c.from?.objId) && !gone.has(c.to?.objId));
+  if (next.length === current.length) return sketch;
+  return { ...sketch, connectors: next };
+}
+
+/** Убирает «висячие» коннекторы, концы которых больше не существуют. */
+export function pruneConnectors(sketch: Sketch): Sketch {
+  const current = getConnectors(sketch);
+  if (!current.length) return sketch;
+  const alive = new Set<string>();
+  for (const layer of sketch.layers) {
+    for (const item of layer.items) {
+      if (item.id) alive.add(item.id);
+    }
+  }
+  const next = current.filter(
+    (c) =>
+      c &&
+      c.from &&
+      c.to &&
+      alive.has(c.from.objId) &&
+      alive.has(c.to.objId) &&
+      c.from.objId !== c.to.objId,
+  );
+  if (next.length === current.length) return sketch;
+  return { ...sketch, connectors: next };
+}
+
+export interface ItemLocation {
+  item: SketchItem;
+  layer: SketchLayer;
+  layerIndex: number;
+  index: number;
+}
+
+/** Находит элемент по id (с его слоем и позицией) или null. */
+export function findItemById(sketch: Sketch, id: string): ItemLocation | null {
+  if (!id) return null;
+  for (let li = 0; li < sketch.layers.length; li++) {
+    const layer = sketch.layers[li];
+    for (let i = 0; i < layer.items.length; i++) {
+      const item = layer.items[i];
+      if (item.id === id) return { item, layer, layerIndex: li, index: i };
+    }
+  }
+  return null;
+}
+
+/** Находит коннектор по id или null. */
+export function findConnector(sketch: Sketch, id: string): Connector | null {
+  if (!id) return null;
+  return getConnectors(sketch).find((c) => c.id === id) ?? null;
+}
+
+export interface ResolvedConnector {
+  connector: Connector;
+  from: ItemLocation;
+  to: ItemLocation;
+  route: ConnectorRoute;
+  /** Прозрачность: минимум прозрачностей слоёв источника и цели. */
+  opacity: number;
+}
+
+/**
+ * Строит маршрут коннектора по текущим положениям объектов.
+ * Возвращает null, если конец не найден, концы совпадают или слой скрыт/прозрачен.
+ */
+export function resolveConnector(sketch: Sketch, connector: Connector): ResolvedConnector | null {
+  if (!connector || typeof connector !== 'object') return null;
+  if (!connector.from || !connector.to) return null;
+  const fromId = connector.from.objId;
+  const toId = connector.to.objId;
+  if (!fromId || !toId || fromId === toId) return null;
+  const from = findItemById(sketch, fromId);
+  const to = findItemById(sketch, toId);
+  if (!from || !to) return null;
+  if (!layerVisible(from.layer) || !layerVisible(to.layer)) return null;
+  const opacity = Math.min(layerOpacity(from.layer), layerOpacity(to.layer));
+  if (opacity <= 0) return null;
+  const route = routeConnector(itemBounds(from.item), itemBounds(to.item), {
+    style: connector.style,
+    fromSide: connector.from.side ?? 'auto',
+    toSide: connector.to.side ?? 'auto',
+  });
+  return { connector, from, to, route, opacity };
+}
+
+/** Все видимые коннекторы с готовыми маршрутами (для отрисовки и попаданий). */
+export function resolvedConnectors(
+  sketch: Sketch,
+  connectors?: readonly Connector[],
+): ResolvedConnector[] {
+  const list = connectors ?? getConnectors(sketch);
+  const out: ResolvedConnector[] = [];
+  for (const c of list) {
+    const rc = resolveConnector(sketch, c);
+    if (rc) out.push(rc);
+  }
+  return out;
+}
+
+/** Находит ближайший коннектор под точкой (в пределах допуска r) или null. */
+export function hitConnector(sketch: Sketch, x: number, y: number, r = 8): string | null {
+  let bestId: string | null = null;
+  let bestDist = Infinity;
+  for (const rc of resolvedConnectors(sketch)) {
+    const d = connectorDistance(rc.route, x, y);
+    if (d <= r && d < bestDist) {
+      bestDist = d;
+      bestId = rc.connector.id;
+    }
+  }
+  return bestId;
+}
+
+export interface ConnectorPreviewInput {
+  fromId: string;
+  toId?: string | null;
+  point?: Point | null;
+  style?: ConnectorStyle;
+}
+
+export interface ConnectorPreviewResult {
+  route: ConnectorRoute;
+  from: ItemLocation;
+  /** Объект-цель под курсором (null — тянем к точке курсора). */
+  to: ItemLocation | null;
+}
+
+/**
+ * Маршрут предпросмотра коннектора: от объекта-источника к объекту-цели
+ * (если он существует, видим и не совпадает с источником) либо к точке курсора.
+ */
+export function previewConnector(
+  sketch: Sketch,
+  input: ConnectorPreviewInput,
+): ConnectorPreviewResult | null {
+  const from = findItemById(sketch, input.fromId);
+  if (!from || !layerVisible(from.layer)) return null;
+  const fromRect = itemBounds(from.item);
+  let to: ItemLocation | null = null;
+  if (input.toId && input.toId !== input.fromId) {
+    const found = findItemById(sketch, input.toId);
+    if (found && layerVisible(found.layer)) to = found;
+  }
+  if (to) {
+    const route = routeConnector(fromRect, itemBounds(to.item), {
+      style: input.style,
+      fromSide: 'auto',
+      toSide: 'auto',
+    });
+    return { route, from, to };
+  }
+  if (input.point) {
+    const p = input.point;
+    const route = routeConnector(
+      fromRect,
+      { x: p.x, y: p.y, w: 0, h: 0 },
+      { style: input.style, fromSide: 'auto', toSide: 'auto' },
+    );
+    return { route, from, to: null };
+  }
+  return null;
+}
+
 function distToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
   const dy = y2 - y1;
@@ -374,7 +634,7 @@ export function hitItem(item: SketchItem, x: number, y: number, r = 10): boolean
 
 export function eraseAt(sketch: Sketch, points: [number, number][], radius = 12): Sketch {
   if (!points.length) return sketch;
-  return {
+  const next: Sketch = {
     ...sketch,
     layers: sketch.layers.map((layer, i) => {
       if (i !== sketch.activeLayer) return layer;
@@ -382,6 +642,7 @@ export function eraseAt(sketch: Sketch, points: [number, number][], radius = 12)
       return items.length === layer.items.length ? layer : { ...layer, items };
     }),
   };
+  return pruneConnectors(next);
 }
 
 /** Геометрические границы элемента (с учётом толщины штриха). */
@@ -918,7 +1179,7 @@ export function deleteItems(sketch: Sketch, ids: string[]): Sketch {
     return { ...layer, items };
   });
   if (!changed) return sketch;
-  return { ...sketch, layers };
+  return pruneConnectors({ ...sketch, layers });
 }
 
 function arrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, size: number): void {
@@ -1143,11 +1404,120 @@ function drawBackgroundPattern(
   ctx.restore();
 }
 
+/** Вершины треугольного наконечника стрелки коннектора (для SVG polygon). */
+export function connectorArrowPoints(route: ConnectorRoute, size = 11): string {
+  const len = Math.max(4, size);
+  const half = len * 0.5;
+  const { x, y, angle } = route.arrow;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const bx = x - cos * len;
+  const by = y - sin * len;
+  const p1x = bx + sin * half;
+  const p1y = by - cos * half;
+  const p2x = bx - sin * half;
+  const p2y = by + cos * half;
+  const f = (n: number) => (Math.round(n * 100) / 100).toString();
+  return `${f(x)},${f(y)} ${f(p1x)},${f(p1y)} ${f(p2x)},${f(p2y)}`;
+}
+
+function traceConnectorPath(ctx: CanvasRenderingContext2D, route: ConnectorRoute): void {
+  const PathCtor = (globalThis as { Path2D?: typeof Path2D }).Path2D;
+  if (typeof PathCtor === 'function') {
+    ctx.stroke(new PathCtor(route.d));
+    return;
+  }
+  ctx.beginPath();
+  ctx.moveTo(route.start.x, route.start.y);
+  if (route.style === 'curve' && route.controls) {
+    const [c1, c2] = route.controls;
+    ctx.bezierCurveTo(c1.x, c1.y, c2.x, c2.y, route.end.x, route.end.y);
+  } else {
+    for (const p of route.points) ctx.lineTo(p.x, p.y);
+  }
+  ctx.stroke();
+}
+
+export interface ConnectorDrawOptions {
+  color?: string;
+  width?: number;
+  /** Выделенный коннектор рисуется с мягкой подложкой. */
+  selected?: boolean;
+}
+
+/** Рисует коннектор на canvas (используется в экспорте PNG и выделении). */
+export function drawConnector(
+  ctx: CanvasRenderingContext2D,
+  rc: ResolvedConnector,
+  opts: ConnectorDrawOptions = {},
+): void {
+  const { route, connector } = rc;
+  const color = opts.color ?? CONNECTOR_COLOR;
+  const width = opts.width ?? CONNECTOR_WIDTH;
+  const alpha = opts.selected ? 1 : rc.opacity;
+  if (alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (opts.selected) {
+    ctx.save();
+    ctx.globalAlpha *= 0.25;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width + 6;
+    traceConnectorPath(ctx, route);
+    ctx.restore();
+  }
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  traceConnectorPath(ctx, route);
+  ctx.fillStyle = color;
+  const len = 11;
+  const half = len * 0.5;
+  const cos = Math.cos(route.arrow.angle);
+  const sin = Math.sin(route.arrow.angle);
+  const ax = route.arrow.x;
+  const ay = route.arrow.y;
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(ax - cos * len + sin * half, ay - sin * len - cos * half);
+  ctx.lineTo(ax - cos * len - sin * half, ay - sin * len + cos * half);
+  ctx.closePath();
+  ctx.fill();
+  const label = (connector.label ?? '').trim();
+  if (label) {
+    const mid = connectorMidpoint(route);
+    const padX = 5;
+    const boxH = 18;
+    ctx.font = '12px "Golos Text", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const textW = typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * 6;
+    const boxW = textW + padX * 2;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    roundRectPath(ctx, mid.x - boxW / 2, mid.y - boxH / 2, boxW, boxH, 6);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(22, 22, 22, 0.12)';
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, mid.x - boxW / 2, mid.y - boxH / 2, boxW, boxH, 6);
+    ctx.stroke();
+    ctx.fillStyle = '#1f2328';
+    ctx.fillText(label, mid.x, mid.y + 0.5);
+  }
+  ctx.restore();
+}
+
+export interface DrawSketchOptions {
+  /** Рисовать коннекторы (по умолчанию true; UI рисует их SVG-оверлеем). */
+  connectors?: boolean;
+}
+
 export function drawSketch(
   ctx: CanvasRenderingContext2D,
   sketch: Sketch,
   draft?: SketchItem | null,
   background?: string,
+  opts: DrawSketchOptions = {},
 ): void {
   ctx.save();
   ctx.clearRect(0, 0, sketch.width, sketch.height);
@@ -1164,6 +1534,9 @@ export function drawSketch(
     ctx.globalAlpha *= alpha;
     for (const item of layer.items) drawItem(ctx, item);
     ctx.restore();
+  }
+  if (opts.connectors !== false) {
+    for (const rc of resolvedConnectors(sketch)) drawConnector(ctx, rc);
   }
   if (draft) drawItem(ctx, draft);
   ctx.restore();
@@ -1185,6 +1558,10 @@ export function drawSelection(ctx: CanvasRenderingContext2D, sketch: Sketch, ids
       drawItem(ctx, item);
     });
     ctx.restore();
+  }
+  for (const rc of resolvedConnectors(sketch)) {
+    if (!wanted.has(rc.connector.from.objId) || !wanted.has(rc.connector.to.objId)) continue;
+    drawConnector(ctx, rc);
   }
 }
 
@@ -1254,8 +1631,25 @@ export function itemToSVG(it: SketchItem): string {
   return `<text x="${it.x}" y="${it.y}" fill="${it.color}" font-size="${it.size}" font-family="Golos Text, sans-serif" dominant-baseline="hanging"${idAttr}>${esc(it.text)}</text>`;
 }
 
-function svgBackground(bg: SketchBackground, width: number, height: number): { defs: string; rect: string } {
-  if (bg === 'grid') {
+/** SVG-группа коннектора: линия/кривая, наконечник стрелки и подпись. */
+export function connectorToSVG(rc: ResolvedConnector): string {
+  const { route, connector } = rc;
+  const opacity = rc.opacity < 1 ? ` opacity="${Math.round(rc.opacity * 1000) / 1000}"` : '';
+  const parts: string[] = [
+    `<path d="${route.d}" fill="none" stroke="${CONNECTOR_COLOR}" stroke-width="${CONNECTOR_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<polygon points="${connectorArrowPoints(route)}" fill="${CONNECTOR_COLOR}"/>`,
+  ];
+  const label = (connector.label ?? '').trim();
+  if (label) {
+    const mid = connectorMidpoint(route);
+    parts.push(
+      `<text x="${Math.round(mid.x * 100) / 100}" y="${Math.round(mid.y * 100) / 100}" fill="#1f2328" font-size="12" font-family="Golos Text, sans-serif" text-anchor="middle" dominant-baseline="middle" stroke="#ffffff" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(label)}</text>`,
+    );
+  }
+  return `<g class="sketch-connector" data-connector-id="${esc(connector.id)}"${opacity}>${parts.join('')}</g>`;
+}
+
+function svgBackground(bg: SketchBackground, width: number, height: number): { defs: string; rect: string } {  if (bg === 'grid') {
     return {
       defs: `<pattern id="sketch-bg-grid" width="${BG_STEP}" height="${BG_STEP}" patternUnits="userSpaceOnUse"><path d="M${BG_STEP} 0H0V${BG_STEP}" fill="none" stroke="#e4e4e4" stroke-width="1"/></pattern>`,
       rect: `<rect width="${width}" height="${height}" fill="url(#sketch-bg-grid)"/>`,
@@ -1289,7 +1683,11 @@ export function toSVG(sketch: Sketch): string {
     groups.push('</g>');
   });
   const defs = bg.defs ? `<defs>${bg.defs}</defs>` : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sketch.width}" height="${sketch.height}" viewBox="0 0 ${sketch.width} ${sketch.height}">${defs}${bg.rect}${groups.join('')}</svg>`;
+  const connectors = resolvedConnectors(sketch);
+  const connectorLayer = connectors.length
+    ? `<g class="sketch-connectors">${connectors.map(connectorToSVG).join('')}</g>`
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sketch.width}" height="${sketch.height}" viewBox="0 0 ${sketch.width} ${sketch.height}">${defs}${bg.rect}${groups.join('')}${connectorLayer}</svg>`;
 }
 
 /** Отступ вокруг выделения при экспорте (px). */
@@ -1328,6 +1726,14 @@ export function exportSelectionSvg(
       groups.push(`<g data-layer="${esc(layerName(layer, i))}"${opacityAttr}>${parts.join('')}</g>`);
     }
   });
+  const connectorParts: string[] = [];
+  for (const rc of resolvedConnectors(sketch)) {
+    if (!wanted.has(rc.connector.from.objId) || !wanted.has(rc.connector.to.objId)) continue;
+    connectorParts.push(connectorToSVG(rc));
+  }
+  if (connectorParts.length) {
+    groups.push(`<g class="sketch-connectors">${connectorParts.join('')}</g>`);
+  }
   if (!groups.length) return '';
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${minX} ${minY} ${w} ${h}">${groups.join('')}</svg>`;
 }

@@ -2,6 +2,18 @@ import { serializePage, slugifyTitle } from './md';
 import type { Page } from './types';
 import { makeZip } from './zip';
 import { renderInline, renderTableHtml } from './render';
+import { highlightCode, normalizeLang } from './highlight';
+import { buildPrintHtml, paginateHtml, type PrintDocumentOptions } from './pagination';
+import {
+  currentView,
+  effectiveCellValue,
+  exportViewCsv,
+  formatCellValue,
+  rowsForView,
+  visibleColumns,
+  type Db2UiModel,
+  type DbViewConfig,
+} from './db2ui';
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -61,9 +73,16 @@ export function pageToHtml(page: Page): string {
       case 'callout':
         out.push(`<div class="callout">💡 ${renderInline(b.text)}</div>`);
         break;
-      case 'code':
-        out.push(`<pre><code>${esc(b.text)}</code></pre>`);
+      case 'code': {
+        // Подсветка синтаксиса тем же токенизатором, что и в «Просмотре» (core/highlight.ts).
+        // Текст экранируется внутри highlightCode; разметка — только <span class="tok-…">.
+        const lang = normalizeLang(b.language);
+        const cls = lang ? `md-code md-code--${esc(lang)}` : 'md-code';
+        const langAttr = lang ? ` data-lang="${esc(lang)}"` : '';
+        const body = highlightCode(b.text ?? '', lang);
+        out.push(`<pre class="${cls}"${langAttr}><code>${body}</code></pre>`);
         break;
+      }
       case 'table':
         out.push(renderTableHtml(b.text));
         break;
@@ -75,6 +94,10 @@ export function pageToHtml(page: Page): string {
         break;
       case 'divider':
         out.push('<hr>');
+        break;
+      case 'pagebreak':
+        // Разрыв печатной страницы (core/pagination.ts).
+        out.push('<hr class="md-pagebreak" data-pagebreak="true">');
         break;
       case 'image': {
         const src = b.src ?? '';
@@ -110,20 +133,18 @@ export function pageToHtml(page: Page): string {
   return out.join('\n');
 }
 
+/** Полный печатный HTML страницы: пагинация, колонтитулы, @page CSS (без DOM). */
+export function pageToPrintHtml(page: Page, opts: PrintDocumentOptions = {}): string {
+  const title = page.title || 'Без названия';
+  const pages = paginateHtml(pageToHtml(page), opts);
+  return buildPrintHtml(pages, { title, ...opts });
+}
+
 /** Открывает окно печати браузера для страницы (PDF через «Сохранить в PDF»). */
-export function printPage(page: Page): void {
+export function printPage(page: Page, opts: PrintDocumentOptions = {}): void {
   const w = window.open('', '_blank', 'width=820,height=900');
   if (!w) return;
-  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(page.title)}</title>
-<style>
-body{font-family:Georgia,'Times New Roman',serif;max-width:760px;margin:32px auto;padding:0 20px;color:#111;line-height:1.5}
-h1,h2,h3,h4{font-family:Arial,Helvetica,sans-serif;line-height:1.25}
-code,pre{font-family:Consolas,'Courier New',monospace;background:#f3f3f3;border-radius:4px}
-pre{padding:10px;overflow:auto}
-blockquote{border-left:3px solid #999;margin:8px 0;padding-left:12px;color:#444}
-.callout{background:#eef5f8;padding:8px 12px;border-radius:6px}
-hr{border:0;border-top:1px solid #ccc}
-</style></head><body>${pageToHtml(page)}</body></html>`;
+  const html = pageToPrintHtml(page, opts);
   w.document.write(html);
   w.document.close();
   w.focus();
@@ -144,4 +165,77 @@ export function downloadVaultZip(files: Record<string, string>, name = 'itsnotes
 
 export function downloadPageMd(page: Page): void {
   downloadText(serializePage(page), `${slugifyTitle(page.title)}.md`);
+}
+
+/** Расширение файла для языка блока кода (кнопка «Скачать .ext»). */
+const CODE_EXTENSIONS: Record<string, string> = {
+  js: 'js',
+  ts: 'ts',
+  python: 'py',
+  json: 'json',
+  html: 'html',
+  css: 'css',
+  bash: 'sh',
+  sql: 'sql',
+  markdown: 'md',
+  yaml: 'yml',
+  diff: 'diff',
+};
+
+/** Расширение для скачивания блока кода: канонический язык → .ext, иначе .txt. */
+export function codeFileExtension(lang?: string | null): string {
+  const id = normalizeLang(lang);
+  if (!id) return 'txt';
+  const known = CODE_EXTENSIONS[id];
+  if (known) return known;
+  const clean = id.replace(/[^a-z0-9]/g, '');
+  return clean || 'txt';
+}
+
+/** Скачивает чистый код блока файлом с расширением по языку. */
+export function downloadCodeBlock(text: string, lang?: string | null, base = 'snippet'): void {
+  const safe =
+    (base || 'snippet')
+      .replace(/[^\p{L}\p{N}_-]+/gu, '-')
+      .replace(/^-+|-+$/g, '') || 'snippet';
+  downloadText(text ?? '', `${safe}.${codeFileExtension(lang)}`, 'text/plain;charset=utf-8');
+}
+
+/* ------------------------------------------------------------------ */
+/* Экспорт текущего представления БД (фильтр/сортировка/скрытые поля)  */
+/* ------------------------------------------------------------------ */
+
+function markdownCell(value: string): string {
+  return (value ?? '')
+    .replace(/\r?\n/g, '<br>')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
+
+/**
+ * Текущее представление БД → markdown-таблица (с учётом фильтра, сортировки
+ * и скрытых колонок). CSV-выгрузка уже есть в core/db2ui.ts (`exportViewCsv`),
+ * поэтому `dbViewToCsv` лишь делегирует ей без дублирования логики.
+ */
+export function dbViewToMarkdown(model: Db2UiModel, view?: DbViewConfig | null): string {
+  const v = view === undefined ? currentView(model) : view;
+  const cols = visibleColumns(model, v);
+  if (cols.length === 0) return '';
+  const rows = rowsForView(model, v);
+  const lines: string[] = [];
+  lines.push(`| ${cols.map((c) => markdownCell(c.name)).join(' | ')} |`);
+  lines.push(`| ${cols.map(() => '---').join(' | ')} |`);
+  for (const row of rows) {
+    lines.push(
+      `| ${cols
+        .map((c) => markdownCell(formatCellValue(c, effectiveCellValue(row, c))))
+        .join(' | ')} |`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/** Текущее представление БД → CSV (делегирует `exportViewCsv` из core/db2ui.ts). */
+export function dbViewToCsv(model: Db2UiModel, view?: DbViewConfig | null): string {
+  return exportViewCsv(model, view);
 }

@@ -1,5 +1,5 @@
 /** Разделы диалога настроек и поиск по пунктам настроек. */
-export type SettingsSectionId = 'sync' | 'appearance' | 'ai' | 'plugins';
+export type SettingsSectionId = 'sync' | 'appearance' | 'ai' | 'plugins' | 'privacy';
 
 export interface SettingsSearchItem {
   /** Раздел настроек, где находится пункт. */
@@ -15,6 +15,7 @@ export const SETTINGS_SECTION_LABELS: Record<SettingsSectionId, string> = {
   appearance: 'Внешний вид',
   ai: 'ИИ-помощник',
   plugins: 'Плагины',
+  privacy: 'Приватность',
 };
 
 /** Все пункты настроек (для поиска с переходом к нужному разделу). */
@@ -38,6 +39,11 @@ export const SETTINGS_SEARCH_ITEMS: SettingsSearchItem[] = [
   { section: 'ai', label: 'Температура', keywords: 'temperature' },
   { section: 'plugins', label: 'Плагины', keywords: 'расширения плагин' },
   { section: 'plugins', label: 'API плагинов', keywords: 'window.itsnotesPlugins команды плагинов' },
+  { section: 'privacy', label: 'Блокировка приложения', keywords: 'pin пароль app lock блокировка' },
+  { section: 'privacy', label: 'Таймаут бездействия', keywords: 'автоблокировка время' },
+  { section: 'privacy', label: 'Тревожный PIN', keywords: 'panic тревога пароль' },
+  { section: 'privacy', label: 'Шифрованный бэкап', keywords: 'шифрование архив резервная копия' },
+  { section: 'privacy', label: 'WebAuthn и биометрия', keywords: 'отпечаток биометрия вход' },
 ];
 
 /** Поиск по названиям и ключевым словам пунктов настроек (без учёта регистра). */

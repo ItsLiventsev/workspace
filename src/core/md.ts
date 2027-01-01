@@ -1,5 +1,6 @@
 import { newId } from './ids';
 import { normalizeComments } from './comments';
+import { normalizeLang } from './highlight';
 import type { Block, Page } from './types';
 
 /** Безопасное имя файла страницы: заголовок = имя файла. */
@@ -55,8 +56,11 @@ export function serializeBlock(b: Block): string {
         b.caption === 'warning' || b.caption === 'tip' ? b.caption : 'note';
       return `> [!${variant}] ${text}`;
     }
-    case 'code':
-      return '```\n' + text + '\n```';
+    case 'code': {
+      // Язык блока кода хранится в info-строке fence: ```js.
+      const lang = normalizeLang(b.language);
+      return '```' + lang + '\n' + text + '\n```';
+    }
     case 'divider':
       return '---';
     case 'image':
@@ -188,7 +192,9 @@ export function parseMarkdown(body: string): Block[] {
     }
 
     if (line.startsWith('```')) {
-      const lang = line.slice(3).trim().toLowerCase();
+      // Info-строка fence: первое слово — язык/тип блока (```js, ```python, ```mermaid).
+      const info = line.slice(3).trim().toLowerCase().split(/\s+/)[0] ?? '';
+      const lang = info;
       const buf: string[] = [];
       i += 1;
       while (i < lines.length && !lines[i].startsWith('```')) {
@@ -210,7 +216,12 @@ export function parseMarkdown(body: string): Block[] {
                 : lang === 'metric'
                   ? 'metric'
                   : 'code';
-      blocks.push({ id: newId(), type: fenceType, text: buf.join('\n') });
+      const block: Block = { id: newId(), type: fenceType, text: buf.join('\n') };
+      if (fenceType === 'code') {
+        const language = normalizeLang(lang);
+        if (language) block.language = language;
+      }
+      blocks.push(block);
       continue;
     }
 

@@ -2,12 +2,39 @@ import { parsePage, serializePage, slugifyTitle, uniqueFileName } from './md';
 import type { Store } from './store';
 import type { Page } from './types';
 
+/** Хранилище секретов Electron (ключи ИИ, пароли WebDAV): шифруется в main через safeStorage. */
+export interface ItsnotesSecretStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<boolean>;
+  delete(key: string): Promise<boolean>;
+}
+
+/** Событие об изменении файлов в папке-vault (с debounce в main). */
+export interface VaultChangeEvent {
+  /** Относительные пути изменённых файлов (через «/»). */
+  files: string[];
+  /** Время события, мс Unix epoch. */
+  at: number;
+  /** true, если ОС не сообщила имя файла — нужен полный перескан папки. */
+  unknown?: boolean;
+}
+
 export interface ItsnotesDesktopApi {
   chooseFolder(): Promise<string | null>;
   readFile(filePath: string): Promise<string | null>;
   writeFile(filePath: string, content: string): Promise<boolean>;
   listDir(dirPath: string): Promise<{ name: string; isDir: boolean; mtime: number }[]>;
   removeFile(filePath: string): Promise<boolean>;
+  /** Безопасное хранение секретов; отсутствует в старых сборках и в web-режиме. */
+  secretStore?: ItsnotesSecretStore;
+  /** Запуск/остановка наблюдения за папкой-vault (null — остановить). */
+  watchVault?(root: string | null): Promise<boolean>;
+  /** Подписка на изменения файлов vault; возвращает функцию отписки. */
+  onVaultChanged?(callback: (event: VaultChangeEvent) => void): () => void;
+  /** Команды меню Electron: callback(action, payload); возвращает функцию отписки. */
+  onMenuAction?(callback: (action: string, payload?: unknown) => void): () => void;
+  /** Последняя открытая папка-vault (хранится в main), если есть. */
+  getVaultRoot?(): Promise<string | null>;
 }
 
 declare global {
@@ -18,6 +45,72 @@ declare global {
 
 export function desktopApi(): ItsnotesDesktopApi | null {
   return typeof window !== 'undefined' && window.itsnotes ? window.itsnotes : null;
+}
+
+/** Ключи секретов, которые приложение хранит в secretStore. */
+export const SECRET_KEYS = {
+  aiApiKey: 'ai.apiKey',
+  webdavPassword: 'webdav.password',
+} as const;
+
+const SECRET_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const RESERVED_SECRET_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const MAX_VAULT_EVENT_FILES = 500;
+
+/** Нормализует ключ секрета: обрезает пробелы и проверяет допустимые символы ('' — неверный ключ). */
+export function normalizeSecretKey(key: unknown): string {
+  if (typeof key !== 'string') return '';
+  const k = key.trim();
+  if (!SECRET_KEY_RE.test(k) || RESERVED_SECRET_KEYS.has(k)) return '';
+  return k;
+}
+
+/** Хранилище секретов Electron или null в web-режиме / старых сборках. */
+export function secretStoreApi(
+  api: ItsnotesDesktopApi | null = desktopApi(),
+): ItsnotesSecretStore | null {
+  const store = api?.secretStore;
+  if (
+    !store ||
+    typeof store.get !== 'function' ||
+    typeof store.set !== 'function' ||
+    typeof store.delete !== 'function'
+  ) {
+    return null;
+  }
+  return store;
+}
+
+/** Нормализует путь к папке-vault: обрезает пробелы и завершающие слеши, сохраняя корень диска («C:\»). */
+export function normalizeVaultRootPath(root: unknown): string {
+  if (typeof root !== 'string') return '';
+  const t = root.trim();
+  if (!t) return '';
+  return /^[A-Za-z]:[\\/]$/.test(t) ? t : t.replace(/[\\/]+$/, '');
+}
+
+/** Приводит событие watcher к предсказуемому виду: прямые слеши, без дублей и пустых путей, сортировка. */
+export function normalizeVaultEvent(raw: unknown, now: number = Date.now()): VaultChangeEvent {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const seen = new Set<string>();
+  const files: string[] = [];
+  if (Array.isArray(o.files)) {
+    for (const v of o.files) {
+      if (typeof v !== 'string') continue;
+      const p = v.replace(/\\/g, '/').replace(/^(\.\/)+/, '');
+      if (!p || seen.has(p)) continue;
+      seen.add(p);
+      files.push(p);
+      if (files.length >= MAX_VAULT_EVENT_FILES) break;
+    }
+  }
+  files.sort();
+  const at = typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : now;
+  return {
+    files,
+    at,
+    ...(o.unknown === true ? { unknown: true } : {}),
+  };
 }
 
 /** Файловое хранилище Electron: папка vault на диске (pages/*.md + sketches/*.json). */
