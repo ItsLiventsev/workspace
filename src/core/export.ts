@@ -1,0 +1,120 @@
+import { serializePage, slugifyTitle } from './md';
+import type { Page } from './types';
+import { makeZip } from './zip';
+
+function esc(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadText(text: string, filename: string, mime = 'text/markdown;charset=utf-8'): void {
+  downloadBlob(new Blob([text], { type: mime }), filename);
+}
+
+/** Превращает страницу в HTML (для печати/PDF). */
+export function pageToHtml(page: Page): string {
+  const out: string[] = [`<h1>${esc(page.title || 'Без названия')}</h1>`];
+  const blocks = page.blocks;
+  let i = 0;
+  while (i < blocks.length) {
+    const b = blocks[i];
+    if (b.type === 'bullets' || b.type === 'ordered') {
+      const ordered = b.type === 'ordered';
+      out.push(ordered ? '<ol>' : '<ul>');
+      while (i < blocks.length && blocks[i].type === b.type) {
+        out.push(`<li>${esc(blocks[i].text ?? '')}</li>`);
+        i += 1;
+      }
+      out.push(ordered ? '</ol>' : '</ul>');
+      continue;
+    }
+    switch (b.type) {
+      case 'h1':
+        out.push(`<h2>${esc(b.text)}</h2>`);
+        break;
+      case 'h2':
+        out.push(`<h3>${esc(b.text)}</h3>`);
+        break;
+      case 'h3':
+        out.push(`<h4>${esc(b.text)}</h4>`);
+        break;
+      case 'p':
+        out.push(`<p>${esc(b.text)}</p>`);
+        break;
+      case 'todo':
+        out.push(`<p>${b.checked ? '☑' : '☐'} ${esc(b.text)}</p>`);
+        break;
+      case 'quote':
+        out.push(`<blockquote>${esc(b.text)}</blockquote>`);
+        break;
+      case 'callout':
+        out.push(`<div class="callout">💡 ${esc(b.text)}</div>`);
+        break;
+      case 'code':
+        out.push(`<pre><code>${esc(b.text)}</code></pre>`);
+        break;
+      case 'divider':
+        out.push('<hr>');
+        break;
+      case 'image':
+        out.push(`<p><em>[изображение: ${esc(b.caption || b.src || '')}]</em></p>`);
+        break;
+      case 'canvas':
+        out.push(`<p><em>[рисунок: ${esc(b.sketchFile || b.id)}]</em></p>`);
+        break;
+      case 'pdf':
+        out.push(`<p><em>[PDF: ${esc(b.src || '')}]</em></p>`);
+        break;
+      default:
+        break;
+    }
+    i += 1;
+  }
+  return out.join('\n');
+}
+
+/** Открывает окно печати браузера для страницы (PDF через «Сохранить в PDF»). */
+export function printPage(page: Page): void {
+  const w = window.open('', '_blank', 'width=820,height=900');
+  if (!w) return;
+  const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(page.title)}</title>
+<style>
+body{font-family:Georgia,'Times New Roman',serif;max-width:760px;margin:32px auto;padding:0 20px;color:#111;line-height:1.5}
+h1,h2,h3,h4{font-family:Arial,Helvetica,sans-serif;line-height:1.25}
+code,pre{font-family:Consolas,'Courier New',monospace;background:#f3f3f3;border-radius:4px}
+pre{padding:10px;overflow:auto}
+blockquote{border-left:3px solid #999;margin:8px 0;padding-left:12px;color:#444}
+.callout{background:#eef5f8;padding:8px 12px;border-radius:6px}
+hr{border:0;border-top:1px solid #ccc}
+</style></head><body>${pageToHtml(page)}</body></html>`;
+  w.document.write(html);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 150);
+}
+
+export function filesToZipBlob(files: Record<string, string>): Blob {
+  const enc = new TextEncoder();
+  const entries = Object.entries(files).map(([name, text]) => ({ name, data: enc.encode(text) }));
+  const bytes = makeZip(entries);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return new Blob([buffer], { type: 'application/zip' });
+}
+
+export function downloadVaultZip(files: Record<string, string>, name = 'itsnotes-vault.zip'): void {
+  downloadBlob(filesToZipBlob(files), name);
+}
+
+export function downloadPageMd(page: Page): void {
+  downloadText(serializePage(page), `${slugifyTitle(page.title)}.md`);
+}

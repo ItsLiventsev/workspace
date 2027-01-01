@@ -8,6 +8,10 @@ import { loadRecent, pushRecent } from './core/recent';
 import { BlockEditor } from './components/BlockEditor';
 import { Sidebar } from './components/Sidebar';
 import { SearchDialog } from './components/SearchDialog';
+import { HistoryDialog } from './components/HistoryDialog';
+import { maybeSnapshot, type Snapshot } from './core/snapshots';
+import { parsePage, serializePage } from './core/md';
+import { downloadVaultZip } from './core/export';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
@@ -61,6 +65,7 @@ export function App() {
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
     return { page: p, history: createHistory(p) };
@@ -141,6 +146,9 @@ export function App() {
   const persist = async (p: Page) => {
     const store = storeRef.current!;
     const saved = await store.savePage(p);
+    if (saved.fileName) {
+      maybeSnapshot(saved.fileName, serializePage({ ...p, fileName: saved.fileName }));
+    }
     setDoc((s) => {
       if (s.page.id !== p.id || !saved.fileName) return s;
       if (s.page.fileName === saved.fileName) return s;
@@ -188,6 +196,18 @@ export function App() {
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
     setSidebarOpen(false);
+  };
+
+  const restoreSnapshot = (snap: Snapshot) => {
+    const p = parsePage(snap.md, doc.page.id);
+    p.fileName = doc.page.fileName;
+    applyPage(p);
+  };
+
+  const exportZip = async () => {
+    const store = storeRef.current!;
+    const files = await store.dump();
+    downloadVaultZip(files);
   };
 
   return (
@@ -254,12 +274,20 @@ export function App() {
               onChange={applyPage}
               onBack={() => setView('start')}
               onNewPage={openNew}
+              onHistory={() => setHistoryOpen(true)}
+              onExportZip={() => void exportZip()}
             />
           )}
         </main>
       </div>
 
       <SearchDialog pages={pages} open={searchOpen} onClose={() => setSearchOpen(false)} onOpen={openPage} />
+      <HistoryDialog
+        open={historyOpen}
+        fileName={doc.page.fileName}
+        onClose={() => setHistoryOpen(false)}
+        onRestore={restoreSnapshot}
+      />
     </div>
   );
 }

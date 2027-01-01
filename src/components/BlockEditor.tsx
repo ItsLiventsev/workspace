@@ -4,12 +4,15 @@ import type { Block, BlockType, Page } from '../core/types';
 import { createBlock, matchMarkdownShortcut, splitBlock, mergeBlocks } from '../core/blocks';
 import { createSketch } from '../core/sketch';
 import { SketchCanvas } from './SketchCanvas';
+import { downloadPageMd, printPage } from '../core/export';
 
 export interface BlockEditorProps {
   page: Page;
   onChange: (next: Page) => void;
   onBack: () => void;
   onNewPage: () => void;
+  onHistory: () => void;
+  onExportZip: () => void;
 }
 
 const MENU_ITEMS: { type: BlockType; label: string }[] = [
@@ -116,7 +119,7 @@ function SlashMenu({ items, active, onPick }: SlashMenuProps) {
   );
 }
 
-export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorProps) {
+export function BlockEditor({ page, onChange, onBack, onNewPage, onHistory, onExportZip }: BlockEditorProps) {
   const [menu, setMenu] = useState<MenuState>(null);
   const [pending, setPending] = useState<PendingFocus>(null);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -319,6 +322,19 @@ export function BlockEditor({ page, onChange, onBack, onNewPage }: BlockEditorPr
         </button>
         <button type="button" class="editor__link" onClick={onNewPage}>
           Новая страница
+        </button>
+        <span class="editor__spacer" />
+        <button type="button" class="editor__link" title="Скачать текущую страницу в Markdown" onClick={() => downloadPageMd(page)}>
+          MD
+        </button>
+        <button type="button" class="editor__link" title="Печать / PDF" onClick={() => printPage(page)}>
+          PDF
+        </button>
+        <button type="button" class="editor__link" title="Скачать весь vault в ZIP" onClick={onExportZip}>
+          ZIP
+        </button>
+        <button type="button" class="editor__link" title="История версий" onClick={onHistory}>
+          История
         </button>
       </div>
 
