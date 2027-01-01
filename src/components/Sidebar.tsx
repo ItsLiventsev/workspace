@@ -3,6 +3,8 @@ import type { JSX } from 'preact';
 import type { Page } from '../core/types';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
+import { collectTagIndex } from '../core/tagSync';
+import { tagColorClass } from '../core/tagColor';
 import { Icon } from './Icon';
 import { PageIconView } from './PageIcon';
 
@@ -20,6 +22,8 @@ export interface SidebarProps {
   onDropPage?: (dragKey: string, targetKey: string | null) => void;
   /** Создать страницу из шаблона (пустое состояние). */
   onNewFromTemplate?: (templateId: string) => void;
+  /** Клик по тегу в разделе «Теги» — показать все страницы с этим тегом. */
+  onTagClick?: (tag: string) => void;
 }
 
 const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
@@ -37,6 +41,7 @@ export function Sidebar({
   onCollapse,
   onDropPage,
   onNewFromTemplate,
+  onTagClick,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -48,6 +53,7 @@ export function Sidebar({
 
   const keys = new Set(pages.map(keyOf));
   const roots = unpinned.filter((p) => !p.parent || !keys.has(p.parent));
+  const tags = collectTagIndex(pages);
 
   const toggleNode = (k: string) =>
     setCollapsed((prev) => {
@@ -323,6 +329,26 @@ export function Sidebar({
             </ul>
           )}
         </section>
+
+        {tags.length > 0 && onTagClick && (
+          <section class="sidebar__section sidebar__section--tags">
+            <h3 class="sidebar__h">Теги</h3>
+            <div class="sidebar__tags" role="group" aria-label="Теги страниц">
+              {tags.map((t) => (
+                <button
+                  type="button"
+                  key={t.tag}
+                  class={`tag-chip tag-chip--clickable ${tagColorClass(t.tag)}`}
+                  title={`Показать все страницы с тегом #${t.tag} (${t.count})`}
+                  onClick={() => onTagClick(t.tag)}
+                >
+                  <span class="tag-chip__name">#{t.tag}</span>
+                  <span class="tag-chip__count">{t.count}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
 
     </aside>

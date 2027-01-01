@@ -958,6 +958,7 @@ export function App() {
             onSortChange={setSortMode}
             onOpen={openPage}
             onNew={() => openNew()}
+            onTagClick={openTagSearch}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
             onNewFromTemplate={(id) => openNew(id)}
