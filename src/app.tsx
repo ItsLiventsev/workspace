@@ -6,7 +6,8 @@ import { createHistory, pushHistory, redo, undo, type HistoryState } from './cor
 import type { Page } from './core/types';
 import { createLocalStore, makeDemoPage, type Store } from './core/store';
 import { FolderStore, desktopApi } from './core/fsstore';
-import { loadRecent, pushRecent } from './core/recent';
+import { loadFrecency, loadRecent, pushRecent, recordVisit } from './core/recent';
+import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
 import { Sidebar } from './components/Sidebar';
 import { ContextMenu, type CtxItem } from './components/ContextMenu';
@@ -158,6 +159,7 @@ export function App() {
   const [view, setView] = useState<'start' | 'editor'>('start');
   const [pages, setPages] = useState<Page[]>([]);
   const [recent, setRecent] = useState<string[]>(loadRecent);
+  const [frecency, setFrecency] = useState<Record<string, FrecencyEntry>>(loadFrecency);
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
   const [sortMode, setSortMode] = useState<SortMode>(loadSort);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
@@ -461,6 +463,7 @@ export function App() {
       setView('editor');
       closeSidebarOnMobile();
       setRecent(pushRecent(keyOf(p)));
+      setFrecency(recordVisit(keyOf(p)));
       setActiveCommentId(null);
       setAiBlockText(null);
     });
@@ -1039,11 +1042,36 @@ export function App() {
         pages={pages}
         open={searchOpen}
         initialTag={searchTag}
+        frecency={frecency}
         onClose={() => {
           setSearchOpen(false);
           setSearchTag(undefined);
         }}
-        onOpen={openPage}
+        onOpen={(p, blockId) => {
+          openPage(p);
+          if (blockId) {
+            window.setTimeout(() => {
+              const el = document.querySelector<HTMLElement>(
+                `.blocks [data-block-id="${blockId}"], .preview [data-block-id="${blockId}"]`,
+              );
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 140);
+          }
+        }}
+        onCreate={(title) => {
+          const now = new Date().toISOString();
+          const p = createPage(title.trim() || 'Без названия');
+          p.created = now;
+          p.edited = now;
+          setSearchOpen(false);
+          setSearchTag(undefined);
+          openPage(p);
+        }}
+        onOpenPalette={() => {
+          setSearchOpen(false);
+          setSearchTag(undefined);
+          setPaletteOpen(true);
+        }}
       />
       <HistoryDialog
         open={historyOpen}

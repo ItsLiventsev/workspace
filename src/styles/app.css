@@ -6056,6 +6056,78 @@
   cursor: default;
 }
 
+/* Поиск Ctrl+P: режимы, создание страницы, заголовки */
+.search__mode-hint {
+  padding: 4px 2px 8px;
+  font-size: 11.5px;
+  color: var(--hn-muted);
+}
+
+.search__create {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px dashed var(--hn-border);
+  border-radius: 10px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.search__create:hover,
+.search__create.is-active {
+  border-color: var(--hn-ink);
+}
+
+.search__heading-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.search__heading-row:hover,
+.search__heading-row.is-active {
+  background: var(--hn-surface);
+}
+
+.search__heading-level {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--hn-surface);
+  color: var(--hn-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.search__heading-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.search__heading-page {
+  flex: none;
+  font-size: 11px;
+  color: var(--hn-muted);
+}
+
 /* Уважение к настройке «уменьшить движение» */
 @media (prefers-reduced-motion: reduce) {
   *,
