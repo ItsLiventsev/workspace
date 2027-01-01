@@ -8565,3 +8565,109 @@ select:focus {
 .block__embed--base .md-base-embed {
   margin: 0;
 }
+
+/* WP-0.3: изменяемая ширина левой и правой панелей */
+.app {
+  --sidebar-width: 280px;
+  --dock-width: 340px;
+  --sidebar-collapsed-width: 56px;
+  position: relative;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+
+.app[data-dock='open'] {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--dock-width);
+}
+
+.app[data-sidebar='closed'] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.app[data-sidebar='closed'][data-dock='open'] {
+  grid-template-columns: 0 minmax(0, 1fr) var(--dock-width);
+}
+
+.sidebar-wrap {
+  width: var(--sidebar-width);
+  min-width: 0;
+}
+
+.resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 45;
+  cursor: col-resize;
+  touch-action: none;
+  background: transparent;
+  transition: background-color 120ms ease;
+}
+
+.sidebar-resizer {
+  left: calc(var(--sidebar-width) - 5px);
+}
+
+.dock-resizer {
+  right: calc(var(--dock-width) - 5px);
+}
+
+.resizer:hover,
+.resizer:focus-visible {
+  background: rgba(127, 127, 127, 0.22);
+  outline: none;
+}
+
+.app[data-sidebar='closed'] .sidebar-resizer {
+  display: none;
+}
+
+/* Компактный иконочный режим левой панели (порог — SIDEBAR_COMPACT_THRESHOLD) */
+.app[data-sidebar-compact='true'] .sidebar__action-label,
+.app[data-sidebar-compact='true'] .sidebar__h,
+.app[data-sidebar-compact='true'] .sidebar__tags {
+  display: none;
+}
+
+.app[data-sidebar-compact='true'] .sidebar {
+  padding-inline: 6px;
+}
+
+@media (max-width: 760px) {
+  .app,
+  .app[data-dock='open'],
+  .app[data-sidebar='closed'],
+  .app[data-sidebar='closed'][data-dock='open'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app .topbar,
+  .app[data-dock='open'] .topbar,
+  .app .workspace__main,
+  .app[data-dock='open'] .workspace__main {
+    grid-column: 1;
+  }
+
+  .sidebar-wrap {
+    width: min(var(--sidebar-width), calc(100vw - 48px));
+    max-width: calc(100vw - 48px);
+  }
+
+  .sidebar-resizer {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .app[data-dock='open'] {
+    grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  }
+
+  .app[data-dock='open'][data-sidebar='closed'] {
+    grid-template-columns: 0 minmax(0, 1fr);
+  }
+
+  .dock-resizer {
+    display: none;
+  }
+}

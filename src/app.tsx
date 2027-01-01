@@ -23,6 +23,7 @@ import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { SearchDialog } from './components/SearchDialog';
 import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { Resizer } from './components/Resizer';
 import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { Icon } from './components/Icon';
@@ -40,7 +41,27 @@ import { exportStandaloneHtml } from './core/standalone';
 import { baseFilesFromDump } from './core/baseEmbed';
 import { setTodoChecked } from './core/today';
 import { TodayPanel } from './components/TodayPanel';
-import { loadSettings, saveSettings, type AppSettings } from './core/settings';
+import {
+  DOCK_WIDTH_DEFAULT,
+  DOCK_WIDTH_MAX,
+  DOCK_WIDTH_MIN,
+  SIDEBAR_WIDTH_DEFAULT,
+  SIDEBAR_WIDTH_MAX,
+  SIDEBAR_WIDTH_MIN,
+  loadSettings,
+  saveSettings,
+  type AppSettings,
+  type LayoutSettings,
+} from './core/settings';
+import {
+  applyLayoutCssVars,
+  clampCollapsedWidth,
+  clampDockWidth,
+  clampSidebarWidth,
+  isCompactSidebarWidth,
+  RESIZE_STEP,
+  stepWidth,
+} from './core/layout';
 import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
@@ -212,8 +233,16 @@ export function App() {
   const [frecency, setFrecency] = useState<Record<string, FrecencyEntry>>(loadFrecency);
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
   const [sortMode, setSortMode] = useState<SortMode>(loadSort);
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [dockOpen, setDockOpen] = useState<boolean>(loadDockOpen);
+  const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
+    clampSidebarWidth(settings.layout.sidebarWidth),
+  );
+  const [dockWidth, setDockWidth] = useState<number>(() => clampDockWidth(settings.layout.dockWidth));
+  const [sidebarCollapsedWidth, setSidebarCollapsedWidth] = useState<number>(() =>
+    clampCollapsedWidth(settings.layout.sidebarCollapsedWidth),
+  );
   const [dockTab, setDockTab] = useState<DockTab>(loadDockTab);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
   const [searchTag, setSearchTag] = useState<string | undefined>(undefined);
@@ -226,7 +255,6 @@ export function App() {
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
   const [lastSync, setLastSync] = useState<string | null>(null);
-  const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [lockConfig, setLockConfig] = useState(() => {
     try {
       return parseAppLockConfig(localStorage.getItem(APP_LOCK_STORAGE_KEY));
@@ -247,6 +275,63 @@ export function App() {
   if (!storeRef.current) storeRef.current = createLocalStore();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const appRef = useRef<HTMLDivElement | null>(null);
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
+  const dockWidthRef = useRef(dockWidth);
+  dockWidthRef.current = dockWidth;
+  const sidebarCollapsedWidthRef = useRef(sidebarCollapsedWidth);
+  sidebarCollapsedWidthRef.current = sidebarCollapsedWidth;
+
+  const persistLayout = (patch: Partial<LayoutSettings>) => {
+    const current = settingsRef.current;
+    const next: AppSettings = {
+      ...current,
+      layout: {
+        ...current.layout,
+        sidebarWidth: sidebarWidthRef.current,
+        dockWidth: dockWidthRef.current,
+        sidebarCollapsedWidth: sidebarCollapsedWidthRef.current,
+        ...patch,
+      },
+    };
+    settingsRef.current = next;
+    setSettings(next);
+    saveSettings(next);
+  };
+
+  const changeSidebarWidth = (value: number) => {
+    const w = clampSidebarWidth(value);
+    sidebarWidthRef.current = w;
+    setSidebarWidth(w);
+  };
+  const commitSidebarWidth = (value: number) => {
+    const w = clampSidebarWidth(value);
+    sidebarWidthRef.current = w;
+    setSidebarWidth(w);
+    persistLayout({ sidebarWidth: w });
+  };
+  const resetSidebarWidth = () => commitSidebarWidth(SIDEBAR_WIDTH_DEFAULT);
+  const nudgeSidebarWidth = (delta: number) =>
+    commitSidebarWidth(
+      stepWidth(sidebarWidthRef.current, delta, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX),
+    );
+
+  const changeDockWidth = (value: number) => {
+    const w = clampDockWidth(value);
+    dockWidthRef.current = w;
+    setDockWidth(w);
+  };
+  const commitDockWidth = (value: number) => {
+    const w = clampDockWidth(value);
+    dockWidthRef.current = w;
+    setDockWidth(w);
+    persistLayout({ dockWidth: w });
+  };
+  const resetDockWidth = () => commitDockWidth(DOCK_WIDTH_DEFAULT);
+  const nudgeDockWidth = (delta: number) =>
+    commitDockWidth(stepWidth(dockWidthRef.current, delta, DOCK_WIDTH_MIN, DOCK_WIDTH_MAX));
+
   const menuActionRef = useRef<(action: string, payload?: unknown) => void>(() => {});
   const vaultChangedRef = useRef<(ev: VaultChangeEvent) => void>(() => {});
   const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
@@ -601,6 +686,16 @@ export function App() {
       /* игнорируем */
     }
   }, [dockTab]);
+
+  useEffect(() => {
+    applyLayoutCssVars(appRef.current, {
+      sidebarWidth,
+      dockWidth,
+      sidebarCollapsedWidth,
+      sidebarOpen,
+      dockOpen,
+    });
+  }, [sidebarWidth, dockWidth, sidebarCollapsedWidth, sidebarOpen, dockOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1078,6 +1173,12 @@ export function App() {
     settings: () => setSettingsOpen(true),
     'toggle-sidebar': () => setSidebarOpen((v) => !v),
     'toggle-dock': () => setDockOpen((v) => !v),
+    'sidebar-width-increase': () => nudgeSidebarWidth(RESIZE_STEP),
+    'sidebar-width-decrease': () => nudgeSidebarWidth(-RESIZE_STEP),
+    'sidebar-width-reset': resetSidebarWidth,
+    'dock-width-increase': () => nudgeDockWidth(RESIZE_STEP),
+    'dock-width-decrease': () => nudgeDockWidth(-RESIZE_STEP),
+    'dock-width-reset': resetDockWidth,
     'dock-comments': () => openDock('comments'),
     'dock-outline': () => openDock('outline'),
     'dock-links': () => openDock('links'),
@@ -1256,9 +1357,11 @@ export function App() {
 
   return (
     <div
+      ref={appRef}
       class="app"
       data-sidebar={sidebarOpen ? 'open' : 'closed'}
       data-dock={view === 'editor' && dockOpen ? 'open' : 'closed'}
+      data-sidebar-compact={isCompactSidebarWidth(sidebarWidth) ? 'true' : 'false'}
     >
       <header class="topbar">
         <button
@@ -1392,6 +1495,22 @@ export function App() {
           />
         </div>
 
+        {sidebarOpen && (
+          <Resizer
+            className="sidebar-resizer"
+            testId="sidebar"
+            edge="right"
+            width={sidebarWidth}
+            min={SIDEBAR_WIDTH_MIN}
+            max={SIDEBAR_WIDTH_MAX}
+            defaultWidth={SIDEBAR_WIDTH_DEFAULT}
+            label="Ширина левой панели"
+            onChange={changeSidebarWidth}
+            onCommit={commitSidebarWidth}
+            onReset={resetSidebarWidth}
+          />
+        )}
+
         <main class="workspace__main">
           {view === 'start' ? (
             <div class="start">
@@ -1497,6 +1616,22 @@ export function App() {
         </main>
 
         {view === 'editor' && dockOpen && (
+          <Resizer
+            className="dock-resizer"
+            testId="dock"
+            edge="left"
+            width={dockWidth}
+            min={DOCK_WIDTH_MIN}
+            max={DOCK_WIDTH_MAX}
+            defaultWidth={DOCK_WIDTH_DEFAULT}
+            label="Ширина правой панели"
+            onChange={changeDockWidth}
+            onCommit={commitDockWidth}
+            onReset={resetDockWidth}
+          />
+        )}
+
+        {view === 'editor' && dockOpen && (
           <Dock
             tab={dockTab}
             onTab={setDockTab}
@@ -1574,16 +1709,29 @@ export function App() {
         onClose={() => setSettingsOpen(false)}
         onSave={(s) => {
           const secretStore = secretStoreApi();
-          setSettings(s);
+          const nextSettings: AppSettings = {
+            ...s,
+            layout: {
+              ...s.layout,
+              sidebarWidth,
+              dockWidth,
+              sidebarCollapsedWidth,
+            },
+          };
+          setSettings(nextSettings);
           if (secretStore) {
-            void secretStore.set(SECRET_KEYS.aiApiKey, s.ai.apiKey ?? '');
-            void secretStore.set(SECRET_KEYS.webdavPassword, s.webdavPass ?? '');
-            saveSettings({ ...s, webdavPass: '', ai: { ...s.ai, apiKey: '' } });
+            void secretStore.set(SECRET_KEYS.aiApiKey, nextSettings.ai.apiKey ?? '');
+            void secretStore.set(SECRET_KEYS.webdavPassword, nextSettings.webdavPass ?? '');
+            saveSettings({
+              ...nextSettings,
+              webdavPass: '',
+              ai: { ...nextSettings.ai, apiKey: '' },
+            });
           } else {
-            saveSettings(s);
+            saveSettings(nextSettings);
           }
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
-          applyAppearance(s.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
+          applyAppearance(nextSettings.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
           notify('Настройки сохранены', 'success');
         }}
         onSync={runSync}

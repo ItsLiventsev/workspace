@@ -71,6 +71,48 @@ export const MENU_MODEL: MenuNode[] = [
         keywords: 'док панель',
       },
       {
+        id: 'view.width',
+        title: 'Ширина панелей',
+        children: [
+          {
+            id: 'view.width.sidebar-inc',
+            title: 'Увеличить ширину панели',
+            command: 'sidebar-width-increase',
+            keywords: 'ширина сайдбар левая панель resizable',
+          },
+          {
+            id: 'view.width.sidebar-dec',
+            title: 'Уменьшить ширину панели',
+            command: 'sidebar-width-decrease',
+            keywords: 'ширина сайдбар левая панель resizable',
+          },
+          {
+            id: 'view.width.sidebar-reset',
+            title: 'Сбросить ширину панели',
+            command: 'sidebar-width-reset',
+            keywords: 'ширина сайдбар левая панель сброс resizable',
+          },
+          {
+            id: 'view.width.dock-inc',
+            title: 'Увеличить ширину правой панели',
+            command: 'dock-width-increase',
+            keywords: 'ширина док правая панель resizable',
+          },
+          {
+            id: 'view.width.dock-dec',
+            title: 'Уменьшить ширину правой панели',
+            command: 'dock-width-decrease',
+            keywords: 'ширина док правая панель resizable',
+          },
+          {
+            id: 'view.width.dock-reset',
+            title: 'Сбросить ширину правой панели',
+            command: 'dock-width-reset',
+            keywords: 'ширина док правая панель сброс resizable',
+          },
+        ],
+      },
+      {
         id: 'view.panel',
         title: 'Правая панель',
         children: [
