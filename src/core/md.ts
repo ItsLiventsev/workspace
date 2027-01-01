@@ -85,6 +85,8 @@ export function serializeBlock(b: Block): string {
       return `:::toggle ${b.caption ?? ''}\n${text}\n:::`;
     case 'math':
       return '```math\n' + text + '\n```';
+    case 'metric':
+      return '```metric\n' + text + '\n```';
     case 'columns':
       return '```itsnotes-columns\n' + text + '\n```';
     default:
@@ -200,7 +202,9 @@ export function parseMarkdown(body: string): Block[] {
               ? 'mermaid'
               : lang === 'math'
                 ? 'math'
-                : 'code';
+                : lang === 'metric'
+                  ? 'metric'
+                  : 'code';
       blocks.push({ id: newId(), type: fenceType, text: buf.join('\n') });
       continue;
     }

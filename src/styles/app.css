@@ -6740,3 +6740,68 @@
 .dock-outline__item.is-current .dock-outline__link {
   box-shadow: inset 2px 0 0 var(--ws-accent, var(--hn-ink));
 }
+
+/* ——— Живой блок «Показатель» (metric) ——— */
+.block__metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.block__metric-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--hn-border);
+  border-radius: 8px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 12px;
+  font-family: var(--hn-font-mono, ui-monospace, monospace);
+  resize: vertical;
+  outline: none;
+}
+
+.block__metric-input:focus {
+  border-color: var(--hn-ink);
+}
+
+.block__metric-preview,
+.md-metric {
+  padding: 8px 10px;
+  border: 1px solid var(--hn-border);
+  border-radius: 10px;
+  background: var(--hn-bg);
+}
+
+.block__metric-head,
+.md-metric__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.block__metric-title,
+.md-metric__title {
+  font-size: 12.5px;
+  color: var(--hn-muted);
+}
+
+.block__metric-value,
+.md-metric__value {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--hn-ink);
+}
+
+.block__metric-chart svg,
+.md-metric__chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}

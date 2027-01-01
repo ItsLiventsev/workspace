@@ -223,21 +223,26 @@
 - ✅ Комментарии (`core/comments.ts`, 20 тестов): фильтр «Все / Открытые / Решённые», deep-link `#comment=<id>` (открывает страницу, вкладку комментариев и активирует карточку; hash очищается после обработки), кнопка «Ссылка» копирует deep-link, переякоривание цитат при правке текста (точное, регистронезависимое и по пробелам совпадение + приближённый поиск по сохранившимся словам, бейдж «цитата не найдена»).
 - Итог: `tsc --noEmit` чисто, **596 тестов в 32 файлах**, сборка `dist/itsnotes.html` ≈ 672 КБ.
 
-### v0.8 — «БД v2 и живые блоки»
-- Типы свойств `relation`, `lookup`, `formula`, `rating`, `progress`, `file`, `created/updated`; представления «Форма» и «Лента»; сохраняемые view (filter/sorts/hidden/statistics); шаблоны записей.
-- Формулы в духе Obsidian Bases (`note.*`, `file.*`, `formula.*`) со справочником и автодополнением; `![[Имя.base#View]]`; sidecar-файлы БД.
-- CSV-импорт с типами и экспорт текущего view.
-- Живые блоки: ```` ```metric {json} ```` / логи с inline SVG-графиками, TTL-кэшем, singleflight и демо-симуляцией; переменные `$key`.
+### v0.8 — «БД v2 и живые блоки» (ядро готово ✅, UI-интеграция частично)
+- ✅ Ядро БД v2 (`core/db2.ts`, 21 тест): расширенные типы свойств `relation`, `lookup`, `formula`, `rating`, `progress`, `file`, `created`, `updated` (нормализация и форматирование), представления «Форма» и «Лента» (`buildFormFields`, `feedItems`), сохраняемые view (`serializeViews`/`parseViews`, `upsertView`/`removeView` с filter/sorts/hidden/statistics), шаблоны записей (`createRecordFromTemplate` с `{{date}}`/`{{time}}`/`{{title}}`).
+- ✅ Формулы (`evaluateFormula`) — безопасный вычислитель без eval: `note.*`, `file.*`, `formula.*` (с защитой от циклов), арифметика/сравнения/логика/функции; справочник и автодополнение `formulaSuggestions`; `resolveRelation`/`computeLookup`; sidecar `.base` (`serializeBaseFile`/`parseBaseFile`) и встраивания `![[Имя.base#View]]` (`formatBaseEmbed`/`parseBaseEmbed`).
+- ✅ CSV (`parseCsv`, `csvImportToTable` с выводом типов number/date/checkbox/text, `tableToCsv` с экранированием и скрытыми колонками).
+- ✅ Живые блоки (`core/live.ts`, 13 тестов): `parseMetricSpec` (```` ```metric {json} ````), `parseLogLines`, подстановка `$key` (`substituteVars`), TTL-кэш (`createTtlCache`), singleflight (`createSingleflight`), демо-симуляция (`simulateSeries`), inline SVG `renderSparklineSvg`/`renderLineChartSvg`.
+- ✅ Блок `metric` подключён в приложение: тип `metric` в модели, `.md` (```` ```metric ````), пункт `/`-меню «Живой показатель», редактор (JSON + превью с графиком) и «Просмотр».
+- ⏳ Осталось UI-подключение: DatabaseBlock на ядро db2 (формы/лента/CSV-кнопки/формулы в редакторе), встраивания `.base` в рендере, переменные `$key` из контекста страницы.
 
-### v0.9 — «Синхронизация, платформы, приватность»
-- 3-way merge/LCA для WebDAV/внешних правок, сохранение изменённых диапазонов, UI различий и ревью-ветки (draft → diff → approve) для `.md`; watcher папки в Electron.
-- Electron: меню/трей/автообновление/установщик, `safeStorage`; Android: SAF-папка, шеринг, `FLAG_SECURE`, автоочистка буфера, back-жест; мобильные свайп-меню и TOC-шторка; touch-drag.
-- Приватность: app-lock (PIN на WebCrypto), шифрованная заметка/шифрованный бэкап, WebAuthn/biometric, тревожный режим. Живой прогон Яндекс.Диск WebDAV.
+### v0.9 — «Синхронизация, платформы, приватность» (ядро готово ✅, UI/платформы впереди ⏳)
+- ✅ 3-way merge/LCA (`core/merge3.ts`, 18 тестов): `diffLines`, `changedRanges`, `generatePatch`/`applyPatch` (сохранение только изменённых диапазонов), `merge3(base, local, remote)` с автоматическим слиянием непересекающихся правок и конфликтными маркерами; ревью-ветки `draft → diff → approve` (`createReviewDraft`, `reviewDiff`, `approveReview`/`rejectReview`, сериализация черновиков).
+- ✅ Приватность (`core/privacy.ts`, 15 тестов, WebCrypto): PIN приложения через PBKDF2 (`hashPin`/`verifyPin`, `normalizeLockConfig`), шифрование текста и бэкапа PBKDF2+AES-GCM (`encryptText`/`decryptText`, `encryptBackup`/`decryptBackup`), WebAuthn-хелперы (`isWebAuthnAvailable`, `buildWebAuthnOptions`, `buildWebAuthnRequestOptions`), тревожный режим (`activatePanic`, `redactText`, `redactPage`, `createPanicPolicy`).
+- ✅ Платформенные хелперы (`core/platform.ts`, 11 тестов): шеринг (`buildShareData`/`parseSharePayload`), SAF-пути (`isContentUri`, `normalizeVaultPath`, `safeJoinVault` с защитой от выхода из vault), автоочистка буфера, back-стек (`createBackStack`), жесты (`classifySwipe`, `isTouchDragStart`) и определение возможностей (`detectCapabilities`).
+- ⏳ Впереди: подключение merge3 к синхронизации WebDAV и UI ревью-веток; watcher папки в Electron, меню/трей/автообновление/safeStorage; Android SAF-папка, шеринг, FLAG_SECURE, автоочистка буфера, back-жест, свайп-меню и TOC-шторка; app-lock/шифрованная заметка/WebAuthn/тревожный режим в UI; живой прогон Яндекс.Диск WebDAV (требует учётных данных и сети).
 
-### v0.10 — «ИИ-правки и плагины 2.0»
-- ИИ: `propose_edit` с принятием по одной правке и одним undo, режимы Write/Review, чат в доке с историей, потоковый ответ (SSE).
-- Плагины: манифест, права, изолированный host, API с функцией отписки; `slashItems()` и темы плагинов в меню/палитре; загрузка из vault.
-- Канвас: undo/redo, resize-маркеры, коннекторы/стрелки, привязка к сетке.
+### v0.10 — «ИИ-правки и плагины 2.0» (ядро готово ✅, UI-интеграция впереди ⏳)
+- ✅ ИИ-правки (`core/aiEdit.ts`, 26 тестов): протокол `propose_edit` (`parseProposedEdits`), применение по одной правке (`applyProposedEdit`, `applyNextEdit`), режимы Write/Review и очередь принятия (`createReviewQueue`, `acceptEdit`/`rejectEdit`/`acceptAllEdits`), один undo (`createUndoRecord`, `UndoStack`), история чата в доке (`createChatStore`), потоковый разбор SSE (`makeSseParser`, `parseSseChunk`, `extractDelta`).
+- ✅ Плагины 2.0 (`core/plugins2.ts`, 17 тестов): манифест и права (`parseManifest`, `PluginPermission`), изолированный хост с отпиской и проверкой прав (`createPluginHost`), загрузка из vault (`loadPluginFromFiles` — manifest.json + main.js через `new Function('api','exports',…)`), сборщики пунктов слэш-меню/тем/команд и поиск дублей id (`collectSlashItems`, `collectThemes`, `collectCommands`, `findDuplicateIds`).
+- ✅ Канвас-ядро (`core/canvas2.ts`, 18 тестов): undo/redo-стек (`createUndoStack`), коннекторы/стрелки (`routeConnector` — straight/curve/elbow, авто-сторона, стрелка, подпись; `addConnector`/`updateConnector`/`removeConnector`), привязка к сетке (`snapToGrid`, `snapPoint`, `snapRect`), resize-маркеры (`hitResizeHandle`, `resizeRect`, `handlePositions`, `keepAspect`).
+- ⏳ Впереди UI-подключение: чат в доке с SSE и принятием правок по одной, загрузка плагинов из vault и их `slashItems()`/темы в меню и палитре, коннекторы/сетка/undo-redo/resize в `SketchCanvas`.
+- Итог: `tsc --noEmit` чисто, **735 тестов в 40 файлах** (было 596 в 32), сборка `dist/itsnotes.html` ≈ 683 КБ.
 
 ### v1.0 — «Экспорт, качество, релиз»
 - Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view; импорт Samsung Notes.

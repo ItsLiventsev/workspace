@@ -25,6 +25,7 @@ export type BlockType =
   | 'link'
   | 'toggle'
   | 'math'
+  | 'metric'
   | 'columns';
 
 export interface Block {

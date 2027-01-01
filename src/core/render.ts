@@ -3,6 +3,7 @@ import { parseDatabase } from './db';
 import { renderMermaidSvg } from './mermaid';
 import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
 import { renderMath, renderMathBlock } from './math';
+import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from './live';
 import { parseColumns } from './columns';
 
 /** Экранирует HTML-спецсимволы. */
@@ -249,6 +250,30 @@ function renderBlockHtml(b: Block): string {
     case 'math': {
       const html = renderMathBlock(b.text ?? '');
       return html ? `<div${id} class="md-math">${html}</div>` : `<p${id} class="md-placeholder">∑ Формула (пусто)</p>`;
+    }
+    case 'metric': {
+      const spec = parseMetricSpec(b.text ?? '');
+      if (spec) {
+        const chart =
+          spec.series.length >= 2
+            ? renderLineChartSvg(spec.series, { unit: spec.unit })
+            : spec.history.length >= 2
+              ? renderSparklineSvg(spec.history)
+              : '';
+        const val = `${spec.value}${spec.unit ? ' ' + spec.unit : ''}`;
+        return (
+          `<div${id} class="md-metric">` +
+          `<div class="md-metric__head"><span class="md-metric__title">${escapeHtml(spec.title || 'Показатель')}</span>` +
+          `<span class="md-metric__value">${escapeHtml(val)}</span></div>` +
+          (chart ? `<div class="md-metric__chart">${chart}</div>` : '') +
+          '</div>'
+        );
+      }
+      const series = parseLogLines(b.text ?? '');
+      if (series.length >= 2) {
+        return `<div${id} class="md-metric"><div class="md-metric__chart">${renderLineChartSvg(series)}</div></div>`;
+      }
+      return `<p${id} class="md-placeholder">📈 Живой показатель (нет данных)</p>`;
     }
     case 'columns': {
       const model = parseColumns(b.text ?? '');

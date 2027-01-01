@@ -19,6 +19,7 @@ import { Icon } from './Icon';
 import { addComment, commentAtOffset, openComments } from '../core/comments';
 import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
 import { renderMathBlock } from '../core/math';
+import { parseLogLines, parseMetricSpec, renderLineChartSvg, renderSparklineSvg } from '../core/live';
 import {
   addColumn as addColumnCol,
   createColumnsModel,
@@ -110,6 +111,7 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'columns-4', type: 'columns-4', group: 'Структура', label: '4 колонки', icon: '▥', keywords: 'columns колонки четыре 4', description: 'Разделить блок на четыре колонки' },
   { id: 'table', type: 'table', group: 'Структура', label: 'Таблица', icon: '▦', keywords: 'table таблица', description: 'Вставить таблицу с настройками и фильтрами' },
   { id: 'mermaid', type: 'mermaid', group: 'Расширения', label: 'Диаграмма Mermaid', icon: '📊', keywords: 'mermaid диаграмма схема', description: 'Блок-схема из текста (graph/flowchart)' },
+  { id: 'metric', type: 'metric', group: 'Расширения', label: 'Живой показатель', icon: '📈', keywords: 'metric метрика показатель график live', description: 'Живой блок: значение, единица и inline SVG-график (JSON с history/series)' },
   { id: 'canvas', type: 'canvas', group: 'Расширения', label: 'Канвас', icon: '🎨', keywords: 'canvas канвас холст рисование доска', description: 'Холст для рисования со слоями' },
   { id: 'db', type: 'db', group: 'Расширения', label: 'База данных', icon: '🗃', keywords: 'database база данных db', description: 'Таблица-база с представлениями и записями' },
   { id: 'date', type: 'action:date', group: 'Вставка', label: 'Текущая дата', icon: '📅', keywords: 'date дата', description: 'Вставить сегодняшнюю дату' },
@@ -126,7 +128,7 @@ function filterMenu(query: string): MenuItem[] {
 }
 
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
-const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'columns'];
+const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math', 'metric', 'columns'];
 
 const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
@@ -592,6 +594,64 @@ function MathBlock({
   );
 }
 
+/** Живой блок-показатель: JSON со значением/историей и inline SVG-график. */
+function MetricBlock({
+  block,
+  onPatch,
+}: {
+  block: Block;
+  onPatch: (patch: Partial<Block>) => void;
+}) {
+  const text = block.text ?? '';
+  const spec = parseMetricSpec(text);
+  let chart = '';
+  let title = '';
+  let valueText = '';
+  if (spec) {
+    title = spec.title || 'Показатель';
+    valueText = `${spec.value}${spec.unit ? ' ' + spec.unit : ''}`;
+    chart =
+      spec.series.length >= 2
+        ? renderLineChartSvg(spec.series, { unit: spec.unit })
+        : spec.history.length >= 2
+          ? renderSparklineSvg(spec.history)
+          : '';
+  } else {
+    const series = parseLogLines(text);
+    if (series.length >= 2) {
+      chart = renderLineChartSvg(series);
+      title = 'Лог';
+    }
+  }
+  return (
+    <div class="block__metric">
+      <textarea
+        class="block__metric-input"
+        rows={Math.min(6, Math.max(2, text.split('\n').length))}
+        spellcheck={false}
+        value={text}
+        placeholder='{"title":"Загрузка","value":42,"unit":"%","history":[1,2,3]}'
+        aria-label="Живой показатель (JSON)"
+        onInput={(e) => onPatch({ text: e.currentTarget.value })}
+      />
+      {chart ? (
+        <div class="block__metric-preview">
+          <div class="block__metric-head">
+            <span class="block__metric-title">{title}</span>
+            {valueText && <span class="block__metric-value">{valueText}</span>}
+          </div>
+          <div class="block__metric-chart" dangerouslySetInnerHTML={{ __html: chart }} />
+        </div>
+      ) : (
+        <div class="block__hint">
+          JSON вида {'{"title":"…","value":42,"unit":"%","history":[1,2,3]}'} или строки лога
+          «t v» — появится график.
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BlockEditor({
   page,
   pages,
@@ -842,6 +902,14 @@ export function BlockEditor({
     }
     if (realType === 'math') {
       updateBlock(block.id, { type: realType, text: 'x^2 + y^2 = z^2', caption: undefined });
+      return;
+    }
+    if (realType === 'metric') {
+      updateBlock(block.id, {
+        type: realType,
+        text: '{"title":"Загрузка","value":42,"unit":"%","history":[12,18,15,24,31,28,42]}',
+        caption: undefined,
+      });
       return;
     }
     if (realType === 'toggle') {
@@ -1880,6 +1948,10 @@ export function BlockEditor({
 
                 {block.type === 'math' && (
                   <MathBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
+                )}
+
+                {block.type === 'metric' && (
+                  <MetricBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
                 )}
 
                 {block.type === 'pagebreak' && (
