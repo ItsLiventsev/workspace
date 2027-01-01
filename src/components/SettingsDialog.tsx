@@ -31,6 +31,12 @@ import {
 } from '../core/updater';
 import { aboutInfo } from '../core/about';
 import {
+  collectDiagnostics,
+  formatDiagnostics,
+  measureLocalStorage,
+  type DiagnosticCheck,
+} from '../core/diagnostics';
+import {
   searchSettings,
   SETTINGS_SECTION_LABELS,
   type SettingsSearchItem,
@@ -125,6 +131,8 @@ export function SettingsDialog({
   const [appVersion, setAppVersion] = useState('0.1.0');
   const [updateState, setUpdateState] = useState<CheckResult | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticCheck[] | null>(null);
+  const [diagChecking, setDiagChecking] = useState(false);
   const [tab, setTab] = useState<SectionId>('sync');
   const [search, setSearch] = useState('');
   const [hit, setHit] = useState<string | null>(null);
@@ -146,6 +154,8 @@ export function SettingsDialog({
       setAiChecking(false);
       setUpdateState(null);
       setUpdateChecking(false);
+      setDiagnostics(null);
+      setDiagChecking(false);
       setSearch('');
       setHit(null);
     }
@@ -228,6 +238,44 @@ export function SettingsDialog({
       patchGeneral({ lastUpdateCheckAt: r.checkedAt });
     } finally {
       setUpdateChecking(false);
+    }
+  };
+
+  const runDiagnosticsCheck = async () => {
+    setDiagChecking(true);
+    try {
+      const api = desktopApi();
+      const desktop = !!api;
+      let vaultRoot: string | null = null;
+      let vaultAccessible: boolean | null = null;
+      const getVaultRoot = api?.getVaultRoot?.bind(api);
+      if (getVaultRoot) {
+        try {
+          vaultRoot = await getVaultRoot();
+        } catch {
+          vaultRoot = null;
+        }
+      }
+      const listDir = api?.listDir?.bind(api);
+      if (vaultRoot && listDir) {
+        try {
+          await listDir(vaultRoot);
+          vaultAccessible = true;
+        } catch {
+          vaultAccessible = false;
+        }
+      }
+      setDiagnostics(
+        collectDiagnostics(draft, {
+          secureSecrets,
+          desktop,
+          vaultRoot,
+          vaultAccessible,
+          storage: measureLocalStorage(),
+        }),
+      );
+    } finally {
+      setDiagChecking(false);
     }
   };
 
@@ -791,6 +839,48 @@ export function SettingsDialog({
                 </button>
               </div>
             )}
+          </div>
+          <div class="settings__group">
+            <div class="settings__label">Диагностика</div>
+            <div class="settings__row">
+              <button
+                type="button"
+                class="sketch__btn"
+                disabled={diagChecking}
+                onClick={() => void runDiagnosticsCheck()}
+              >
+                {diagChecking ? 'Проверяю…' : 'Проверить окружение'}
+              </button>
+              {diagnostics && (
+                <button
+                  type="button"
+                  class="sketch__btn"
+                  onClick={() => {
+                    try {
+                      void navigator.clipboard?.writeText(formatDiagnostics(diagnostics)).catch(() => {});
+                    } catch {
+                      /* буфер обмена может быть недоступен */
+                    }
+                  }}
+                >
+                  Скопировать сведения
+                </button>
+              )}
+            </div>
+            {!diagnostics && (
+              <p class="search__hint">
+                Проверяет localStorage, хранение секретов, синхронизацию, ИИ и папку-vault. Значения
+                секретов в отчёт не попадают.
+              </p>
+            )}
+            {diagnostics?.map((d) => (
+              <p class="search__hint" key={d.id} data-status={d.status}>
+                <strong>
+                  {d.status === 'ok' ? '[OK]' : d.status === 'warn' ? '[ВНИМАНИЕ]' : '[ОШИБКА]'}
+                </strong>{' '}
+                {d.label}: {d.detail}
+              </p>
+            ))}
           </div>
           <div class="settings__group">
             <div class="settings__label">Лицензия · {aboutInfo(appVersion).license}</div>
