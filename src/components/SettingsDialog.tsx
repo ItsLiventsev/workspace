@@ -20,7 +20,11 @@ import {
 } from '../core/appearance';
 import type { PluginInfo } from '../core/plugins';
 import type { Plugin2Info, PluginDuplicateReport } from '../core/pluginLoader';
-import { searchSettings, SETTINGS_SECTION_LABELS } from '../core/settingsSearch';
+import {
+  searchSettings,
+  SETTINGS_SECTION_LABELS,
+  type SettingsSearchItem,
+} from '../core/settingsSearch';
 import { Icon, type IconName } from './Icon';
 import { PluginsManager } from './PluginsManager';
 
@@ -83,7 +87,13 @@ export function SettingsDialog({
   const [tab, setTab] = useState<SectionId>('sync');
   const [search, setSearch] = useState('');
   const [hit, setHit] = useState<string | null>(null);
-  const searchResults = searchSettings(search);
+  // Пока UI показывает только 5 базовых разделов, результаты поиска из
+  // ещё не подключённых разделов (реестр шире) отфильтровываем, чтобы
+  // клик не переключал на пустую вкладку. Подключение — в WP-0.6.
+  const searchResults = searchSettings(search).filter(
+    (it): it is SettingsSearchItem & { section: SectionId } =>
+      SECTIONS.some((s) => s.id === it.section),
+  );
 
   useEffect(() => {
     if (open) {

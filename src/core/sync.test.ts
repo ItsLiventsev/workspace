@@ -98,6 +98,7 @@ function makeStore(init: Record<string, string> = {}) {
 }
 
 const settings: AppSettings = {
+  schemaVersion: 1,
   syncMode: 'webdav',
   webdavUrl: 'https://dav.example.com/',
   webdavUser: 'u',
@@ -105,6 +106,8 @@ const settings: AppSettings = {
   autoSync: false,
   ai: { enabled: false, provider: 'openai', baseUrl: '', apiKey: '', model: '' },
   appearance: { accent: 'steel', font: 'golos', fontSize: 15, density: 'normal', radius: 10 },
+  general: { language: 'ru', autoCheckUpdates: true, launchAtLogin: false },
+  layout: { sidebarWidth: 280, dockWidth: 340, sidebarCollapsedWidth: 56, sidebarOpen: true, dockOpen: false },
 };
 
 const NOW = new Date('2027-01-01T12:00:00Z');
