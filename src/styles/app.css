@@ -7289,7 +7289,9 @@ select:focus {
 }
 
 .blocks .block {
-  animation: m-fade-up 200ms var(--motion-ease-out) both;
+  /* backwards, а не both: иначе после появления блок навсегда остаётся stacking context
+     (из-за transform/opacity в keyframes) и перекрывает /-меню соседних блоков. */
+  animation: m-fade-up 200ms var(--motion-ease-out) backwards;
 }
 
 /* ——— Тосты: вход справа с пружиной, выход — плавное скольжение ——— */
