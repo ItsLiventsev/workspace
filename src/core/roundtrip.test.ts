@@ -83,6 +83,41 @@ const CORPUS: { name: string; md: string }[] = [
     ].join('\n'),
   },
   {
+    name: 'новые блоки: media, link, children, pagebreak, toggle, math, callout-варианты',
+    md: [
+      '---',
+      'title: "Новые блоки"',
+      'icon: "🚀"',
+      'tags: ["демо"]',
+      '---',
+      '',
+      '> [!warning] Осторожно',
+      '',
+      '> [!tip] Совет',
+      '',
+      '<!-- itsnotes:children -->',
+      '',
+      '<!-- itsnotes:pagebreak -->',
+      '',
+      '<!-- itsnotes:audio https://example.com/a.mp3 -->',
+      '',
+      '<!-- itsnotes:video https://example.com/v.mp4 -->',
+      '',
+      '<!-- itsnotes:link https://example.com -->',
+      '',
+      ':::toggle Подробнее',
+      'Скрытое содержимое',
+      'вторая строка',
+      ':::',
+      '',
+      '```math',
+      'x^2 + y^2 = z^2',
+      '```',
+      '',
+      'Эйнштейн: $E = mc^2$.',
+    ].join('\n'),
+  },
+  {
     name: 'экранированные символы и пустые строки',
     md: [
       '---',
@@ -154,6 +189,24 @@ describe('roundtrip .md: serialize → parse → serialize', () => {
     expect(qTypes).toContain('canvas');
     const table = q.blocks.find((b) => b.type === 'table')!;
     expect(table.text).toContain('| :--- | ---: | :---: |');
+  });
+});
+
+describe('roundtrip .md: новые блоки', () => {
+  it('распознаёт media/link/children/pagebreak/toggle/math и сохраняет их', () => {
+    const md = CORPUS.find((c) => c.name.startsWith('новые блоки'))!.md;
+    const p = parsePage(md, 'n1');
+    const types = p.blocks.map((b) => b.type);
+    for (const t of ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math']) {
+      expect(types).toContain(t);
+    }
+    const callouts = p.blocks.filter((b) => b.type === 'callout');
+    expect(callouts.map((c) => c.caption)).toEqual(['warning', 'tip']);
+    const toggle = p.blocks.find((b) => b.type === 'toggle')!;
+    expect(toggle.caption).toBe('Подробнее');
+    expect(toggle.text).toContain('Скрытое содержимое');
+    const back = parsePage(serializePage(p), 'n1');
+    expect(serializePage(back)).toBe(serializePage(p));
   });
 });
 

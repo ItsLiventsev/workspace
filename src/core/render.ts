@@ -2,6 +2,7 @@ import type { Block, Page } from './types';
 import { parseDatabase } from './db';
 import { renderMermaidSvg } from './mermaid';
 import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';
+import { renderMath, renderMathBlock } from './math';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -33,6 +34,15 @@ export function renderInline(text: string): string {
     return `\u0000${code.length - 1}\u0000`;
   });
 
+  // Формулы $…$ прячем так же и рендерим в конце (внутри кода не работают).
+  const math: string[] = [];
+  s = s.replace(/\$([^$\n]{1,300})\$/g, (m, inner: string) => {
+    const html = renderMath(inner);
+    if (!html) return m;
+    math.push(html);
+    return `\u0001${math.length - 1}\u0001`;
+  });
+
   // Wiki-ссылки [[Страница]] / [[Страница|подпись]].
   s = s.replace(/\[\[([^\[\]|]+?)(?:\|([^\[\]]+?))?\]\]/g, (_m, target: string, label?: string) => {
     const t = target.trim();
@@ -61,6 +71,7 @@ export function renderInline(text: string): string {
   s = s.replace(/==([^=\n]+)==/g, '<mark>$1</mark>');
 
   s = s.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => `<code>${code[Number(i)] ?? ''}</code>`);
+  s = s.replace(/\u0001(\d+)\u0001/g, (_m, i: string) => math[Number(i)] ?? '');
   return s;
 }
 
@@ -146,8 +157,12 @@ function renderBlockHtml(b: Block): string {
       }><span>${renderInline(b.text)}</span></p>`;
     case 'quote':
       return `<blockquote${id}>${renderInline(b.text)}</blockquote>`;
-    case 'callout':
-      return `<div${id} class="md-callout">💡 ${renderInline(b.text)}</div>`;
+    case 'callout': {
+      const v = b.caption === 'warning' ? 'warning' : b.caption === 'tip' ? 'tip' : 'note';
+      const icon = v === 'warning' ? '⚠️' : v === 'tip' ? '⭐' : '💡';
+      const cls = v === 'note' ? 'md-callout' : `md-callout md-callout--${v}`;
+      return `<div${id} class="${cls}">${icon} ${renderInline(b.text)}</div>`;
+    }
     case 'code':
       return `<pre${id}><code>${escapeHtml(b.text)}</code></pre>`;
     case 'table':
@@ -184,6 +199,40 @@ function renderBlockHtml(b: Block): string {
       const svg = renderMermaidSvg(b.text);
       if (svg) return `<div${id} class="preview__mermaid">${svg}</div>`;
       return `<p${id} class="md-placeholder">📊 Диаграмма Mermaid (нет данных)</p>`;
+    }
+    case 'pagebreak':
+      return `<hr${id} class="md-pagebreak">`;
+    case 'audio': {
+      const src = b.src ?? '';
+      if (/^https?:\/\//i.test(src)) {
+        return `<audio${id} class="md-audio" controls src="${escapeHtml(src)}"></audio>`;
+      }
+      return `<p${id} class="md-placeholder">🎵 Аудио: ${escapeHtml(src)}</p>`;
+    }
+    case 'video': {
+      const src = b.src ?? '';
+      if (/^https?:\/\//i.test(src)) {
+        return `<video${id} class="md-video" controls src="${escapeHtml(src)}"></video>`;
+      }
+      return `<p${id} class="md-placeholder">🎬 Видео: ${escapeHtml(src)}</p>`;
+    }
+    case 'link': {
+      const src = b.src ?? '';
+      const href = /^(https?:\/\/|mailto:)/i.test(src) ? src : src ? `https://${src}` : '';
+      if (href) {
+        return `<p${id}><a class="md-link-card" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">🔗 ${escapeHtml(src)}</a></p>`;
+      }
+      return `<p${id} class="md-placeholder">🔗 Ссылка</p>`;
+    }
+    case 'toggle': {
+      const summary = escapeHtml(b.caption || 'Подробнее');
+      const lines = (b.text ?? '').split(/\r?\n/).filter((l) => l.trim() !== '');
+      const body = lines.length ? lines.map((l) => `<p>${renderInline(l)}</p>`).join('') : '';
+      return `<details${id} class="md-toggle"><summary>${summary}</summary><div class="md-toggle__body">${body}</div></details>`;
+    }
+    case 'math': {
+      const html = renderMathBlock(b.text ?? '');
+      return html ? `<div${id} class="md-math">${html}</div>` : `<p${id} class="md-placeholder">∑ Формула (пусто)</p>`;
     }
     default:
       return `<p${id}>${renderInline(b.text ?? '')}</p>`;
@@ -231,6 +280,27 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
           continue;
         }
       }
+    }
+
+    // Вложенные документы: список дочерних страниц (parent === ключ текущей страницы).
+    if (b.type === 'children') {
+      const key = page.fileName ?? page.id;
+      const kids = opts.pages ? opts.pages.filter((p) => p.parent === key) : [];
+      const items = kids
+        .map((k) => {
+          const t = escapeHtml(k.title || 'Без названия');
+          return `<li><a class="wikilink" href="#" data-wiki="${t}">${t}</a></li>`;
+        })
+        .join('');
+      out.push(
+        `<div data-block-id="${b.id}" class="md-children"><div class="md-children__head">Вложенные документы</div>` +
+          (kids.length
+            ? `<ul>${items}</ul>`
+            : `<p class="md-placeholder">${opts.pages ? 'Вложенных документов нет' : 'Вложенные документы'}</p>`) +
+          '</div>',
+      );
+      i += 1;
+      continue;
     }
 
     if (b.type === 'bullets' || b.type === 'ordered') {

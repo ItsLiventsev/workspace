@@ -18,6 +18,7 @@ import { ContextMenu, type CtxItem } from './ContextMenu';
 import { Icon } from './Icon';
 import { addComment, commentAtOffset, openComments } from '../core/comments';
 import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
+import { renderMathBlock } from '../core/math';
 import { tagColorClass } from '../core/tagColor';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
@@ -49,27 +50,68 @@ export interface BlockEditorProps {
   breadcrumbs?: Page[];
 }
 
-const MENU_ITEMS: { type: BlockType; label: string }[] = [
-  { type: 'h1', label: 'Заголовок 1' },
-  { type: 'h2', label: 'Заголовок 2' },
-  { type: 'h3', label: 'Заголовок 3' },
-  { type: 'p', label: 'Текст' },
-  { type: 'bullets', label: 'Список' },
-  { type: 'ordered', label: 'Нумерованный список' },
-  { type: 'todo', label: 'Задача' },
-  { type: 'quote', label: 'Цитата' },
-  { type: 'code', label: 'Код' },
-  { type: 'callout', label: 'Заметка (callout)' },
-  { type: 'table', label: 'Таблица' },
-  { type: 'db', label: 'База данных' },
-  { type: 'mermaid', label: 'Диаграмма (Mermaid)' },
-  { type: 'divider', label: 'Разделитель' },
-  { type: 'image', label: 'Изображение' },
-  { type: 'canvas', label: 'Канвас' },
-  { type: 'pdf', label: 'PDF' },
+export type MenuType =
+  | BlockType
+  | 'action:date'
+  | 'action:time'
+  | 'action:datetime'
+  | 'callout-warning'
+  | 'callout-tip';
+
+export interface MenuItem {
+  id: string;
+  type: MenuType;
+  label: string;
+  group: string;
+  icon: string;
+  shortcut?: string;
+  keywords?: string;
+  description: string;
+  previewTitle?: string;
+}
+
+const MENU_ITEMS: MenuItem[] = [
+  { id: 'h1', type: 'h1', group: 'Заголовки', label: 'Большой заголовок', icon: 'H₁', shortcut: '# + пробел', keywords: 'h1 заголовок heading', description: 'Создать большой заголовок секции', previewTitle: 'Большой заголовок' },
+  { id: 'h2', type: 'h2', group: 'Заголовки', label: 'Средний заголовок', icon: 'H₂', shortcut: '## + пробел', keywords: 'h2 заголовок heading', description: 'Создать средний заголовок секции', previewTitle: 'Средний заголовок' },
+  { id: 'h3', type: 'h3', group: 'Заголовки', label: 'Малый заголовок', icon: 'H₃', shortcut: '### + пробел', keywords: 'h3 заголовок heading', description: 'Создать малый заголовок секции', previewTitle: 'Малый заголовок' },
+  { id: 'todo', type: 'todo', group: 'Списки', label: 'Список задач', icon: '☑', shortcut: '- [ ] + пробел', keywords: 'todo задача чек-лист checklist', description: 'Список задач с флажками' },
+  { id: 'bullets', type: 'bullets', group: 'Списки', label: 'Маркированный список', icon: '•', shortcut: '- + пробел', keywords: 'bullets список маркированный', description: 'Создать маркированный список' },
+  { id: 'ordered', type: 'ordered', group: 'Списки', label: 'Нумерованный список', icon: '1.', shortcut: '1. + пробел', keywords: 'ordered нумерованный список', description: 'Создать нумерованный список' },
+  { id: 'p', type: 'p', group: 'Основные', label: 'Текст', icon: '¶', keywords: 'paragraph текст абзац', description: 'Обычный абзац текста' },
+  { id: 'quote', type: 'quote', group: 'Основные', label: 'Цитата', icon: '❝', shortcut: '> + пробел', keywords: 'quote цитата', description: 'Оформить текст как цитату' },
+  { id: 'callout', type: 'callout', group: 'Основные', label: 'Заметка', icon: '💡', keywords: 'callout заметка note', description: 'Заметка с иконкой-подсказкой', previewTitle: 'Заметка' },
+  { id: 'callout-warning', type: 'callout-warning', group: 'Основные', label: 'Предупреждение', icon: '⚠️', keywords: 'warning предупреждение осторожно', description: 'Выделить важное предупреждение', previewTitle: 'Предупреждение' },
+  { id: 'callout-tip', type: 'callout-tip', group: 'Основные', label: 'Совет', icon: '⭐', keywords: 'tip совет подсказка', description: 'Совет или рекомендация', previewTitle: 'Совет' },
+  { id: 'divider', type: 'divider', group: 'Основные', label: 'Разделитель', icon: '—', shortcut: '---', keywords: 'divider разделитель линия hr', description: 'Горизонтальная линия-разделитель' },
+  { id: 'pagebreak', type: 'pagebreak', group: 'Основные', label: 'Разрыв страницы', icon: '✂', keywords: 'pagebreak разрыв страницы печать', description: 'Начать новую страницу при печати и в PDF' },
+  { id: 'code', type: 'code', group: 'Основные', label: 'Блок кода', icon: '</>', shortcut: '```', keywords: 'code код', description: 'Вставить форматированный блок кода', previewTitle: 'console.log("Привет")' },
+  { id: 'math', type: 'math', group: 'Основные', label: 'Блок формул (LaTeX)', icon: '∑', keywords: 'math формула latex formula', description: 'Блочная формула LaTeX: дроби, степени, корни, греческие буквы', previewTitle: 'x² + y² = z²' },
+  { id: 'image', type: 'image', group: 'Медиа', label: 'Изображение', icon: '🖼', shortcut: 'Ctrl+V', keywords: 'image картинка изображение фото', description: 'Вставить изображение из буфера или перетащить файл' },
+  { id: 'audio', type: 'audio', group: 'Медиа', label: 'Аудио', icon: '🎵', keywords: 'audio аудио звук', description: 'Аудиоплеер по ссылке (mp3/ogg/…)', previewTitle: 'Аудио' },
+  { id: 'video', type: 'video', group: 'Медиа', label: 'Видео', icon: '🎬', keywords: 'video видео', description: 'Видеоплеер по ссылке (mp4/webm/…)', previewTitle: 'Видео' },
+  { id: 'link', type: 'link', group: 'Медиа', label: 'Ссылка', icon: '🔗', keywords: 'link ссылка url', description: 'Карточка внешней ссылки', previewTitle: 'https://example.com' },
+  { id: 'pdf', type: 'pdf', group: 'Медиа', label: 'PDF', icon: '📄', keywords: 'pdf документ', description: 'Вставить PDF из буфера или перетащить файл' },
+  { id: 'toggle', type: 'toggle', group: 'Структура', label: 'Сворачиваемый блок', icon: '▾', keywords: 'toggle details сворачиваемый спойлер', description: 'Блок с заголовком и скрываемым содержимым', previewTitle: 'Подробнее…' },
+  { id: 'children', type: 'children', group: 'Структура', label: 'Вложенные документы', icon: '🗂', keywords: 'children вложенные документы подстраницы дочерние', description: 'Показать список всех дочерних страниц этой страницы', previewTitle: 'Вложенные документы' },
+  { id: 'table', type: 'table', group: 'Структура', label: 'Таблица', icon: '▦', keywords: 'table таблица', description: 'Вставить таблицу с настройками и фильтрами' },
+  { id: 'mermaid', type: 'mermaid', group: 'Расширения', label: 'Диаграмма Mermaid', icon: '📊', keywords: 'mermaid диаграмма схема', description: 'Блок-схема из текста (graph/flowchart)' },
+  { id: 'canvas', type: 'canvas', group: 'Расширения', label: 'Канвас', icon: '🎨', keywords: 'canvas канвас холст рисование доска', description: 'Холст для рисования со слоями' },
+  { id: 'db', type: 'db', group: 'Расширения', label: 'База данных', icon: '🗃', keywords: 'database база данных db', description: 'Таблица-база с представлениями и записями' },
+  { id: 'date', type: 'action:date', group: 'Вставка', label: 'Текущая дата', icon: '📅', keywords: 'date дата', description: 'Вставить сегодняшнюю дату' },
+  { id: 'time', type: 'action:time', group: 'Вставка', label: 'Текущее время', icon: '🕒', keywords: 'time время', description: 'Вставить текущее время' },
+  { id: 'datetime', type: 'action:datetime', group: 'Вставка', label: 'Текущая дата и время', icon: '📅', keywords: 'datetime дата время', description: 'Вставить дату и время' },
 ];
 
+function filterMenu(query: string): MenuItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return MENU_ITEMS;
+  return MENU_ITEMS.filter((it) =>
+    `${it.label} ${it.group} ${it.keywords ?? ''}`.toLowerCase().includes(q),
+  );
+}
+
 const THIN_BLOCKS: BlockType[] = ['divider', 'image', 'canvas', 'pdf'];
+const CUSTOM_BLOCKS: BlockType[] = ['children', 'pagebreak', 'audio', 'video', 'link', 'toggle', 'math'];
 
 const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
 
@@ -266,26 +308,220 @@ function EditableBlock({ block, placeholder, onInput, onKeyDown, onPaste }: Edit
 }
 
 interface SlashMenuProps {
-  items: { type: BlockType; label: string }[];
+  query: string;
   active: number;
-  onPick: (type: BlockType) => void;
+  onHover: (i: number) => void;
+  onPick: (type: MenuType) => void;
 }
 
-function SlashMenu({ items, active, onPick }: SlashMenuProps) {
+function SlashMenu({ query, active, onHover, onPick }: SlashMenuProps) {
+  const items = filterMenu(query);
+  const current = items.length ? items[Math.min(active, items.length - 1)] : null;
+  let lastGroup = '';
   return (
-    <div class="slash-menu" role="menu">
-      {items.length === 0 && <div class="slash-menu__empty">Ничего не найдено</div>}
-      {items.map((item, i) => (
+    <div class="slash-panel" role="menu">
+      <div class="slash-menu">
+        <div class="slash-menu__search">{query ? `/${query}` : '/ Введите для поиска'}</div>
+        {items.length === 0 && <div class="slash-menu__empty">Ничего не найдено</div>}
+        {items.map((item, i) => {
+          const showGroup = item.group !== lastGroup;
+          if (showGroup) lastGroup = item.group;
+          return (
+            <div key={item.id}>
+              {showGroup && <div class="slash-menu__group">{item.group}</div>}
+              <button
+                type="button"
+                class={i === active ? 'slash-menu__item is-active' : 'slash-menu__item'}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => onHover(i)}
+                onClick={() => onPick(item.type)}
+              >
+                <span class="slash-menu__icon" aria-hidden="true">
+                  {item.icon}
+                </span>
+                <span class="slash-menu__label">{item.label}</span>
+                {item.shortcut && <span class="slash-menu__hint">{item.shortcut}</span>}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {current && (
+        <div class="slash-preview" aria-hidden="true">
+          <div class="slash-preview__sample">
+            <span class="slash-preview__title">{current.previewTitle ?? current.label}</span>
+            <span class="slash-preview__bar" />
+          </div>
+          <div class="slash-preview__desc">{current.description}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Блок «Вложенные документы»: список дочерних страниц текущей страницы. */
+function ChildrenBlock({
+  page,
+  pages,
+  onOpenPage,
+}: {
+  page: Page;
+  pages?: Page[];
+  onOpenPage?: (p: Page) => void;
+}) {
+  const key = keyOf(page);
+  const kids = (pages ?? []).filter((p) => p.parent === key);
+  return (
+    <div class="block__children">
+      <div class="block__children-head">
+        <Icon name="tree" size={14} />
+        <span>Вложенные документы</span>
+        <span class="block__children-count">{kids.length}</span>
+      </div>
+      {kids.length === 0 ? (
+        <div class="block__hint">
+          Вложенных страниц нет — создайте подстраницу через меню страницы в сайдбаре (правая
+          кнопка → «Новая подстраница»).
+        </div>
+      ) : (
+        <ul class="block__children-list">
+          {kids.map((k) => (
+            <li key={keyOf(k)}>
+              <button
+                type="button"
+                class="block__child-link"
+                onClick={() => onOpenPage?.(k)}
+              >
+                {k.icon ? (
+                  <PageIconView icon={k.icon} color={k.iconColor} size={15} />
+                ) : (
+                  <Icon name="file" size={14} />
+                )}
+                <span>{k.title || 'Без названия'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Блоки «Аудио», «Видео», «Ссылка»: URL + плеер/карточка. */
+function MediaBlock({
+  block,
+  onPatch,
+}: {
+  block: Block;
+  onPatch: (patch: Partial<Block>) => void;
+}) {
+  const src = (block.src ?? '').trim();
+  const url = /^https?:\/\//i.test(src) ? src : '';
+  const kind = block.type;
+  return (
+    <div class={`block__media block__media--${kind}`}>
+      <input
+        class="block__media-url"
+        type="url"
+        placeholder={
+          kind === 'audio'
+            ? 'Ссылка на аудио (https://…mp3)'
+            : kind === 'video'
+              ? 'Ссылка на видео (https://…mp4)'
+              : 'Ссылка (https://…)'
+        }
+        aria-label="Ссылка"
+        value={block.src ?? ''}
+        onInput={(e) => onPatch({ src: e.currentTarget.value })}
+      />
+      {src && kind === 'audio' && url && <audio class="block__audio" controls src={url} />}
+      {src && kind === 'video' && url && <video class="block__video" controls src={url} />}
+      {src && kind === 'link' && (
+        <a
+          class="block__link-card"
+          href={/^(https?:\/\/|mailto:)/i.test(src) ? src : `https://${src}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon name="link" size={14} />
+          <span>{src}</span>
+        </a>
+      )}
+      {src && (kind === 'audio' || kind === 'video') && !url && (
+        <div class="block__hint">Укажите ссылку http(s):// для воспроизведения.</div>
+      )}
+    </div>
+  );
+}
+
+/** Сворачиваемый блок (details): заголовок + содержимое. */
+function ToggleBlock({
+  block,
+  onPatch,
+}: {
+  block: Block;
+  onPatch: (patch: Partial<Block>) => void;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div class="block__toggle">
+      <div class="block__toggle-head">
         <button
           type="button"
-          key={item.type}
-          class={i === active ? 'slash-menu__item is-active' : 'slash-menu__item'}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onPick(item.type)}
+          class="block__toggle-btn"
+          aria-expanded={open}
+          title={open ? 'Свернуть' : 'Развернуть'}
+          onClick={() => setOpen((v) => !v)}
         >
-          {item.label}
+          {open ? '▾' : '▸'}
         </button>
-      ))}
+        <input
+          class="block__toggle-summary"
+          value={block.caption ?? ''}
+          placeholder="Заголовок сворачиваемого блока"
+          aria-label="Заголовок сворачиваемого блока"
+          onInput={(e) => onPatch({ caption: e.currentTarget.value })}
+        />
+      </div>
+      {open && (
+        <textarea
+          class="block__toggle-body"
+          rows={Math.max(2, (block.text ?? '').split('\n').length)}
+          value={block.text ?? ''}
+          placeholder="Содержимое…"
+          aria-label="Содержимое сворачиваемого блока"
+          onInput={(e) => onPatch({ text: e.currentTarget.value })}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Блок формул LaTeX с живым предпросмотром. */
+function MathBlock({
+  block,
+  onPatch,
+}: {
+  block: Block;
+  onPatch: (patch: Partial<Block>) => void;
+}) {
+  const html = renderMathBlock(block.text ?? '');
+  return (
+    <div class="block__math">
+      <textarea
+        class="block__math-input"
+        rows={Math.max(1, (block.text ?? '').split('\n').length)}
+        spellcheck={false}
+        value={block.text ?? ''}
+        placeholder="LaTeX: \frac{a}{b}, x^2, \sqrt{x}"
+        aria-label="Формула LaTeX"
+        onInput={(e) => onPatch({ text: e.currentTarget.value })}
+      />
+      {html ? (
+        <div class="block__math-preview" dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <div class="block__hint">Предпросмотр формулы появится здесь.</div>
+      )}
     </div>
   );
 }
@@ -467,36 +703,79 @@ export function BlockEditor({
   const updateBlock = (id: string, patch: Partial<Block>) =>
     setBlocks(blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)));
 
-  const filterMenu = (query: string) => {
-    const q = query.trim().toLowerCase();
-    return q ? MENU_ITEMS.filter((it) => it.label.toLowerCase().includes(q)) : MENU_ITEMS;
-  };
-
   const isSlash = (text: string, block: Block) =>
-    block.type !== 'code' && text.startsWith('/') && !/\s/.test(text);
+    block.type !== 'code' && text.startsWith('/') && !text.includes('\n');
 
-  const pickMenu = (block: Block, type: BlockType) => {
+  const pickMenu = (block: Block, type: MenuType) => {
     setMenu(null);
     const idx = blocks.findIndex((b) => b.id === block.id);
-    if (type === 'table') {
-      updateBlock(block.id, { type, text: TABLE_DEFAULT });
+
+    if (type === 'action:date' || type === 'action:time' || type === 'action:datetime') {
+      const now = new Date();
+      const date = now.toLocaleDateString('ru-RU');
+      const time = now.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+      const value =
+        type === 'action:date' ? date : type === 'action:time' ? time : `${date} ${time}`;
+      updateBlock(block.id, { type: 'p', text: value });
+      setPending({ id: block.id, at: 'end' });
       return;
     }
-    if (type === 'db') {
-      updateBlock(block.id, { type, text: serializeDatabase(createDatabase()) });
+
+    const calloutVariant: string | undefined =
+      type === 'callout-warning'
+        ? 'warning'
+        : type === 'callout-tip'
+          ? 'tip'
+          : type === 'callout'
+            ? 'note'
+            : undefined;
+    const realType: BlockType =
+      type === 'callout-warning' || type === 'callout-tip' ? 'callout' : (type as BlockType);
+
+    if (realType === 'table') {
+      updateBlock(block.id, { type: realType, text: TABLE_DEFAULT, caption: undefined });
       return;
     }
-    if (type === 'mermaid') {
-      updateBlock(block.id, { type, text: 'graph TD\n  A[Начало] --> B[Конец]' });
+    if (realType === 'db') {
+      updateBlock(block.id, {
+        type: realType,
+        text: serializeDatabase(createDatabase()),
+        caption: undefined,
+      });
       return;
     }
-    if (THIN_BLOCKS.includes(type)) {
+    if (realType === 'mermaid') {
+      updateBlock(block.id, {
+        type: realType,
+        text: 'graph TD\n  A[Начало] --> B[Конец]',
+        caption: undefined,
+      });
+      return;
+    }
+    if (realType === 'math') {
+      updateBlock(block.id, { type: realType, text: 'x^2 + y^2 = z^2', caption: undefined });
+      return;
+    }
+    if (realType === 'toggle') {
+      updateBlock(block.id, { type: realType, text: '', caption: 'Подробнее' });
+      return;
+    }
+    if (realType === 'children' || realType === 'pagebreak') {
+      updateBlock(block.id, { type: realType, text: '', caption: undefined });
+      return;
+    }
+    if (realType === 'audio' || realType === 'video' || realType === 'link') {
+      updateBlock(block.id, { type: realType, text: '', src: '', caption: undefined });
+      return;
+    }
+    if (THIN_BLOCKS.includes(realType)) {
       const after = createBlock('p');
       const converted: Block = {
         ...block,
-        type,
+        type: realType,
         text: '',
-        ...(type === 'canvas' ? { sketch: block.sketch ?? createSketch() } : {}),
+        caption: undefined,
+        ...(realType === 'canvas' ? { sketch: block.sketch ?? createSketch() } : {}),
       };
       setBlocks([
         ...blocks.slice(0, idx),
@@ -507,7 +786,7 @@ export function BlockEditor({
       setPending({ id: after.id, at: 'start' });
       return;
     }
-    updateBlock(block.id, { type, text: '' });
+    updateBlock(block.id, { type: realType, text: '', caption: calloutVariant });
     setPending({ id: block.id, at: 'end' });
   };
 
@@ -1363,6 +1642,7 @@ export function BlockEditor({
             const rowClass = [
               'block',
               `block--${block.type}`,
+              block.type === 'callout' && block.caption ? `block--callout-${block.caption}` : '',
               block.indent ? `block--indent-${block.indent}` : '',
             ]
               .filter(Boolean)
@@ -1438,6 +1718,28 @@ export function BlockEditor({
                   />
                 )}
 
+                {block.type === 'children' && (
+                  <ChildrenBlock page={page} pages={pages} onOpenPage={onOpenPage} />
+                )}
+
+                {(block.type === 'audio' || block.type === 'video' || block.type === 'link') && (
+                  <MediaBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
+                )}
+
+                {block.type === 'toggle' && (
+                  <ToggleBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
+                )}
+
+                {block.type === 'math' && (
+                  <MathBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
+                )}
+
+                {block.type === 'pagebreak' && (
+                  <div class="block__pagebreak" aria-label="Разрыв страницы">
+                    <span>Разрыв страницы</span>
+                  </div>
+                )}
+
                 {block.type === 'pdf' &&
                 block.src &&
                 /^(data:application\/pdf|blob:|https?:\/\/)/i.test(block.src) ? (
@@ -1462,7 +1764,11 @@ export function BlockEditor({
                   )
                 )}
 
-                {block.type === 'callout' && <span class="block__callout-icon">💡</span>}
+                {block.type === 'callout' && (
+                  <span class="block__callout-icon">
+                    {block.caption === 'warning' ? '⚠️' : block.caption === 'tip' ? '⭐' : '💡'}
+                  </span>
+                )}
 
                 {block.type === 'db' ? (
                   <DatabaseBlock
@@ -1480,7 +1786,8 @@ export function BlockEditor({
                     onChange={(t) => updateBlock(block.id, { text: t })}
                   />
                 ) : (
-                  !isThin && (
+                  !isThin &&
+                  !CUSTOM_BLOCKS.includes(block.type) && (
                     <EditableBlock
                       block={block}
                       placeholder={
@@ -1519,8 +1826,11 @@ export function BlockEditor({
 
                 {menu && menu.blockId === block.id && (
                   <SlashMenu
-                    items={filterMenu(menu.query)}
+                    query={menu.query}
                     active={menu.active}
+                    onHover={(i) =>
+                      setMenu((m) => (m && m.blockId === block.id ? { ...m, active: i } : m))
+                    }
                     onPick={(type) => pickMenu(block, type)}
                   />
                 )}

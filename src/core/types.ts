@@ -17,7 +17,14 @@ export type BlockType =
   | 'pdf'
   | 'table'
   | 'db'
-  | 'mermaid';
+  | 'mermaid'
+  | 'children'
+  | 'pagebreak'
+  | 'audio'
+  | 'video'
+  | 'link'
+  | 'toggle'
+  | 'math';
 
 export interface Block {
   id: string;

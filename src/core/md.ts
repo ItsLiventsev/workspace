@@ -50,8 +50,11 @@ export function serializeBlock(b: Block): string {
       return `${indent}- [${b.checked ? 'x' : ' '}] ${text}`;
     case 'quote':
       return `> ${text}`;
-    case 'callout':
-      return `> [!note] ${text}`;
+    case 'callout': {
+      const variant =
+        b.caption === 'warning' || b.caption === 'tip' ? b.caption : 'note';
+      return `> [!${variant}] ${text}`;
+    }
     case 'code':
       return '```\n' + text + '\n```';
     case 'divider':
@@ -68,6 +71,20 @@ export function serializeBlock(b: Block): string {
       return '```itsnotes-db\n' + (b.text ?? '') + '\n```';
     case 'mermaid':
       return '```mermaid\n' + (b.text ?? '') + '\n```';
+    case 'children':
+      return '<!-- itsnotes:children -->';
+    case 'pagebreak':
+      return '<!-- itsnotes:pagebreak -->';
+    case 'audio':
+      return `<!-- itsnotes:audio ${b.src ?? ''} -->`;
+    case 'video':
+      return `<!-- itsnotes:video ${b.src ?? ''} -->`;
+    case 'link':
+      return `<!-- itsnotes:link ${b.src ?? ''} -->`;
+    case 'toggle':
+      return `:::toggle ${b.caption ?? ''}\n${text}\n:::`;
+    case 'math':
+      return '```math\n' + text + '\n```';
     default:
       return text;
   }
@@ -154,12 +171,58 @@ export function parseMarkdown(body: string): Block[] {
       // Ограждённые блоки хранят особые типы: ```itsnotes-db — JSON базы (core/db.ts),
       // ```mermaid — исходник диаграммы (core/mermaid.ts), остальное — обычный код.
       const fenceType: Block['type'] =
-        lang === 'itsnotes-db' ? 'db' : lang === 'mermaid' ? 'mermaid' : 'code';
+        lang === 'itsnotes-db'
+          ? 'db'
+          : lang === 'mermaid'
+            ? 'mermaid'
+            : lang === 'math'
+              ? 'math'
+              : 'code';
       blocks.push({ id: newId(), type: fenceType, text: buf.join('\n') });
       continue;
     }
 
     const trimmed = line.trim();
+
+    // Сворачиваемый блок: :::toggle Заголовок … :::
+    const toggleOpen = /^:::toggle(?:\s+(.*))?$/.exec(trimmed);
+    if (toggleOpen) {
+      const summary = (toggleOpen[1] ?? '').trim();
+      const buf: string[] = [];
+      i += 1;
+      while (i < lines.length && lines[i].trim() !== ':::') {
+        buf.push(lines[i] ?? '');
+        i += 1;
+      }
+      i += 1;
+      blocks.push({ id: newId(), type: 'toggle', text: buf.join('\n').replace(/\n+$/, ''), caption: summary });
+      continue;
+    }
+
+    if (trimmed === '<!-- itsnotes:children -->') {
+      blocks.push({ id: newId(), type: 'children', text: '' });
+      i += 1;
+      continue;
+    }
+
+    if (trimmed === '<!-- itsnotes:pagebreak -->') {
+      blocks.push({ id: newId(), type: 'pagebreak', text: '' });
+      i += 1;
+      continue;
+    }
+
+    const mediaMc =
+      /^<!--\s*itsnotes:(audio|video|link)\s+(.*?)\s*-->$/.exec(trimmed);
+    if (mediaMc) {
+      blocks.push({
+        id: newId(),
+        type: mediaMc[1] as 'audio' | 'video' | 'link',
+        text: '',
+        src: mediaMc[2] ?? '',
+      });
+      i += 1;
+      continue;
+    }
 
     const canvas = /^<!--\s*itsnotes:canvas\s+(.+?)\s*-->$/.exec(trimmed);
     if (canvas) {
@@ -232,9 +295,14 @@ export function parseMarkdown(body: string): Block[] {
       continue;
     }
 
-    const callout = /^>\s*\[!note\]\s?(.*)$/i.exec(line);
+    const callout = /^>\s*\[!(note|warning|tip)\]\s?(.*)$/i.exec(line);
     if (callout) {
-      blocks.push({ id: newId(), type: 'callout', text: callout[1] });
+      blocks.push({
+        id: newId(),
+        type: 'callout',
+        text: callout[2],
+        ...(callout[1].toLowerCase() !== 'note' ? { caption: callout[1].toLowerCase() } : {}),
+      });
       i += 1;
       continue;
     }
