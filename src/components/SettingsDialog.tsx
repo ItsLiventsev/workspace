@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { AppSettings } from '../core/settings';
 import { webdavCheck } from '../core/webdav';
 
@@ -7,11 +7,23 @@ export interface SettingsDialogProps {
   settings: AppSettings;
   onClose: () => void;
   onSave: (s: AppSettings) => void;
+  onSync?: (s: AppSettings) => Promise<string>;
 }
 
-export function SettingsDialog({ open, settings, onClose, onSave }: SettingsDialogProps) {
+export function SettingsDialog({ open, settings, onClose, onSave, onSync }: SettingsDialogProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [check, setCheck] = useState<string | null>(null);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setDraft(settings);
+      setCheck(null);
+      setSyncMsg(null);
+      setSyncing(false);
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -25,6 +37,24 @@ export function SettingsDialog({ open, settings, onClose, onSave }: SettingsDial
     setCheck('Проверяю…');
     const r = await webdavCheck(draft.webdavUrl.trim(), draft.webdavUser, draft.webdavPass);
     setCheck(r.ok ? `Подключение работает (${r.status})` : `Не удалось подключиться (${r.status || 'сеть'})`);
+  };
+
+  const runSync = async () => {
+    if (!onSync) return;
+    if (!draft.webdavUrl.trim()) {
+      setSyncMsg('Укажите адрес WebDAV');
+      return;
+    }
+    setSyncing(true);
+    setSyncMsg('Синхронизирую…');
+    try {
+      const msg = await onSync(draft);
+      setSyncMsg(msg);
+    } catch (e) {
+      setSyncMsg(`Ошибка синхронизации: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setSyncing(false);
+    }
   };
 
   return (
@@ -102,8 +132,12 @@ export function SettingsDialog({ open, settings, onClose, onSave }: SettingsDial
               <button type="button" class="sketch__btn" onClick={() => void runCheck()}>
                 Проверить подключение
               </button>
+              <button type="button" class="sketch__btn" disabled={syncing} onClick={() => void runSync()}>
+                Синхронизировать сейчас
+              </button>
               {check && <span class="settings__check">{check}</span>}
             </div>
+            {syncMsg && <span class="settings__check">{syncMsg}</span>}
           </div>
         )}
 

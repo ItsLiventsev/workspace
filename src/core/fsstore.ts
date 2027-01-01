@@ -117,4 +117,8 @@ export class FolderStore implements Store {
     }
     return out;
   }
+
+  async writeFile(path: string, content: string): Promise<void> {
+    await this.api.writeFile(`${this.root}/${path}`, content);
+  }
 }

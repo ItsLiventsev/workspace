@@ -15,6 +15,7 @@ import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
 import { downloadVaultZip } from './core/export';
 import { loadSettings, saveSettings, type AppSettings } from './core/settings';
+import { syncWithWebDav } from './core/sync';
 
 const THEME_KEY = 'itsnotes.theme';
 const NAV_KEY = 'itsnotes.navmode';
@@ -228,6 +229,31 @@ export function App() {
     downloadVaultZip(files);
   };
 
+  const runSync = async (s: AppSettings): Promise<string> => {
+    const store = storeRef.current!;
+    try {
+      const res = await syncWithWebDav(store, s, {
+        askConflict: async (path) => {
+          const ok = window.confirm(
+            `Конфликт: файл «${path}» изменён и здесь, и на сервере.\n\n` +
+              `OK — оставить локальную версию (серверная сохранится как конфликт-копия).\n` +
+              `Отмена — взять версию с сервера (локальная сохранится как конфликт-копия).`,
+          );
+          return ok ? 'local' : 'remote';
+        },
+      });
+      const list = await store.listPages();
+      setPages(list);
+      const parts = [`загружено ${res.uploaded}`, `скачано ${res.downloaded}`];
+      if (res.skipped) parts.push(`без изменений ${res.skipped}`);
+      if (res.conflicts) parts.push(`конфликтов ${res.conflicts}`);
+      if (res.errors.length) parts.push(`ошибок ${res.errors.length}: ${res.errors[0]}`);
+      return `Синхронизация: ${parts.join(', ')}`;
+    } catch (e) {
+      return `Ошибка синхронизации: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
+
   return (
     <div class="app">
       <header class="topbar">
@@ -323,6 +349,7 @@ export function App() {
           setSettings(s);
           saveSettings(s);
         }}
+        onSync={runSync}
       />
     </div>
   );

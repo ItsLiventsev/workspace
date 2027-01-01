@@ -7,8 +7,10 @@ export interface Store {
   listPages(): Promise<Page[]>;
   savePage(page: Page): Promise<Page>;
   deletePage(page: Page): Promise<void>;
-  /** Все файлы сторежки (pages/*.md, sketches/*.json) — для ZIP-экспорта. */
+  /** Все файлы сторежки (pages/*.md, sketches/*.json) — для ZIP-экспорта и синхронизации. */
   dump(): Promise<Record<string, string>>;
+  /** Записать файл сторежки напрямую (pull при синхронизации, конфликт-копии). */
+  writeFile(path: string, content: string): Promise<void>;
 }
 
 const LS_PAGES = 'itsnotes.pages';
@@ -141,6 +143,21 @@ export class LocalStore implements Store {
     const files = readFiles();
     for (const [k, v] of Object.entries(files)) out[k] = v;
     return out;
+  }
+
+  async writeFile(path: string, content: string): Promise<void> {
+    if (path.startsWith('pages/')) {
+      const fileName = path.slice('pages/'.length);
+      const all = readAll();
+      const idx = all.findIndex((p) => p.fileName === fileName);
+      if (idx >= 0) all[idx] = { fileName, md: content };
+      else all.push({ fileName, md: content });
+      writeAll(all);
+      return;
+    }
+    const files = readFiles();
+    files[path] = content;
+    writeFiles(files);
   }
 }
 
