@@ -1,5 +1,6 @@
 import type { Block, Page } from './types';
 import { parseDatabase } from './db';
+import { renderMermaidSvg } from './mermaid';
 
 /** Экранирует HTML-спецсимволы. */
 export function escapeHtml(s: string): string {
@@ -165,6 +166,11 @@ function renderBlockHtml(b: Block): string {
       const db = parseDatabase(b.text);
       const name = db && db.name ? `: ${escapeHtml(db.name)}` : '';
       return `<p${id} class="md-placeholder">🗂 База данных${name}</p>`;
+    }
+    case 'mermaid': {
+      const svg = renderMermaidSvg(b.text);
+      if (svg) return `<div${id} class="preview__mermaid">${svg}</div>`;
+      return `<p${id} class="md-placeholder">📊 Диаграмма Mermaid (нет данных)</p>`;
     }
     default:
       return `<p${id}>${renderInline(b.text ?? '')}</p>`;

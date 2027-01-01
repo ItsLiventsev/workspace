@@ -1,0 +1,19 @@
+{
+  "name": "itsnotes",
+  "short_name": "itsnotes",
+  "description": "Заметки, сканы и рисунки от руки — офлайн, .md-файлы и WebDAV",
+  "lang": "ru",
+  "start_url": "./itsnotes.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2f5b74",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

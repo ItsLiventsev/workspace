@@ -65,6 +65,8 @@ export function serializeBlock(b: Block): string {
       return (b.text ?? '').trim();
     case 'db':
       return '```itsnotes-db\n' + (b.text ?? '') + '\n```';
+    case 'mermaid':
+      return '```mermaid\n' + (b.text ?? '') + '\n```';
     default:
       return text;
   }
@@ -145,8 +147,11 @@ export function parseMarkdown(body: string): Block[] {
         i += 1;
       }
       i += 1;
-      // Ограждённый блок ```itsnotes-db хранит JSON базы данных (см. core/db.ts).
-      blocks.push({ id: newId(), type: lang === 'itsnotes-db' ? 'db' : 'code', text: buf.join('\n') });
+      // Ограждённые блоки хранят особые типы: ```itsnotes-db — JSON базы (core/db.ts),
+      // ```mermaid — исходник диаграммы (core/mermaid.ts), остальное — обычный код.
+      const fenceType: Block['type'] =
+        lang === 'itsnotes-db' ? 'db' : lang === 'mermaid' ? 'mermaid' : 'code';
+      blocks.push({ id: newId(), type: fenceType, text: buf.join('\n') });
       continue;
     }
 

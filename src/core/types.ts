@@ -16,7 +16,8 @@ export type BlockType =
   | 'canvas'
   | 'pdf'
   | 'table'
-  | 'db';
+  | 'db'
+  | 'mermaid';
 
 export interface Block {
   id: string;

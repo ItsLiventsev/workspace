@@ -15,6 +15,10 @@ import { HistoryDialog } from './components/HistoryDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { AiPanel } from './components/AiPanel';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
+import { Icon } from './components/Icon';
+import { HelpDialog } from './components/HelpDialog';
+import { Toasts } from './components/Toasts';
+import { createToastStore, type ToastKind, type ToastStore } from './core/toasts';
 import { maybeSnapshot, type Snapshot } from './core/snapshots';
 import { parsePage, serializePage } from './core/md';
 import { downloadPageMd, downloadVaultZip } from './core/export';
@@ -120,6 +124,10 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
+  const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
+  const [lastSync, setLastSync] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
@@ -145,6 +153,12 @@ export function App() {
   }
   const [, bumpPlugins] = useState(0);
 
+  const toastStoreRef = useRef<ToastStore | null>(null);
+  if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
+  const notify = (text: string, kind: ToastKind = 'info') => {
+    toastStoreRef.current?.push(text, { kind });
+  };
+
   // Открытый API плагинов: window.itsnotesPlugins (register / commands / slashItems / themes / blockTypes).
   useEffect(() => {
     const w = window as unknown as { itsnotesPlugins?: PluginRegistry };
@@ -166,6 +180,7 @@ export function App() {
       /* ignore */
     }
     bumpPlugins((v) => v + 1);
+    notify(enabled ? `Плагин «${id}» включён` : `Плагин «${id}» выключен`);
   };
 
   useEffect(() => {
@@ -304,16 +319,22 @@ export function App() {
 
   const persist = async (p: Page) => {
     const store = storeRef.current!;
-    const saved = await store.savePage(p);
-    if (saved.fileName) {
-      maybeSnapshot(saved.fileName, serializePage({ ...p, fileName: saved.fileName }));
+    setSaveState('saving');
+    try {
+      const saved = await store.savePage(p);
+      if (saved.fileName) {
+        maybeSnapshot(saved.fileName, serializePage({ ...p, fileName: saved.fileName }));
+      }
+      setDoc((s) => {
+        if (s.page.id !== p.id || !saved.fileName) return s;
+        if (s.page.fileName === saved.fileName) return s;
+        return { ...s, page: { ...s.page, fileName: saved.fileName } };
+      });
+      await reloadPages();
+      setSaveState('saved');
+    } catch {
+      setSaveState('error');
     }
-    setDoc((s) => {
-      if (s.page.id !== p.id || !saved.fileName) return s;
-      if (s.page.fileName === saved.fileName) return s;
-      return { ...s, page: { ...s.page, fileName: saved.fileName } };
-    });
-    await reloadPages();
   };
 
   const applyPage = (next: Page) => {
@@ -383,6 +404,7 @@ export function App() {
     const saved = await storeRef.current!.savePage(p);
     await reloadPages();
     openPage(saved);
+    notify(`Создана страница «${p.title || 'Без названия'}» по ссылке`, 'success');
   };
 
   // ——— Операции над страницами (контекстное меню) ———
@@ -393,6 +415,7 @@ export function App() {
     const saved = await storeRef.current!.savePage(child);
     await reloadPages();
     openPage(saved);
+    notify('Создана подстраница', 'success');
   };
 
   const renamePage = async (p: Page, title: string) => {
@@ -403,6 +426,7 @@ export function App() {
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
       setDoc((s) => ({ ...s, page: { ...s.page, title: t } }));
     }
+    notify('Страница переименована', 'success');
   };
 
   const togglePinPage = async (p: Page) => {
@@ -412,6 +436,7 @@ export function App() {
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
       setDoc((s) => ({ ...s, page: { ...s.page, pinned } }));
     }
+    notify(pinned ? 'Добавлено в избранное' : 'Убрано из избранного');
   };
 
   const movePage = async (p: Page, parentKey: string | null) => {
@@ -425,6 +450,7 @@ export function App() {
       setDoc((s) => ({ ...s, page: { ...s.page, parent: parentKey ?? '' } }));
     }
     setMoveTarget(null);
+    notify('Страница перемещена', 'success');
   };
 
   const deletePage = async (p: Page) => {
@@ -433,6 +459,7 @@ export function App() {
     await storeRef.current!.deletePage(p);
     await reloadPages();
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
+    notify('Страница удалена');
   };
 
   const duplicatePage = async (p: Page) => {
@@ -454,6 +481,7 @@ export function App() {
     const saved = await storeRef.current!.savePage(copy);
     await reloadPages();
     openPage(saved);
+    notify('Создана копия страницы', 'success');
   };
 
   const ctxItems: CtxItem[] = ctx
@@ -496,6 +524,7 @@ export function App() {
 
   const runSync = async (s: AppSettings): Promise<string> => {
     const store = storeRef.current!;
+    setCloudState('syncing');
     try {
       const res = await syncWithWebDav(store, s, {
         askConflict: async (path) => {
@@ -512,8 +541,11 @@ export function App() {
       if (res.skipped) parts.push(`без изменений ${res.skipped}`);
       if (res.conflicts) parts.push(`конфликтов ${res.conflicts}`);
       if (res.errors.length) parts.push(`ошибок ${res.errors.length}: ${res.errors[0]}`);
+      setCloudState(res.errors.length ? 'error' : 'ok');
+      setLastSync(new Date().toISOString());
       return `Синхронизация: ${parts.join(', ')}`;
     } catch (e) {
+      setCloudState('error');
       return `Ошибка синхронизации: ${e instanceof Error ? e.message : String(e)}`;
     }
   };
@@ -542,6 +574,9 @@ export function App() {
     }
     return chain;
   })();
+
+  const resolvedTheme = resolveTheme(mode, systemDark);
+  const cloudEnabled = settings.syncMode === 'webdav' && !!settings.webdavUrl.trim();
 
   const pluginCommands: PaletteCommand[] = registryRef.current
     ? registryRef.current.commands().map((c) => ({
@@ -590,7 +625,9 @@ export function App() {
             title: 'Синхронизировать сейчас (WebDAV)',
             group: 'Синхронизация',
             run: () => {
-              void runSync(settings);
+              void runSync(settings).then((msg) =>
+                notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
+              );
             },
           } as PaletteCommand,
         ]
@@ -608,22 +645,79 @@ export function App() {
           title="Показать/скрыть панель (Ctrl+Shift+B)"
           onClick={() => setSidebarOpen((v) => !v)}
         >
-          ☰
+          <Icon name="panel" />
         </button>
         <div class="brand" aria-label="itsnotes">
           <sup>its</sup>notes
         </div>
-        <button type="button" class="topbar__search" onClick={() => setSearchOpen(true)}>
-          Поиск <kbd>Ctrl+P</kbd>
+        <span class="topbar__spacer" />
+
+        <div
+          class="save-status"
+          data-state={saveState}
+          role="status"
+          aria-live="polite"
+          title={
+            saveState === 'error'
+              ? 'Не удалось сохранить изменения'
+              : 'Изменения сохраняются автоматически'
+          }
+        >
+          <span class="save-status__dot" aria-hidden="true" />
+          <span class="save-status__text">
+            {saveState === 'saving'
+              ? 'Сохранение…'
+              : saveState === 'error'
+                ? 'Ошибка сохранения'
+                : 'Сохранено'}
+          </span>
+        </div>
+
+        {cloudEnabled && (
+          <button
+            type="button"
+            class={`cloud-btn cloud-btn--${cloudState}`}
+            disabled={cloudState === 'syncing'}
+            onClick={() => void runSync(settings)}
+            title={
+              cloudState === 'ok' && lastSync
+                ? `Синхронизировано в ${new Date(lastSync).toLocaleTimeString('ru-RU', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })} — нажмите, чтобы синхронизировать снова`
+                : 'Синхронизация с облаком (WebDAV)'
+            }
+          >
+            <Icon name="cloud" size={16} />
+            <span>
+              {cloudState === 'syncing'
+                ? 'Синхронизация…'
+                : cloudState === 'ok'
+                  ? 'В облаке'
+                  : cloudState === 'error'
+                    ? 'Ошибка облака'
+                    : 'В облако'}
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          class="topbar__icon"
+          aria-label="Справка и горячие клавиши"
+          title="Справка и горячие клавиши"
+          onClick={() => setHelpOpen(true)}
+        >
+          <Icon name="help" />
         </button>
         <button
           type="button"
-          class="topbar__settings"
-          aria-label="Настройки"
-          title="Настройки синхронизации"
-          onClick={() => setSettingsOpen(true)}
+          class="topbar__icon"
+          aria-label="Поиск"
+          title="Поиск (Ctrl+P)"
+          onClick={() => setSearchOpen(true)}
         >
-          ⚙
+          <Icon name="search" />
         </button>
         <div class="theme-switch" role="group" aria-label="Оформление" data-mode={mode}>
           <span class="theme-switch__thumb" aria-hidden="true" />
@@ -633,12 +727,23 @@ export function App() {
               key={m}
               class={mode === m ? 'theme-switch__btn is-active' : 'theme-switch__btn'}
               aria-pressed={mode === m}
+              aria-label={LABELS[m]}
+              title={LABELS[m]}
               onClick={() => applyTheme(m)}
             >
-              {LABELS[m]}
+              <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'system'} size={16} />
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          class="topbar__icon"
+          aria-label="Настройки"
+          title="Настройки: синхронизация, ИИ, внешний вид, плагины"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Icon name="sliders" />
+        </button>
       </header>
 
       <div class="workspace">
@@ -655,6 +760,11 @@ export function App() {
             onNew={() => openNew()}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
+            onSearch={() => setSearchOpen(true)}
+            onOpenSettings={() => setSettingsOpen(true)}
+            onNewFromTemplate={(id) => openNew(id)}
+            themeResolved={resolvedTheme}
+            onToggleTheme={() => applyTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
             onDropPage={(dragKey, targetKey) => {
               const src = pages.find((p) => keyOf(p) === dragKey);
               if (!src) return;
@@ -737,6 +847,7 @@ export function App() {
           saveSettings(s);
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
           applyAppearance(s.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
+          notify('Настройки сохранены', 'success');
         }}
         onSync={runSync}
         plugins={registryRef.current ? registryRef.current.list() : []}
@@ -760,6 +871,10 @@ export function App() {
         commands={paletteCommands}
         onClose={() => setPaletteOpen(false)}
       />
+
+      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
+
+      <Toasts store={toastStoreRef.current} />
 
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}
 

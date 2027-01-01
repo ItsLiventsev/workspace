@@ -70,12 +70,21 @@ export function pageToHtml(page: Page): string {
       case 'db':
         out.push('<p><em>[база данных]</em></p>');
         break;
+      case 'mermaid':
+        out.push('<p><em>[диаграмма Mermaid]</em></p>');
+        break;
       case 'divider':
         out.push('<hr>');
         break;
-      case 'image':
-        out.push(`<p><em>[изображение: ${esc(b.caption || b.src || '')}]</em></p>`);
+      case 'image': {
+        const src = b.src ?? '';
+        if (/^(data:image\/|https?:\/\/)/i.test(src)) {
+          out.push(`<p><img src="${esc(src)}" alt="${esc(b.caption ?? '')}"></p>`);
+        } else {
+          out.push(`<p><em>[изображение: ${esc(b.caption || src || '')}]</em></p>`);
+        }
         break;
+      }
       case 'canvas':
         out.push(`<p><em>[рисунок: ${esc(b.sketchFile || b.id)}]</em></p>`);
         break;

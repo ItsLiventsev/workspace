@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { Page } from '../core/types';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
+import { TEMPLATES } from '../core/templates';
+import { Icon } from './Icon';
 
 export interface SidebarProps {
   pages: Page[];
@@ -16,7 +18,19 @@ export interface SidebarProps {
   onPageMenu: (x: number, y: number, p: Page) => void;
   onCollapse: () => void;
   onDropPage?: (dragKey: string, targetKey: string | null) => void;
+  /** Открыть диалог поиска по страницам. */
+  onSearch?: () => void;
+  /** Открыть настройки. */
+  onOpenSettings?: () => void;
+  /** Создать страницу из шаблона (пустое состояние). */
+  onNewFromTemplate?: (templateId: string) => void;
+  /** Текущая разрешённая тема (для иконки солнце/луна). */
+  themeResolved?: 'light' | 'dark';
+  /** Переключить тему (светлая ↔ тёмная). */
+  onToggleTheme?: () => void;
 }
+
+const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
 
 export function Sidebar({
   pages,
@@ -31,6 +45,11 @@ export function Sidebar({
   onPageMenu,
   onCollapse,
   onDropPage,
+  onSearch,
+  onOpenSettings,
+  onNewFromTemplate,
+  themeResolved,
+  onToggleTheme,
 }: SidebarProps) {
   const [filter, setFilter] = useState('');
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -169,171 +188,255 @@ export function Sidebar({
   return (
     <aside class="sidebar" aria-label="Навигация">
       <div class="sidebar__head">
-        <span class="sidebar__title">Страницы</span>
-        <span class="sidebar__head-actions">
-          <button type="button" class="sidebar__new" onClick={onNew} title="Новая страница">
-            ＋
+        <span class="brand brand--side" aria-label="itsnotes">
+          <sup>its</sup>notes
+        </span>
+        <button
+          type="button"
+          class="sidebar__collapse"
+          onClick={onCollapse}
+          title="Свернуть панель (Ctrl+Shift+B)"
+          aria-label="Свернуть панель"
+        >
+          <Icon name="panel" />
+        </button>
+      </div>
+
+      <div class="sidebar__scroll">
+        <div class="sidebar__titlebar">
+          <h2 class="sidebar__heading">{mode === 'tree' ? 'Дерево' : 'Библиотека'}</h2>
+          <div class="sidebar__titlebar-actions">
+            <button
+              type="button"
+              class="sidebar__iconbtn"
+              title={mode === 'tree' ? 'Открыть библиотеку' : 'Открыть дерево'}
+              aria-label="Переключить вид"
+              onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
+            >
+              <Icon name="arrow-right" />
+            </button>
+            <button
+              type="button"
+              class="sidebar__iconbtn"
+              title="Новая страница"
+              aria-label="Новая страница"
+              onClick={onNew}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+        </div>
+
+        {onSearch && (
+          <button
+            type="button"
+            class="sidebar__search"
+            onClick={onSearch}
+            title="Поиск по страницам (Ctrl+P)"
+          >
+            <Icon name="search" size={16} />
+            <span class="sidebar__search-text">Поиск по страницам</span>
+            <kbd>Ctrl+P</kbd>
+          </button>
+        )}
+
+        <div class="sidebar__modes" role="group" aria-label="Режим навигации" data-mode={mode}>
+          <span class="sidebar__modes-thumb" aria-hidden="true" />
+          <button
+            type="button"
+            class={mode === 'tree' ? 'sidebar__mode is-active' : 'sidebar__mode'}
+            aria-pressed={mode === 'tree'}
+            onClick={() => onModeChange('tree')}
+          >
+            Дерево
           </button>
           <button
             type="button"
-            class="sidebar__collapse"
-            onClick={onCollapse}
-            title="Свернуть панель"
-            aria-label="Свернуть панель"
+            class={mode === 'library' ? 'sidebar__mode is-active' : 'sidebar__mode'}
+            aria-pressed={mode === 'library'}
+            onClick={() => onModeChange('library')}
           >
-            ‹
+            Библиотека
           </button>
-        </span>
-      </div>
+        </div>
 
-      <div class="sidebar__modes" role="group" aria-label="Режим навигации" data-mode={mode}>
-        <span class="sidebar__modes-thumb" aria-hidden="true" />
-        <button
-          type="button"
-          class={mode === 'tree' ? 'sidebar__mode is-active' : 'sidebar__mode'}
-          aria-pressed={mode === 'tree'}
-          onClick={() => onModeChange('tree')}
-        >
-          Дерево
-        </button>
-        <button
-          type="button"
-          class={mode === 'library' ? 'sidebar__mode is-active' : 'sidebar__mode'}
-          aria-pressed={mode === 'library'}
-          onClick={() => onModeChange('library')}
-        >
-          Библиотека
-        </button>
-      </div>
-
-      {mode === 'library' && (
-        <>
-          <input
-            class="sidebar__filter"
-            placeholder="Фильтр: название или тег…"
-            value={filter}
-            onInput={(e) => setFilter(e.currentTarget.value)}
-          />
-          <label class="sidebar__sort">
-            <span>Сортировка</span>
-            <select
-              value={sortMode}
-              onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
-            >
-              <option value="title">По названию</option>
-              <option value="edited">По изменению</option>
-              <option value="created">По созданию</option>
-            </select>
-          </label>
-          {allTags.length > 0 && (
-            <div class="sidebar__tags">
-              {allTags.map((t) => (
-                <button
-                  type="button"
-                  key={t}
-                  class={filter === t ? 'tag-chip is-active' : 'tag-chip'}
-                  onClick={() => setFilter(filter === t ? '' : t)}
-                >
-                  #{t}
-                </button>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-
-      {pinned.length > 0 && (
-        <section class="sidebar__section">
-          <h3 class="sidebar__h">Избранные</h3>
-          <ul class="side__list">
-            {pinned.map((p) => (
-              <li key={keyOf(p)} class="side__item">
-                <button
-                  type="button"
-                  class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
-                  onClick={() => onOpen(p)}
-                  onContextMenu={(e) => openMenu(e, p)}
-                >
-                  ★ {p.title || 'Без названия'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {recentPages.length > 0 && (
-        <section class="sidebar__section">
-          <h3 class="sidebar__h">Недавние</h3>
-          <ul class="side__list">
-            {recentPages.map((p) => (
-              <li key={keyOf(p)} class="side__item">
-                <button
-                  type="button"
-                  class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
-                  onClick={() => onOpen(p)}
-                  onContextMenu={(e) => openMenu(e, p)}
-                >
-                  {p.title || 'Без названия'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section class="sidebar__section">
-        <h3 class="sidebar__h">{mode === 'tree' ? 'Дерево' : 'Все страницы'}</h3>
-        {allSorted.length === 0 ? (
-          <p class="sidebar__empty">Пусто</p>
-        ) : mode === 'tree' ? (
-          <ul
-            class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
-            onDragOver={
-              onDropPage
-                ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
-                    if (dragKey) {
-                      e.preventDefault();
-                      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-                    }
-                  }
-                : undefined
-            }
-            onDrop={
-              onDropPage
-                ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
-                    e.preventDefault();
-                    const src = e.dataTransfer?.getData('text/plain') || dragKey;
-                    setDragKey(null);
-                    setDropKey(null);
-                    if (src) onDropPage(src, null);
-                  }
-                : undefined
-            }
-          >
-            {roots.map((p) => renderBranch(p, 0))}
-          </ul>
-        ) : (
-          <ul class="side__list">
-            {allSorted.map((p) => (
-              <li key={keyOf(p)} class="side__item">
-                <button
-                  type="button"
-                  class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
-                  onClick={() => onOpen(p)}
-                  onContextMenu={(e) => openMenu(e, p)}
-                >
-                  <span class="side__link-title">
-                    {p.pinned ? '★ ' : ''}
-                    {p.title || 'Без названия'}
-                  </span>
-                  <span class="side__meta">{shortDate(p.edited)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        {mode === 'library' && (
+          <>
+            <input
+              class="sidebar__filter"
+              placeholder="Фильтр: название или тег…"
+              value={filter}
+              onInput={(e) => setFilter(e.currentTarget.value)}
+            />
+            <label class="sidebar__sort">
+              <span>Сортировка</span>
+              <select
+                value={sortMode}
+                onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
+              >
+                <option value="title">По названию</option>
+                <option value="edited">По изменению</option>
+                <option value="created">По созданию</option>
+              </select>
+            </label>
+            {allTags.length > 0 && (
+              <div class="sidebar__tags">
+                {allTags.map((t) => (
+                  <button
+                    type="button"
+                    key={t}
+                    class={filter === t ? 'tag-chip is-active' : 'tag-chip'}
+                    onClick={() => setFilter(filter === t ? '' : t)}
+                  >
+                    #{t}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
         )}
-      </section>
+
+        {pinned.length > 0 && (
+          <section class="sidebar__section">
+            <h3 class="sidebar__h">Избранные</h3>
+            <ul class="side__list">
+              {pinned.map((p) => (
+                <li key={keyOf(p)} class="side__item">
+                  <button
+                    type="button"
+                    class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
+                    onClick={() => onOpen(p)}
+                    onContextMenu={(e) => openMenu(e, p)}
+                  >
+                    <span class="side__link-title">★ {p.title || 'Без названия'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {recentPages.length > 0 && (
+          <section class="sidebar__section">
+            <h3 class="sidebar__h">Недавние</h3>
+            <ul class="side__list">
+              {recentPages.map((p) => (
+                <li key={keyOf(p)} class="side__item">
+                  <button
+                    type="button"
+                    class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
+                    onClick={() => onOpen(p)}
+                    onContextMenu={(e) => openMenu(e, p)}
+                  >
+                    <span class="side__link-title">{p.title || 'Без названия'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section class="sidebar__section">
+          <h3 class="sidebar__h">{mode === 'tree' ? 'Страницы' : 'Все страницы'}</h3>
+          {pages.length === 0 ? (
+            <div class="sidebar__empty-state">
+              <p class="sidebar__empty-text">
+                Страниц пока нет. Создайте первую или начните с шаблона.
+              </p>
+              {onNewFromTemplate && (
+                <div class="sidebar__templates">
+                  {SIDE_TEMPLATES.map((t) => (
+                    <button
+                      type="button"
+                      key={t.id}
+                      class="sidebar__template-card"
+                      title={t.hint}
+                      onClick={() => onNewFromTemplate(t.id)}
+                    >
+                      <Icon name="file" size={16} />
+                      <span>{t.title}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : allSorted.length === 0 ? (
+            <p class="sidebar__empty">Ничего не найдено</p>
+          ) : mode === 'tree' ? (
+            <ul
+              class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
+              onDragOver={
+                onDropPage
+                  ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
+                      if (dragKey) {
+                        e.preventDefault();
+                        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+                      }
+                    }
+                  : undefined
+              }
+              onDrop={
+                onDropPage
+                  ? (e: JSX.TargetedDragEvent<HTMLUListElement>) => {
+                      e.preventDefault();
+                      const src = e.dataTransfer?.getData('text/plain') || dragKey;
+                      setDragKey(null);
+                      setDropKey(null);
+                      if (src) onDropPage(src, null);
+                    }
+                  : undefined
+              }
+            >
+              {roots.map((p) => renderBranch(p, 0))}
+            </ul>
+          ) : (
+            <ul class="side__list">
+              {allSorted.map((p) => (
+                <li key={keyOf(p)} class="side__item">
+                  <button
+                    type="button"
+                    class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
+                    onClick={() => onOpen(p)}
+                    onContextMenu={(e) => openMenu(e, p)}
+                  >
+                    <span class="side__link-title">
+                      {p.pinned ? '★ ' : ''}
+                      {p.title || 'Без названия'}
+                    </span>
+                    <span class="side__meta">{shortDate(p.edited)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <div class="sidebar__foot">
+        <button
+          type="button"
+          class="sidebar__foot-link"
+          onClick={() => onOpenSettings?.()}
+        >
+          <Icon name="sliders" size={17} />
+          <span>Настройки</span>
+        </button>
+        <div class="sidebar__foot-row">
+          <button
+            type="button"
+            class="sidebar__theme"
+            onClick={() => onToggleTheme?.()}
+            title="Переключить тему (светлая / тёмная)"
+            aria-label="Переключить тему"
+          >
+            <Icon name={themeResolved === 'dark' ? 'sun' : 'moon'} size={18} />
+          </button>
+          <button type="button" class="sidebar__cta" onClick={onNew}>
+            <Icon name="plus" size={17} />
+            <span>Новая страница</span>
+          </button>
+        </div>
+      </div>
     </aside>
   );
 }

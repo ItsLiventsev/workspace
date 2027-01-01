@@ -157,6 +157,20 @@ describe('db block serialization', () => {
   });
 });
 
+describe('mermaid block serialization', () => {
+  it('parses mermaid fenced block into a mermaid block', () => {
+    const blocks = parseMarkdown(['```mermaid', 'graph TD', '  A[Начало] --> B[Конец]', '```'].join('\n'));
+    expect(blocks.map((b) => b.type)).toEqual(['mermaid']);
+    expect(blocks[0].text).toBe('graph TD\n  A[Начало] --> B[Конец]');
+  });
+
+  it('writes mermaid block as mermaid fenced text', () => {
+    expect(serializeBlock({ id: 'm', type: 'mermaid', text: 'graph LR\nA --> B' })).toBe(
+      '```mermaid\ngraph LR\nA --> B\n```',
+    );
+  });
+});
+
 describe('table block serialization', () => {
   it('writes table as raw markdown lines', () => {
     expect(serializeBlock({ id: 't', type: 'table', text: '| a | b |\n| --- | --- |\n| 1 | 2 |' })).toBe(

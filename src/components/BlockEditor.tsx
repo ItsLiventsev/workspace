@@ -11,6 +11,9 @@ import { keyOf } from '../core/pages';
 import { findInPage, replaceInPage } from '../core/findreplace';
 import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
 import { DatabaseBlock } from './DatabaseBlock';
+import { MermaidBlock } from './MermaidBlock';
+import { newId } from '../core/ids';
+import { ContextMenu, type CtxItem } from './ContextMenu';
 
 export interface BlockEditorProps {
   page: Page;
@@ -43,6 +46,7 @@ const MENU_ITEMS: { type: BlockType; label: string }[] = [
   { type: 'callout', label: 'Заметка (callout)' },
   { type: 'table', label: 'Таблица' },
   { type: 'db', label: 'База данных' },
+  { type: 'mermaid', label: 'Диаграмма (Mermaid)' },
   { type: 'divider', label: 'Разделитель' },
   { type: 'image', label: 'Изображение' },
   { type: 'canvas', label: 'Канвас' },
@@ -162,6 +166,9 @@ export function BlockEditor({
   const [replaceWith, setReplaceWith] = useState('');
   const [findCase, setFindCase] = useState(false);
   const [findIndex, setFindIndex] = useState(0);
+  const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(
+    null,
+  );
 
   const blocks = page.blocks;
 
@@ -233,6 +240,10 @@ export function BlockEditor({
       updateBlock(block.id, { type, text: serializeDatabase(createDatabase()) });
       return;
     }
+    if (type === 'mermaid') {
+      updateBlock(block.id, { type, text: 'graph TD\n  A[Начало] --> B[Конец]' });
+      return;
+    }
     if (THIN_BLOCKS.includes(type)) {
       const after = createBlock('p');
       const converted: Block = {
@@ -285,11 +296,30 @@ export function BlockEditor({
     updateBlock(block.id, { text });
   };
 
+  /** Вставляет изображение из файла (data URL) блоком после указанного индекса. */
+  const insertImageFromFile = (file: File, afterIndex: number) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const src = String(reader.result ?? '');
+      if (!src) return;
+      const img: Block = { ...createBlock('image'), src, caption: file.name || '' };
+      setBlocks([...blocks.slice(0, afterIndex + 1), img, ...blocks.slice(afterIndex + 1)]);
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handlePaste = (
     block: Block,
     index: number,
     e: JSX.TargetedClipboardEvent<HTMLDivElement>,
   ) => {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    const imageFile = files.find((f) => f.type.startsWith('image/'));
+    if (imageFile) {
+      e.preventDefault();
+      insertImageFromFile(imageFile, index);
+      return;
+    }
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (!text.includes('\n')) return; // одиночная строка — обычная вставка
     e.preventDefault();
@@ -385,6 +415,15 @@ export function BlockEditor({
   };
 
   const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    const imageFile = files.find((f) => f.type.startsWith('image/'));
+    if (imageFile) {
+      e.preventDefault();
+      setDragId(null);
+      const idx = blocks.findIndex((b) => b.id === targetId);
+      if (idx >= 0) insertImageFromFile(imageFile, idx);
+      return;
+    }
     e.preventDefault();
     const sourceId = dragId;
     setDragId(null);
@@ -415,6 +454,91 @@ export function BlockEditor({
     e.preventDefault();
     const title = a.getAttribute('data-wiki') ?? '';
     if (title) onWikiClick?.(title);
+  };
+
+  const blockMenuItems = (): CtxItem[] => {
+    if (!blockMenu) return [];
+    const idx = blocks.findIndex((b) => b.id === blockMenu.blockId);
+    if (idx < 0) return [];
+    const b = blocks[idx];
+    const close = () => setBlockMenu(null);
+    const items: CtxItem[] = [
+      {
+        label: 'Дублировать блок',
+        onClick: () => {
+          const copy: Block = {
+            ...b,
+            id: newId(),
+            ...(b.type === 'canvas' ? { sketchFile: undefined } : {}),
+          };
+          setBlocks([...blocks.slice(0, idx + 1), copy, ...blocks.slice(idx + 1)]);
+          close();
+        },
+      },
+      {
+        label: 'Удалить блок',
+        danger: true,
+        onClick: () => {
+          const rest = blocks.filter((x) => x.id !== b.id);
+          setBlocks(rest.length ? rest : [createBlock('p')]);
+          close();
+        },
+      },
+      {
+        label: 'Переместить вверх',
+        disabled: idx === 0,
+        onClick: () => {
+          if (idx === 0) return;
+          const next = [...blocks];
+          [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+          setBlocks(next);
+          close();
+        },
+      },
+      {
+        label: 'Переместить вниз',
+        disabled: idx === blocks.length - 1,
+        onClick: () => {
+          if (idx >= blocks.length - 1) return;
+          const next = [...blocks];
+          [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+          setBlocks(next);
+          close();
+        },
+      },
+    ];
+    const converts: { type: BlockType; label: string }[] = [
+      { type: 'p', label: 'Текст' },
+      { type: 'h1', label: 'Заголовок 1' },
+      { type: 'h2', label: 'Заголовок 2' },
+      { type: 'h3', label: 'Заголовок 3' },
+      { type: 'bullets', label: 'Список' },
+      { type: 'todo', label: 'Задача' },
+      { type: 'quote', label: 'Цитата' },
+      { type: 'callout', label: 'Заметка (callout)' },
+      { type: 'code', label: 'Код' },
+    ];
+    const convertible =
+      b.type !== 'canvas' &&
+      b.type !== 'image' &&
+      b.type !== 'pdf' &&
+      b.type !== 'db' &&
+      b.type !== 'table' &&
+      b.type !== 'divider' &&
+      b.type !== 'mermaid';
+    if (convertible) {
+      for (const c of converts) {
+        if (c.type === b.type) continue;
+        items.push({
+          label: `→ ${c.label}`,
+          onClick: () => {
+            updateBlock(b.id, { type: c.type });
+            close();
+          },
+        });
+      }
+    }
+    return items;
   };
 
   const numbers = new Map<string, number>();
@@ -668,6 +792,10 @@ export function BlockEditor({
               style={block.indent ? { marginLeft: `${block.indent * 20}px` } : undefined}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => dropOn(block.id, e)}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setBlockMenu({ x: e.clientX, y: e.clientY, blockId: block.id });
+              }}
             >
               <span
                 class="block__handle"
@@ -701,11 +829,21 @@ export function BlockEditor({
                 />
               )}
 
-              {isThin && block.type !== 'divider' && block.type !== 'canvas' && (
-                <div class="block__placeholder">
-                  {block.type === 'image' && 'Изображение — вставка появится в WP4'}
-                  {block.type === 'pdf' && 'PDF-файл — вставка появится в WP4'}
-                </div>
+              {block.type === 'image' && block.src && /^(data:image\/|https?:\/\/|blob:)/i.test(block.src) ? (
+                <figure class="block__image">
+                  <img src={block.src} alt={block.caption ?? ''} />
+                  {block.caption ? <figcaption>{block.caption}</figcaption> : null}
+                </figure>
+              ) : (
+                isThin &&
+                block.type !== 'divider' &&
+                block.type !== 'canvas' && (
+                  <div class="block__placeholder">
+                    {block.type === 'image' &&
+                      'Изображение — вставьте из буфера (Ctrl+V) или перетащите файл'}
+                    {block.type === 'pdf' && 'PDF-файл — вставка появится в WP4'}
+                  </div>
+                )
               )}
 
               {block.type === 'callout' && <span class="block__callout-icon">💡</span>}
@@ -714,6 +852,11 @@ export function BlockEditor({
                 <DatabaseBlock
                   db={parseDatabase(block.text) ?? createDatabase()}
                   onChange={(next) => updateBlock(block.id, { text: serializeDatabase(next) })}
+                />
+              ) : block.type === 'mermaid' ? (
+                <MermaidBlock
+                  text={block.text}
+                  onChange={(t) => updateBlock(block.id, { text: t })}
                 />
               ) : block.type === 'table' ? (
                 <textarea
@@ -747,6 +890,15 @@ export function BlockEditor({
           );
         })}
       </div>
+      )}
+
+      {blockMenu && (
+        <ContextMenu
+          x={blockMenu.x}
+          y={blockMenu.y}
+          items={blockMenuItems()}
+          onClose={() => setBlockMenu(null)}
+        />
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import { newId } from './ids';
 
 export type SketchTool =
+  | 'select'
   | 'pen'
   | 'marker'
   | 'pencil'
@@ -13,6 +14,7 @@ export type SketchTool =
 
 export interface Stroke {
   kind: 'stroke';
+  id?: string;
   color: string;
   size: number;
   points: [number, number][];
@@ -20,6 +22,7 @@ export interface Stroke {
 
 export interface Shape {
   kind: 'shape';
+  id?: string;
   shape: 'line' | 'rect' | 'ellipse' | 'arrow';
   x1: number;
   y1: number;
@@ -31,6 +34,7 @@ export interface Shape {
 
 export interface TextItem {
   kind: 'text';
+  id?: string;
   x: number;
   y: number;
   text: string;
@@ -42,10 +46,14 @@ export type SketchItem = Stroke | Shape | TextItem;
 
 export interface SketchLayer {
   id: string;
-  name: string;
-  visible: boolean;
+  name?: string;
+  visible?: boolean;
+  opacity?: number;
+  locked?: boolean;
   items: SketchItem[];
 }
+
+export type SketchBackground = 'none' | 'grid' | 'dots' | 'lines';
 
 export interface Sketch {
   version: 1;
@@ -53,9 +61,51 @@ export interface Sketch {
   height: number;
   layers: SketchLayer[];
   activeLayer: number;
+  bg?: SketchBackground;
+}
+
+export interface SketchRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export const SKETCH_LAYERS = 3;
+
+/** Имя слоя с запасным вариантом «Слой N». */
+export function layerName(layer: SketchLayer, index: number): string {
+  const n = (layer.name ?? '').trim();
+  return n || `Слой ${index + 1}`;
+}
+
+/** Прозрачность слоя (0..1), по умолчанию 1. */
+export function layerOpacity(layer: SketchLayer): number {
+  const o = layer.opacity;
+  if (typeof o !== 'number' || !Number.isFinite(o)) return 1;
+  return Math.max(0, Math.min(1, o));
+}
+
+/** Заблокирован ли слой, по умолчанию false. */
+export function layerLocked(layer: SketchLayer): boolean {
+  return layer.locked === true;
+}
+
+/** Видим ли слой, по умолчанию true. */
+export function layerVisible(layer: SketchLayer): boolean {
+  return layer.visible !== false;
+}
+
+/** Фон холста, по умолчанию 'none'. */
+export function getBackground(sketch: Sketch): SketchBackground {
+  const bg = sketch.bg;
+  return bg === 'grid' || bg === 'dots' || bg === 'lines' ? bg : 'none';
+}
+
+export function setBackground(sketch: Sketch, bg: SketchBackground): Sketch {
+  const next: SketchBackground = bg === 'grid' || bg === 'dots' || bg === 'lines' ? bg : 'none';
+  return { ...sketch, bg: next };
+}
 
 export function createSketch(width = 1200, height = 800): Sketch {
   return {
@@ -63,26 +113,30 @@ export function createSketch(width = 1200, height = 800): Sketch {
     width,
     height,
     activeLayer: 0,
+    bg: 'none',
     layers: Array.from({ length: SKETCH_LAYERS }, (_, i) => ({
       id: newId('l'),
       name: `Слой ${i + 1}`,
       visible: true,
+      opacity: 1,
+      locked: false,
       items: [],
     })),
   };
 }
 
 export function addItem(sketch: Sketch, item: SketchItem): Sketch {
+  const withId: SketchItem = item.id ? item : { ...item, id: newId('i') };
   return {
     ...sketch,
     layers: sketch.layers.map((layer, i) =>
-      i === sketch.activeLayer ? { ...layer, items: [...layer.items, item] } : layer,
+      i === sketch.activeLayer ? { ...layer, items: [...layer.items, withId] } : layer,
     ),
   };
 }
 
 export function setActiveLayer(sketch: Sketch, index: number): Sketch {
-  const active = Math.max(0, Math.min(SKETCH_LAYERS - 1, index));
+  const active = Math.max(0, Math.min(Math.max(0, sketch.layers.length - 1), index));
   return { ...sketch, activeLayer: active };
 }
 
@@ -90,7 +144,48 @@ export function toggleLayerVisible(sketch: Sketch, index: number): Sketch {
   return {
     ...sketch,
     layers: sketch.layers.map((layer, i) =>
-      i === index ? { ...layer, visible: !layer.visible } : layer,
+      i === index ? { ...layer, visible: !layerVisible(layer) } : layer,
+    ),
+  };
+}
+
+/** Переименовать слой по id (иммутабельно). Пустое имя отображается как «Слой N». */
+export function renameLayer(sketch: Sketch, layerId: string, name: string): Sketch {
+  return {
+    ...sketch,
+    layers: sketch.layers.map((layer) =>
+      layer.id === layerId ? { ...layer, name } : layer,
+    ),
+  };
+}
+
+/** Установить прозрачность слоя по id; значение ограничивается 0..1. */
+export function setLayerOpacity(sketch: Sketch, layerId: string, opacity: number): Sketch {
+  const clamped = typeof opacity === 'number' && Number.isFinite(opacity) ? Math.max(0, Math.min(1, opacity)) : 1;
+  return {
+    ...sketch,
+    layers: sketch.layers.map((layer) =>
+      layer.id === layerId ? { ...layer, opacity: clamped } : layer,
+    ),
+  };
+}
+
+/** Зафиксировать/снять блокировку слоя по id. */
+export function setLayerLocked(sketch: Sketch, layerId: string, locked: boolean): Sketch {
+  return {
+    ...sketch,
+    layers: sketch.layers.map((layer) =>
+      layer.id === layerId ? { ...layer, locked: !!locked } : layer,
+    ),
+  };
+}
+
+/** Показать/скрыть слой по id. */
+export function setLayerVisible(sketch: Sketch, layerId: string, visible: boolean): Sketch {
+  return {
+    ...sketch,
+    layers: sketch.layers.map((layer) =>
+      layer.id === layerId ? { ...layer, visible: !!visible } : layer,
     ),
   };
 }
@@ -149,6 +244,147 @@ export function eraseAt(sketch: Sketch, points: [number, number][], radius = 12)
       return items.length === layer.items.length ? layer : { ...layer, items };
     }),
   };
+}
+
+/** Геометрические границы элемента (с учётом толщины штриха). */
+export function itemBounds(item: SketchItem): SketchRect {
+  if (item.kind === 'stroke') {
+    if (!item.points.length) return { x: 0, y: 0, w: 0, h: 0 };
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const [x, y] of item.points) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+    const pad = item.size / 2;
+    return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+  }
+  if (item.kind === 'text') {
+    const w = Math.max(item.size, item.text.length * item.size * 0.6);
+    const h = item.size * 1.4;
+    return { x: item.x, y: item.y, w, h };
+  }
+  const pad = item.size / 2;
+  const x = Math.min(item.x1, item.x2) - pad;
+  const y = Math.min(item.y1, item.y2) - pad;
+  return {
+    x,
+    y,
+    w: Math.abs(item.x2 - item.x1) + pad * 2,
+    h: Math.abs(item.y2 - item.y1) + pad * 2,
+  };
+}
+
+/** Стабильный ключ элемента: id (если есть) либо синтетический ключ для старых данных. */
+function itemKey(layer: SketchLayer, item: SketchItem, itemIndex: number): string {
+  return item.id ?? `~${layer.id}:${itemIndex}`;
+}
+
+/**
+ * Выделяет элементы в прямоугольнике rect.
+ * Элемент попадает в выборку, если его bounding box целиком внутри rect
+ * ИЛИ центр его bounding box лежит внутри rect.
+ * Скрытые и заблокированные слои не участвуют в выделении.
+ */
+export function selectItems(sketch: Sketch, rect: SketchRect): string[] {
+  const rx1 = Math.min(rect.x, rect.x + rect.w);
+  const ry1 = Math.min(rect.y, rect.y + rect.h);
+  const rx2 = Math.max(rect.x, rect.x + rect.w);
+  const ry2 = Math.max(rect.y, rect.y + rect.h);
+  const ids: string[] = [];
+  sketch.layers.forEach((layer) => {
+    if (!layerVisible(layer) || layerLocked(layer)) return;
+    layer.items.forEach((item, itemIndex) => {
+      if (item.kind === 'stroke' && item.points.length === 0) return;
+      const b = itemBounds(item);
+      const bx1 = b.x;
+      const by1 = b.y;
+      const bx2 = b.x + b.w;
+      const by2 = b.y + b.h;
+      const cx = b.x + b.w / 2;
+      const cy = b.y + b.h / 2;
+      const fullyInside = bx1 >= rx1 && by1 >= ry1 && bx2 <= rx2 && by2 <= ry2;
+      const centerInside = cx >= rx1 && cx <= rx2 && cy >= ry1 && cy <= ry2;
+      if (fullyInside || centerInside) ids.push(itemKey(layer, item, itemIndex));
+    });
+  });
+  return ids;
+}
+
+/** Общий bounding box выделенных элементов (null, если ничего не найдено). */
+export function selectionBounds(sketch: Sketch, ids: string[]): SketchRect | null {
+  if (!ids.length) return null;
+  const wanted = new Set(ids);
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  let found = false;
+  for (const layer of sketch.layers) {
+    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    layer.items.forEach((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return;
+      if (item.kind === 'stroke' && item.points.length === 0) return;
+      const b = itemBounds(item);
+      found = true;
+      if (b.x < minX) minX = b.x;
+      if (b.y < minY) minY = b.y;
+      if (b.x + b.w > maxX) maxX = b.x + b.w;
+      if (b.y + b.h > maxY) maxY = b.y + b.h;
+    });
+  }
+  if (!found) return null;
+  return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+}
+
+/** Сдвигает элементы с указанными id на (dx, dy). Элементы заблокированных слоёв не трогаются. */
+export function moveItems(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
+  if (!ids.length || (dx === 0 && dy === 0)) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, itemIndex): SketchItem => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
+      layerChanged = true;
+      if (item.kind === 'stroke') {
+        return {
+          ...item,
+          points: item.points.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+        };
+      }
+      if (item.kind === 'shape') {
+        return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+      }
+      return { ...item, x: item.x + dx, y: item.y + dy };
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  if (!changed) return sketch;
+  return { ...sketch, layers };
+}
+
+/** Удаляет элементы с указанными id. Элементы заблокированных слоёв не удаляются. */
+export function deleteItems(sketch: Sketch, ids: string[]): Sketch {
+  if (!ids.length) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    const items = layer.items.filter((item, itemIndex) => !wanted.has(itemKey(layer, item, itemIndex)));
+    if (items.length === layer.items.length) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  if (!changed) return sketch;
+  return { ...sketch, layers };
 }
 
 function arrowHead(ctx: CanvasRenderingContext2D, x1: number, y1: number, x2: number, y2: number, size: number): void {
@@ -215,22 +451,75 @@ function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
   ctx.restore();
 }
 
+const BG_STEP = 24;
+
+function drawBackgroundPattern(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  bg: SketchBackground,
+): void {
+  if (bg === 'none') return;
+  ctx.save();
+  if (bg === 'grid') {
+    ctx.strokeStyle = 'rgba(22, 22, 22, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = BG_STEP; x < width; x += BG_STEP) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = BG_STEP; y < height; y += BG_STEP) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  } else if (bg === 'dots') {
+    ctx.fillStyle = 'rgba(22, 22, 22, 0.22)';
+    for (let y = BG_STEP / 2; y < height; y += BG_STEP) {
+      for (let x = BG_STEP / 2; x < width; x += BG_STEP) {
+        ctx.beginPath();
+        ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else {
+    ctx.strokeStyle = 'rgba(22, 22, 22, 0.10)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let y = BG_STEP; y < height; y += BG_STEP) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawSketch(
   ctx: CanvasRenderingContext2D,
   sketch: Sketch,
   draft?: SketchItem | null,
   background?: string,
 ): void {
+  ctx.save();
   ctx.clearRect(0, 0, sketch.width, sketch.height);
   if (background) {
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, sketch.width, sketch.height);
   }
+  drawBackgroundPattern(ctx, sketch.width, sketch.height, getBackground(sketch));
   for (const layer of sketch.layers) {
-    if (!layer.visible) continue;
+    if (!layerVisible(layer)) continue;
+    const alpha = layerOpacity(layer);
+    if (alpha <= 0) continue;
+    ctx.save();
+    ctx.globalAlpha *= alpha;
     for (const item of layer.items) drawItem(ctx, item);
+    ctx.restore();
   }
   if (draft) drawItem(ctx, draft);
+  ctx.restore();
 }
 
 function esc(s: string): string {
@@ -267,13 +556,40 @@ export function itemToSVG(it: SketchItem): string {
   return `<text x="${it.x}" y="${it.y}" fill="${it.color}" font-size="${it.size}" font-family="Golos Text, sans-serif" dominant-baseline="hanging">${esc(it.text)}</text>`;
 }
 
+function svgBackground(bg: SketchBackground, width: number, height: number): { defs: string; rect: string } {
+  if (bg === 'grid') {
+    return {
+      defs: `<pattern id="sketch-bg-grid" width="${BG_STEP}" height="${BG_STEP}" patternUnits="userSpaceOnUse"><path d="M${BG_STEP} 0H0V${BG_STEP}" fill="none" stroke="#e4e4e4" stroke-width="1"/></pattern>`,
+      rect: `<rect width="${width}" height="${height}" fill="url(#sketch-bg-grid)"/>`,
+    };
+  }
+  if (bg === 'dots') {
+    const c = BG_STEP / 2;
+    return {
+      defs: `<pattern id="sketch-bg-dots" width="${BG_STEP}" height="${BG_STEP}" patternUnits="userSpaceOnUse"><circle cx="${c}" cy="${c}" r="1.2" fill="#d2d2d2"/></pattern>`,
+      rect: `<rect width="${width}" height="${height}" fill="url(#sketch-bg-dots)"/>`,
+    };
+  }
+  if (bg === 'lines') {
+    return {
+      defs: `<pattern id="sketch-bg-lines" width="${BG_STEP}" height="${BG_STEP}" patternUnits="userSpaceOnUse"><line x1="0" y1="${BG_STEP}" x2="${BG_STEP}" y2="${BG_STEP}" stroke="#e4e4e4" stroke-width="1"/></pattern>`,
+      rect: `<rect width="${width}" height="${height}" fill="url(#sketch-bg-lines)"/>`,
+    };
+  }
+  return { defs: '', rect: `<rect width="${width}" height="${height}" fill="#ffffff"/>` };
+}
+
 export function toSVG(sketch: Sketch): string {
+  const bg = svgBackground(getBackground(sketch), sketch.width, sketch.height);
   const groups: string[] = [];
-  for (const layer of sketch.layers) {
-    if (!layer.visible) continue;
-    groups.push(`<g data-layer="${esc(layer.name)}">`);
+  sketch.layers.forEach((layer, i) => {
+    if (!layerVisible(layer)) return;
+    const alpha = layerOpacity(layer);
+    const opacityAttr = alpha < 1 ? ` opacity="${alpha}"` : '';
+    groups.push(`<g data-layer="${esc(layerName(layer, i))}"${opacityAttr}>`);
     for (const it of layer.items) groups.push(itemToSVG(it));
     groups.push('</g>');
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sketch.width}" height="${sketch.height}" viewBox="0 0 ${sketch.width} ${sketch.height}"><rect width="${sketch.width}" height="${sketch.height}" fill="#ffffff"/>${groups.join('')}</svg>`;
+  });
+  const defs = bg.defs ? `<defs>${bg.defs}</defs>` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sketch.width}" height="${sketch.height}" viewBox="0 0 ${sketch.width} ${sketch.height}">${defs}${bg.rect}${groups.join('')}</svg>`;
 }
