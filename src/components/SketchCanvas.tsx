@@ -3,10 +3,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { newId } from '../core/ids';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
+  NOTE_COLORS,
+  NOTE_DEFAULT_H,
+  NOTE_DEFAULT_W,
+  SKETCH_GRID,
   addImage,
   addItem,
+  alignItems,
   bringToFront,
+  createNote,
   deleteItems,
+  distributeItems,
   drawSelection,
   drawSketch,
   duplicateSelection,
@@ -14,13 +21,16 @@ import {
   exportSelectionSvg,
   getBackground,
   hitItem,
+  isResizableItem,
   layerLocked,
   layerName,
   layerOpacity,
   layerVisible,
   moveItems,
+  paintSelection,
   preloadImages,
   renameLayer,
+  resizeItems,
   selectItems,
   selectItemsLasso,
   SELECTION_PADDING,
@@ -34,23 +44,38 @@ import {
   setLayerVisible,
   toSVG,
   toggleLayerVisible,
+  updateItemText,
+  type AlignMode,
 } from '../core/sketch';
+import {
+  RESIZE_HANDLES,
+  handlePositions,
+  hitResizeHandle,
+  resizeRect,
+  snapRect,
+  snapToGrid,
+  type ResizeHandle,
+} from '../core/canvas2';
 
 export interface SketchCanvasProps {
   sketch: Sketch;
   onChange: (next: Sketch) => void;
+  /** Полноэкранный режим (доска): канвас занимает всю высоту, доступны панорама и «вписать в окно». */
+  fill?: boolean;
 }
 
 const TOOLS: { id: SketchTool; label: string; key: string }[] = [
   { id: 'select', label: 'Выделение', key: 'v' },
-  { id: 'rect', label: 'Прямоугольник', key: 'r' },
-  { id: 'ellipse', label: 'Окружность', key: 'o' },
-  { id: 'arrow', label: 'Стрелка', key: 'a' },
-  { id: 'line', label: 'Линия', key: 'l' },
+  { id: 'pan', label: 'Рука (панорама)', key: 'h' },
   { id: 'pen', label: 'Перо', key: 'p' },
   { id: 'marker', label: 'Маркер', key: 'm' },
   { id: 'pencil', label: 'Карандаш', key: 'b' },
+  { id: 'line', label: 'Линия', key: 'l' },
+  { id: 'rect', label: 'Прямоугольник', key: 'r' },
+  { id: 'ellipse', label: 'Окружность', key: 'o' },
+  { id: 'arrow', label: 'Стрелка', key: 'a' },
   { id: 'text', label: 'Текст', key: 't' },
+  { id: 'note', label: 'Заметка', key: 'n' },
   { id: 'eraser', label: 'Ластик', key: 'e' },
 ];
 
@@ -67,7 +92,51 @@ type ToolIconId =
   | 'copy'
   | 'paste'
   | 'front'
-  | 'back';
+  | 'back'
+  | 'undo'
+  | 'redo'
+  | 'magnet'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'fit'
+  | 'align-left'
+  | 'align-center'
+  | 'align-right'
+  | 'align-top'
+  | 'align-middle'
+  | 'align-bottom'
+  | 'distribute-h'
+  | 'distribute-v';
+
+const ALIGN_BUTTONS: { id: AlignMode; label: string; icon: ToolIconId }[] = [
+  { id: 'left', label: 'Выровнять по левому краю', icon: 'align-left' },
+  { id: 'center', label: 'Выровнять по центру', icon: 'align-center' },
+  { id: 'right', label: 'Выровнять по правому краю', icon: 'align-right' },
+  { id: 'top', label: 'Выровнять по верху', icon: 'align-top' },
+  { id: 'middle', label: 'Выровнять по середине', icon: 'align-middle' },
+  { id: 'bottom', label: 'Выровнять по низу', icon: 'align-bottom' },
+];
+
+const DISTRIBUTE_BUTTONS: { axis: 'h' | 'v'; label: string; icon: ToolIconId }[] = [
+  { axis: 'h', label: 'Распределить по горизонтали', icon: 'distribute-h' },
+  { axis: 'v', label: 'Распределить по вертикали', icon: 'distribute-v' },
+];
+
+const HANDLE_CURSOR: Record<ResizeHandle, string> = {
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+};
+
+/** Рамка выделения вокруг bounds (с отступом, как для пунктирной обводки). */
+function selectionBox(b: SketchRect): SketchRect {
+  return { x: b.x - 4.5, y: b.y - 4.5, w: b.w + 9, h: b.h + 9 };
+}
 
 /** Иконки тулбара канваса в стиле markboard (тонкие линейные SVG). */
 function ToolIcon({ id }: { id: ToolIconId }) {
@@ -233,6 +302,135 @@ function ToolIcon({ id }: { id: ToolIconId }) {
           <path d="M19 9v9a1 1 0 0 1-1 1H9" />
         </svg>
       );
+    case 'note':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M5 5h14v10l-4 4H5z" />
+          <path d="M15 19v-4h4" />
+          <line x1="8" y1="9" x2="16" y2="9" />
+          <line x1="8" y1="12" x2="13" y2="12" />
+        </svg>
+      );
+    case 'pan':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M8 11V4.5a1.5 1.5 0 0 1 3 0V11" />
+          <path d="M11 11V3.5a1.5 1.5 0 0 1 3 0V11" />
+          <path d="M14 11V5.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L4 15a1.6 1.6 0 0 1 2.7-1.7L8 15" />
+        </svg>
+      );
+    case 'undo':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M9 14L4 9l5-5" />
+          <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+        </svg>
+      );
+    case 'redo':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M15 14l5-5-5-5" />
+          <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+        </svg>
+      );
+    case 'magnet':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M5 4h4v8a3 3 0 0 0 6 0V4h4v8a7 7 0 0 1-14 0z" />
+          <line x1="5" y1="8" x2="9" y2="8" />
+          <line x1="15" y1="8" x2="19" y2="8" />
+        </svg>
+      );
+    case 'zoom-in':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <circle cx="11" cy="11" r="6" />
+          <line x1="20" y1="20" x2="15.5" y2="15.5" />
+          <line x1="11" y1="8" x2="11" y2="14" />
+          <line x1="8" y1="11" x2="14" y2="11" />
+        </svg>
+      );
+    case 'zoom-out':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <circle cx="11" cy="11" r="6" />
+          <line x1="20" y1="20" x2="15.5" y2="15.5" />
+          <line x1="8" y1="11" x2="14" y2="11" />
+        </svg>
+      );
+    case 'fit':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <path d="M4 9V4h5" />
+          <path d="M20 9V4h-5" />
+          <path d="M4 15v5h5" />
+          <path d="M20 15v5h-5" />
+        </svg>
+      );
+    case 'align-left':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="4" x2="4" y2="20" />
+          <rect x="7" y="7" width="11" height="4" rx="1" />
+          <rect x="7" y="14" width="7" height="4" rx="1" />
+        </svg>
+      );
+    case 'align-center':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="12" y1="3" x2="12" y2="21" />
+          <rect x="6" y="7" width="12" height="4" rx="1" />
+          <rect x="8" y="14" width="8" height="4" rx="1" />
+        </svg>
+      );
+    case 'align-right':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="20" y1="4" x2="20" y2="20" />
+          <rect x="6" y="7" width="11" height="4" rx="1" />
+          <rect x="9" y="14" width="8" height="4" rx="1" />
+        </svg>
+      );
+    case 'align-top':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="4" x2="20" y2="4" />
+          <rect x="7" y="7" width="4" height="11" rx="1" />
+          <rect x="14" y="7" width="4" height="7" rx="1" />
+        </svg>
+      );
+    case 'align-middle':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <rect x="7" y="6" width="4" height="12" rx="1" />
+          <rect x="14" y="8" width="4" height="8" rx="1" />
+        </svg>
+      );
+    case 'align-bottom':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="20" x2="20" y2="20" />
+          <rect x="7" y="6" width="4" height="11" rx="1" />
+          <rect x="14" y="10" width="4" height="7" rx="1" />
+        </svg>
+      );
+    case 'distribute-h':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="4" x2="4" y2="20" />
+          <line x1="20" y1="4" x2="20" y2="20" />
+          <rect x="9" y="7" width="6" height="10" rx="1" />
+        </svg>
+      );
+    case 'distribute-v':
+      return (
+        <svg width="18" height="18" viewBox="0 0 24 24" {...p} aria-hidden="true">
+          <line x1="4" y1="4" x2="20" y2="4" />
+          <line x1="4" y1="20" x2="20" y2="20" />
+          <rect x="7" y="9" width="10" height="6" rx="1" />
+        </svg>
+      );
     default:
       return null;
   }
@@ -250,7 +448,35 @@ type CanvasPoint = { x: number; y: number };
 type SelectDrag =
   | { mode: 'marquee'; startX: number; startY: number }
   | { mode: 'lasso'; points: CanvasPoint[] }
-  | { mode: 'move'; startX: number; startY: number; ids: string[]; base: Sketch };
+  | {
+      mode: 'move';
+      startX: number;
+      startY: number;
+      /** Экранные координаты pointerdown и коэффициент canvas-пикселей на экранный пиксель:
+       *  смещение считается от них, чтобы сдвиг холста (например, перенос строки в баре
+       *  при появлении кнопок выделения) не вызывал скачка элемента. */
+      clientX: number;
+      clientY: number;
+      px: number;
+      py: number;
+      ids: string[];
+      base: Sketch;
+      pushed?: boolean;
+    }
+  | {
+      mode: 'resize';
+      handle: ResizeHandle;
+      startX: number;
+      startY: number;
+      clientX: number;
+      clientY: number;
+      px: number;
+      py: number;
+      ids: string[];
+      base: Sketch;
+      bounds: SketchRect;
+      pushed?: boolean;
+    };
 
 /** Внутренний буфер обмена холста (сохраняется между экземплярами компонента). */
 let clipboardItems: SketchItem[] = [];
@@ -325,21 +551,36 @@ function dataUrlToBlob(dataUrl: string): Blob {
   return new Blob([decodeURIComponent(body)], { type: mime });
 }
 
-export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
+export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const [tool, setTool] = useState<SketchTool>('pen');
   const [color, setColor] = useState('#161616');
   const [size, setSize] = useState(3);
   const [draft, setDraft] = useState<SketchItem | null>(null);
-  const [textEdit, setTextEdit] = useState<{ x: number; y: number; value: string } | null>(null);
+  const [textEdit, setTextEdit] = useState<{
+    x: number;
+    y: number;
+    value: string;
+    itemId?: string;
+    kind?: 'text' | 'note';
+    w?: number;
+    h?: number;
+  } | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [marquee, setMarquee] = useState<SketchRect | null>(null);
   const [lasso, setLasso] = useState<CanvasPoint[] | null>(null);
   const [layersOpen, setLayersOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const hoveredRef = useRef(false);
   const [lassoMode, setLassoMode] = useState(false);
   const [hasClipboard, setHasClipboard] = useState(clipboardItems.length > 0);
   const [imageTick, setImageTick] = useState(0);
+  const [noteColor, setNoteColor] = useState<string>(NOTE_COLORS[0]);
+  const [snap, setSnap] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+  const [, setHistoryTick] = useState(0);
+  const [hoverResize, setHoverResize] = useState<ResizeHandle | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draggingRef = useRef(false);
@@ -353,9 +594,24 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const copyRef = useRef<() => void>(() => {});
   const pasteRef = useRef<() => void>(() => {});
   const duplicateRef = useRef<() => void>(() => {});
+  const undoStackRef = useRef<Sketch[]>([]);
+  const redoStackRef = useRef<Sketch[]>([]);
+  const undoActionRef = useRef<() => void>(() => {});
+  const redoActionRef = useRef<() => void>(() => {});
+  const panRef = useRef<{ startX: number; startY: number; left: number; top: number } | null>(null);
+  const scaleRef = useRef(1);
+  const pendingZoomRef = useRef<{ px: number; py: number; clientX: number; clientY: number } | null>(null);
+  const pendingCenterRef = useRef(false);
+  const autoFitRef = useRef(false);
+  const zoomAtRef = useRef<(factor: number, clientX: number, clientY: number) => void>(() => {});
 
   sketchRef.current = sketch;
   selectedRef.current = selectedIds;
+
+  const clampZoom = (z: number) => Math.max(0.1, Math.min(5, z));
+  const baseScale = fill ? 1 : stageSize.w > 0 ? stageSize.w / sketch.width : 1;
+  const scale = Math.max(0.05, baseScale * zoom);
+  scaleRef.current = scale;
 
   const putSelection = (ids: string[]) => {
     selectedRef.current = ids;
@@ -377,9 +633,214 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     setDraft(d);
   };
 
+  /** Запоминает предыдущее состояние для undo и сбрасывает ветку redo. */
+  const pushUndo = (prev: Sketch) => {
+    undoStackRef.current.push(prev);
+    if (undoStackRef.current.length > 80) undoStackRef.current.shift();
+    redoStackRef.current = [];
+    setHistoryTick((v) => v + 1);
+  };
+
+  /** Проводит изменение через историю канваса (undo/redo). */
+  const commit = (next: Sketch, base?: Sketch) => {
+    if (next === sketchRef.current) return;
+    pushUndo(base ?? sketchRef.current);
+    sketchRef.current = next;
+    onChange(next);
+  };
+
+  /** Живое обновление во время перетаскивания — без новой записи в историю. */
+  const live = (next: Sketch) => {
+    sketchRef.current = next;
+    onChange(next);
+  };
+
+  const undoCanvas = () => {
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    redoStackRef.current.push(sketchRef.current);
+    sketchRef.current = prev;
+    putSelection([]);
+    putMarquee(null);
+    putLasso(null);
+    putDraft(null);
+    setTextEdit(null);
+    setHistoryTick((v) => v + 1);
+    onChange(prev);
+  };
+
+  const redoCanvas = () => {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    undoStackRef.current.push(sketchRef.current);
+    sketchRef.current = next;
+    putSelection([]);
+    setHistoryTick((v) => v + 1);
+    onChange(next);
+  };
+  undoActionRef.current = undoCanvas;
+  redoActionRef.current = redoCanvas;
+
+  /** Одиночный выделенный элемент, который можно растягивать маркерами, и его bounds. */
+  const singleResizable = (s: Sketch, ids: string[]): SketchRect | null => {
+    if (ids.length !== 1) return null;
+    const id = ids[0];
+    for (const layer of s.layers) {
+      if (layerLocked(layer) || !layerVisible(layer)) continue;
+      for (let i = 0; i < layer.items.length; i++) {
+        const it = layer.items[i];
+        const key = it.id ?? `~${layer.id}:${i}`;
+        if (key === id && isResizableItem(it)) return selectionBounds(s, ids);
+      }
+    }
+    return null;
+  };
+
+  /** Верхний элемент под точкой (для выбора кликом в инструменте «Выделение»). */
+  const hitItemAt = (s: Sketch, x: number, y: number): string | null => {
+    const r = 10 / Math.max(0.2, scaleRef.current);
+    for (let li = s.layers.length - 1; li >= 0; li--) {
+      const layer = s.layers[li];
+      if (!layerVisible(layer) || layerLocked(layer)) continue;
+      for (let i = layer.items.length - 1; i >= 0; i--) {
+        const it = layer.items[i];
+        if (it.kind === 'stroke' && it.points.length === 0) continue;
+        if (hitItem(it, x, y, r)) return it.id ?? `~${layer.id}:${i}`;
+      }
+    }
+    return null;
+  };
+
+  const applyNoteColor = (c: string) => {
+    setNoteColor(c);
+    const ids = selectedRef.current;
+    if (ids.length) commit(paintSelection(sketchRef.current, ids, c));
+  };
+
   useEffect(() => {
     setImageLoadListener(() => setImageTick((v) => v + 1));
     return () => setImageLoadListener(null);
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const measure = () => {
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      setStageSize((s) => (s.w === w && s.h === h ? s : { w, h }));
+    };
+    measure();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measure);
+      ro.observe(stage);
+    }
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, []);
+
+  const zoomAt = (factor: number, clientX: number, clientY: number) => {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    if (!stage || !canvas) return;
+    const next = clampZoom(zoom * factor);
+    if (next === zoom) return;
+    const rect = canvas.getBoundingClientRect();
+    pendingZoomRef.current = {
+      px: (clientX - rect.left) / Math.max(1, rect.width),
+      py: (clientY - rect.top) / Math.max(1, rect.height),
+      clientX,
+      clientY,
+    };
+    pendingCenterRef.current = false;
+    setZoom(next);
+  };
+  zoomAtRef.current = zoomAt;
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      zoomAtRef.current(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX, e.clientY);
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, []);
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    const canvas = canvasRef.current;
+    if (!stage || !canvas) return;
+    const pf = pendingZoomRef.current;
+    if (pf) {
+      pendingZoomRef.current = null;
+      const cr = canvas.getBoundingClientRect();
+      stage.scrollLeft += cr.left + pf.px * cr.width - pf.clientX;
+      stage.scrollTop += cr.top + pf.py * cr.height - pf.clientY;
+    } else if (pendingCenterRef.current) {
+      pendingCenterRef.current = false;
+      stage.scrollLeft = Math.max(0, Math.round((canvas.offsetWidth - stage.clientWidth) / 2));
+      stage.scrollTop = Math.max(0, Math.round((canvas.offsetHeight - stage.clientHeight) / 2));
+    }
+  }, [zoom, stageSize.w, stageSize.h]);
+
+  const fitView = () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    if (!fill) {
+      setZoom(1);
+      return;
+    }
+    const z = Math.min((stage.clientWidth - 16) / sketch.width, (stage.clientHeight - 16) / sketch.height);
+    setZoom(clampZoom(z));
+    pendingZoomRef.current = null;
+    pendingCenterRef.current = true;
+  };
+
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!fill || autoFitRef.current || !stage || stageSize.w <= 0 || stageSize.h <= 0) return;
+    autoFitRef.current = true;
+    const z = Math.min((stageSize.w - 16) / sketch.width, (stageSize.h - 16) / sketch.height);
+    setZoom(clampZoom(z));
+    pendingCenterRef.current = true;
+  }, [fill, stageSize.w, stageSize.h]);
+
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y на наведённом холсте: отмена/повтор канваса.
+  // Capture-фаза нужна, чтобы глобальная отмена страницы в app.tsx не сработала дважды.
+  useEffect(() => {
+    const onHistKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (!hoveredRef.current) return;
+      const ae = document.activeElement as HTMLElement | null;
+      if (
+        ae &&
+        (ae.tagName === 'INPUT' ||
+          ae.tagName === 'TEXTAREA' ||
+          ae.tagName === 'SELECT' ||
+          ae.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'KeyZ') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.shiftKey) redoActionRef.current();
+        else undoActionRef.current();
+      } else if (e.code === 'KeyY') {
+        e.preventDefault();
+        e.stopPropagation();
+        redoActionRef.current();
+      }
+    };
+    window.addEventListener('keydown', onHistKey, true);
+    return () => window.removeEventListener('keydown', onHistKey, true);
   }, []);
 
   useEffect(() => {
@@ -391,12 +852,31 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     if (selectedIds.length) {
       const b = selectionBounds(sketch, selectedIds);
       if (b) {
+        const box = selectionBox(b);
+        const sc = Math.max(0.35, scaleRef.current);
         ctx.save();
-        ctx.setLineDash([6, 4]);
-        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6 / sc, 4 / sc]);
+        ctx.lineWidth = 1.5 / sc;
         ctx.strokeStyle = '#3b6cf6';
-        ctx.strokeRect(Math.round(b.x) - 4.5, Math.round(b.y) - 4.5, Math.round(b.w) + 9, Math.round(b.h) + 9);
+        ctx.strokeRect(Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h));
         ctx.restore();
+        const rsz = selectedIds.length === 1 ? singleResizable(sketch, selectedIds) : null;
+        if (rsz) {
+          const hs = 9 / sc;
+          const pos = handlePositions(selectionBox(rsz));
+          ctx.save();
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#3b6cf6';
+          ctx.lineWidth = 1.5 / sc;
+          for (const h of RESIZE_HANDLES) {
+            const pt = pos[h];
+            ctx.beginPath();
+            ctx.rect(pt.x - hs / 2, pt.y - hs / 2, hs, hs);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
     }
     if (marquee) {
@@ -425,7 +905,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       ctx.stroke();
       ctx.restore();
     }
-  }, [sketch, draft, selectedIds, marquee, lasso, imageTick]);
+  }, [sketch, draft, selectedIds, marquee, lasso, imageTick, scale]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -448,7 +928,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRef.current.length) {
         e.preventDefault();
         const ids = selectedRef.current;
-        onChange(deleteItems(sketchRef.current, ids));
+        commit(deleteItems(sketchRef.current, ids));
         putSelection([]);
         return;
       }
@@ -526,28 +1006,66 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
     const c = canvasRef.current;
     if (!c) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return;
     try {
       c.setPointerCapture(e.pointerId);
     } catch {
       /* не критично */
     }
+
+    // Панорама: инструмент «Рука» или средняя кнопка мыши.
+    const stage = stageRef.current;
+    if (stage && (tool === 'pan' || (e.pointerType === 'mouse' && e.button === 1))) {
+      panRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        left: stage.scrollLeft,
+        top: stage.scrollTop,
+      };
+      draggingRef.current = true;
+      return;
+    }
+
     const [x, y] = toCanvas(e);
     const current = sketchRef.current;
 
     if (tool === 'select') {
       const ids = selectedRef.current;
+      const rsz = ids.length ? singleResizable(current, ids) : null;
+      const handle = rsz ? hitResizeHandle(selectionBox(rsz), { x, y }, 14 / scaleRef.current) : null;
       const b = ids.length ? selectionBounds(current, ids) : null;
-      if (b && x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) {
-        selectDragRef.current = { mode: 'move', startX: x, startY: y, ids: [...ids], base: current };
+      const cRect = c.getBoundingClientRect();
+      const px = c.width / Math.max(1, cRect.width);
+      const py = c.height / Math.max(1, cRect.height);
+      const dragFrom = { clientX: e.clientX, clientY: e.clientY, px, py };
+      if (rsz && handle) {
+        selectDragRef.current = {
+          mode: 'resize',
+          handle,
+          startX: x,
+          startY: y,
+          ...dragFrom,
+          ids: [...ids],
+          base: current,
+          bounds: rsz,
+        };
+      } else if (b && x >= b.x - 6 && x <= b.x + b.w + 6 && y >= b.y - 6 && y <= b.y + b.h + 6) {
+        selectDragRef.current = { mode: 'move', startX: x, startY: y, ...dragFrom, ids: [...ids], base: current };
       } else if (lassoMode) {
         if (ids.length) putSelection([]);
         selectDragRef.current = { mode: 'lasso', points: [{ x, y }] };
         putLasso([{ x, y }]);
       } else {
-        if (ids.length) putSelection([]);
-        selectDragRef.current = { mode: 'marquee', startX: x, startY: y };
-        putMarquee({ x, y, w: 0, h: 0 });
+        // Клик по элементу — выбрать его и начать перемещение; иначе — рамка выделения.
+        const hit = hitItemAt(current, x, y);
+        if (hit) {
+          putSelection([hit]);
+          selectDragRef.current = { mode: 'move', startX: x, startY: y, ...dragFrom, ids: [hit], base: current };
+        } else {
+          if (ids.length) putSelection([]);
+          selectDragRef.current = { mode: 'marquee', startX: x, startY: y };
+          putMarquee({ x, y, w: 0, h: 0 });
+        }
       }
       draggingRef.current = true;
       return;
@@ -555,6 +1073,25 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
 
     const activeLayer = current.layers[current.activeLayer];
     if (activeLayer && layerLocked(activeLayer)) return;
+
+    if (tool === 'note') {
+      const id = newId('i');
+      const note = { ...createNote(x, y, noteColor), id };
+      commit(addItem(current, note), current);
+      putSelection([id]);
+      putMarquee(null);
+      putLasso(null);
+      setTextEdit({
+        x: note.x,
+        y: note.y,
+        w: note.w,
+        h: note.h,
+        value: '',
+        itemId: id,
+        kind: 'note',
+      });
+      return;
+    }
 
     if (tool === 'text') {
       setTextEdit({ x, y, value: '' });
@@ -568,13 +1105,36 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     }
     if (tool === 'pen' || tool === 'marker' || tool === 'pencil') {
       putDraft({ kind: 'stroke', color, size: strokeSize(), points: [[x, y]] });
-    } else {
+    } else if (tool === 'line' || tool === 'rect' || tool === 'ellipse' || tool === 'arrow') {
       putDraft({ kind: 'shape', shape: tool, x1: x, y1: y, x2: x, y2: y, color, size });
     }
   };
 
   const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
-    if (!draggingRef.current) return;
+    if (!draggingRef.current) {
+      // Подсветка курсора над resize-маркерами (без перетаскивания).
+      if (tool === 'select') {
+        const ids = selectedRef.current;
+        const rb = ids.length === 1 ? singleResizable(sketchRef.current, ids) : null;
+        if (rb) {
+          const [hx, hy] = toCanvas(e);
+          const h = hitResizeHandle(selectionBox(rb), { x: hx, y: hy }, 14 / scaleRef.current);
+          if (h !== hoverResize) setHoverResize(h);
+          return;
+        }
+      }
+      if (hoverResize !== null) setHoverResize(null);
+      return;
+    }
+    const pan = panRef.current;
+    if (pan) {
+      const stage = stageRef.current;
+      if (stage) {
+        stage.scrollLeft = pan.left - (e.clientX - pan.startX);
+        stage.scrollTop = pan.top - (e.clientY - pan.startY);
+      }
+      return;
+    }
     const [x, y] = toCanvas(e);
     if (tool === 'select') {
       const drag = selectDragRef.current;
@@ -586,11 +1146,42 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         if (last && last.x === x && last.y === y) return;
         drag.points.push({ x, y });
         putLasso([...drag.points]);
+      } else if (drag.mode === 'resize') {
+        const dx = Math.round((e.clientX - drag.clientX) * drag.px);
+        const dy = Math.round((e.clientY - drag.clientY) * drag.py);
+        let nextRect = resizeRect(drag.bounds, drag.handle, dx, dy, {
+          minW: 16,
+          minH: 16,
+          keepAspect: e.shiftKey,
+        });
+        if (snap) nextRect = snapRect(nextRect, SKETCH_GRID, true);
+        const same =
+          Math.round(nextRect.x) === Math.round(drag.bounds.x) &&
+          Math.round(nextRect.y) === Math.round(drag.bounds.y) &&
+          Math.round(nextRect.w) === Math.round(drag.bounds.w) &&
+          Math.round(nextRect.h) === Math.round(drag.bounds.h);
+        if (same && !drag.pushed) return;
+        if (!drag.pushed) {
+          drag.pushed = true;
+          pushUndo(drag.base);
+        }
+        live(resizeItems(drag.base, drag.ids, drag.bounds, nextRect));
       } else {
-        const dx = x - drag.startX;
-        const dy = y - drag.startY;
+        let dx = Math.round((e.clientX - drag.clientX) * drag.px);
+        let dy = Math.round((e.clientY - drag.clientY) * drag.py);
+        if (snap) {
+          const bb = selectionBounds(drag.base, drag.ids);
+          if (bb) {
+            dx = snapToGrid(bb.x + dx, SKETCH_GRID) - bb.x;
+            dy = snapToGrid(bb.y + dy, SKETCH_GRID) - bb.y;
+          }
+        }
         if (dx === 0 && dy === 0) return;
-        onChange(moveItems(drag.base, drag.ids, dx, dy));
+        if (!drag.pushed) {
+          drag.pushed = true;
+          pushUndo(drag.base);
+        }
+        live(moveItems(drag.base, drag.ids, dx, dy));
       }
       return;
     }
@@ -607,6 +1198,10 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
   const onPointerUp = (e?: JSX.TargetedPointerEvent<HTMLCanvasElement>) => {
     if (!draggingRef.current) return;
     draggingRef.current = false;
+    if (panRef.current) {
+      panRef.current = null;
+      return;
+    }
     if (tool === 'select') {
       const drag = selectDragRef.current;
       selectDragRef.current = null;
@@ -640,18 +1235,28 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         }
         return;
       }
+      if (drag.mode === 'resize') return;
       if (e) {
-        const [x, y] = toCanvas(e);
-        const dx = x - drag.startX;
-        const dy = y - drag.startY;
-        if (dx !== 0 || dy !== 0) onChange(moveItems(drag.base, drag.ids, dx, dy));
+        let dx = Math.round((e.clientX - drag.clientX) * drag.px);
+        let dy = Math.round((e.clientY - drag.clientY) * drag.py);
+        if (snap) {
+          const bb = selectionBounds(drag.base, drag.ids);
+          if (bb) {
+            dx = snapToGrid(bb.x + dx, SKETCH_GRID) - bb.x;
+            dy = snapToGrid(bb.y + dy, SKETCH_GRID) - bb.y;
+          }
+        }
+        if (dx !== 0 || dy !== 0) {
+          if (drag.pushed) live(moveItems(drag.base, drag.ids, dx, dy));
+          else commit(moveItems(drag.base, drag.ids, dx, dy), drag.base);
+        }
       }
       return;
     }
     if (tool === 'eraser') {
       const pts = eraserPointsRef.current;
       eraserPointsRef.current = [];
-      if (pts.length) onChange(eraseAt(sketch, pts, 12));
+      if (pts.length) commit(eraseAt(sketchRef.current, pts, 12));
       return;
     }
     const d = draftRef.current;
@@ -659,17 +1264,26 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     if (!d) return;
     if (d.kind === 'stroke' && d.points.length === 0) return;
     if (d.kind === 'shape' && Math.hypot(d.x2 - d.x1, d.y2 - d.y1) < 3) return;
-    onChange(addItem(sketch, d));
+    commit(addItem(sketchRef.current, d));
   };
 
   const commitText = () => {
     if (!textEdit) return;
-    const value = textEdit.value.trim();
-    if (value) {
-      const fontSize = Math.max(16, size * 4);
-      onChange(addItem(sketch, { kind: 'text', x: textEdit.x, y: textEdit.y, text: value, color, size: fontSize }));
-    }
+    const te = textEdit;
     setTextEdit(null);
+    const cur = sketchRef.current;
+    if (te.kind === 'note' && te.itemId) {
+      commit(updateItemText(cur, te.itemId, te.value));
+      return;
+    }
+    const value = te.value.trim();
+    if (!value) return;
+    if (te.itemId) {
+      commit(updateItemText(cur, te.itemId, value));
+      return;
+    }
+    const fontSize = Math.max(16, size * 4);
+    commit(addItem(cur, { kind: 'text', x: te.x, y: te.y, text: value, color, size: fontSize }));
   };
 
   const onDoubleClick = (e: JSX.TargetedMouseEvent<HTMLCanvasElement>) => {
@@ -682,8 +1296,22 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     if (!layer || layerLocked(layer)) return;
     for (let i = layer.items.length - 1; i >= 0; i--) {
       const it = layer.items[i];
-      if (it.kind === 'text' && hitItem(it, x, y)) {
-        setTextEdit({ x: it.x, y: it.y, value: it.text });
+      if (!hitItem(it, x, y)) continue;
+      if (it.kind === 'text') {
+        setTextEdit({ x: it.x, y: it.y, value: it.text, itemId: it.id, kind: 'text' });
+        return;
+      }
+      if (it.kind === 'note') {
+        if (it.id) putSelection([it.id]);
+        setTextEdit({
+          x: it.x,
+          y: it.y,
+          w: it.w,
+          h: it.h,
+          value: it.text,
+          itemId: it.id,
+          kind: 'note',
+        });
         return;
       }
     }
@@ -769,8 +1397,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       pastedSnapshots.push(base);
     }
     clipboardItems = pastedSnapshots;
-    sketchRef.current = next;
-    onChange(next);
+    commit(next, current);
     putSelection(newIds);
   };
 
@@ -779,27 +1406,20 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
     if (!ids.length) return;
     const res = duplicateSelection(sketchRef.current, ids);
     if (res.sketch === sketchRef.current) return;
-    sketchRef.current = res.sketch;
-    onChange(res.sketch);
+    commit(res.sketch);
     putSelection(res.ids);
   };
 
   const bringSelectionToFront = () => {
     const ids = selectedRef.current;
     if (!ids.length) return;
-    const next = bringToFront(sketchRef.current, ids);
-    if (next === sketchRef.current) return;
-    sketchRef.current = next;
-    onChange(next);
+    commit(bringToFront(sketchRef.current, ids));
   };
 
   const sendSelectionToBack = () => {
     const ids = selectedRef.current;
     if (!ids.length) return;
-    const next = sendToBack(sketchRef.current, ids);
-    if (next === sketchRef.current) return;
-    sketchRef.current = next;
-    onChange(next);
+    commit(sendToBack(sketchRef.current, ids));
   };
 
   copyRef.current = copySelection;
@@ -837,7 +1457,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         const h = Math.max(16, Math.round(nh * scale));
         const x = Math.round((current.width - w) / 2);
         const y = Math.round((current.height - h) / 2);
-        onChange(addImage(current, { x, y, w, h, src, layer: current.activeLayer }));
+        commit(addImage(current, { x, y, w, h, src, layer: current.activeLayer }), current);
       };
       probe.onerror = () => {
         /* файл не удалось прочитать как изображение */
@@ -858,18 +1478,29 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         i === sketch.activeLayer ? { ...layer, items: [] } : layer,
       ),
     };
-    onChange(next);
+    commit(next);
   };
 
   const activeLayer = sketch.layers[sketch.activeLayer];
   const activeLocked = activeLayer ? layerLocked(activeLayer) : false;
   const bg = getBackground(sketch);
-  const canvasCursor = activeLocked && tool !== 'select' ? 'not-allowed' : tool === 'select' ? 'default' : 'crosshair';
+  const canvasCursor =
+    activeLocked && tool !== 'select' && tool !== 'pan'
+      ? 'not-allowed'
+      : tool === 'pan'
+        ? panRef.current
+          ? 'grabbing'
+          : 'grab'
+        : tool === 'select'
+          ? hoverResize
+            ? HANDLE_CURSOR[hoverResize]
+            : 'default'
+          : 'crosshair';
 
   const toggleActiveLock = () => {
-    const layer = sketch.layers[sketch.activeLayer];
+    const layer = sketchRef.current.layers[sketchRef.current.activeLayer];
     if (!layer) return;
-    onChange(setLayerLocked(sketch, layer.id, !layerLocked(layer)));
+    commit(setLayerLocked(sketchRef.current, layer.id, !layerLocked(layer)));
   };
 
   // Горячие клавиши инструментов (когда курсор над холстом и фокус не в поле ввода).
@@ -896,7 +1527,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedRef.current.length) {
         e.preventDefault();
-        onChange(deleteItems(sketch, selectedRef.current));
+        commit(deleteItems(sketchRef.current, selectedRef.current));
         selectedRef.current = [];
         setSelectedIds([]);
         return;
@@ -912,7 +1543,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
 
   return (
     <div
-      class="sketch"
+      class={fill ? 'sketch sketch--fill' : 'sketch'}
       ref={rootRef}
       onPointerEnter={() => {
         hoveredRef.current = true;
@@ -943,6 +1574,31 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
 
         <span class="sketch__sep" aria-hidden="true" />
 
+        <div class="sketch__export" role="group" aria-label="История">
+          <button
+            type="button"
+            class="sketch__btn sk__undo"
+            aria-label="Отменить"
+            title="Отменить (Ctrl+Z)"
+            disabled={undoStackRef.current.length === 0}
+            onClick={undoCanvas}
+          >
+            <ToolIcon id="undo" />
+          </button>
+          <button
+            type="button"
+            class="sketch__btn sk__redo"
+            aria-label="Повторить"
+            title="Повторить (Ctrl+Shift+Z)"
+            disabled={redoStackRef.current.length === 0}
+            onClick={redoCanvas}
+          >
+            <ToolIcon id="redo" />
+          </button>
+        </div>
+
+        <span class="sketch__sep" aria-hidden="true" />
+
         <div class="sketch__opts">
           <input
             type="color"
@@ -963,12 +1619,28 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
             />
             <span class="sketch__size-val">{size}</span>
           </label>
+          {tool === 'note' && (
+            <div class="sk__swatches" role="group" aria-label="Цвет заметки">
+              {NOTE_COLORS.map((c) => (
+                <button
+                  type="button"
+                  key={c}
+                  class={noteColor === c ? 'sk__swatch is-active' : 'sk__swatch'}
+                  style={{ background: c }}
+                  aria-label={`Цвет заметки ${c}`}
+                  aria-pressed={noteColor === c}
+                  title="Цвет заметки (при выделении — перекрасить выделенное)"
+                  onClick={() => applyNoteColor(c)}
+                />
+              ))}
+            </div>
+          )}
           <select
             class="sk__bg"
             aria-label="Фон"
             title="Фон холста"
             value={bg}
-            onChange={(e) => onChange(setBackground(sketch, e.currentTarget.value as SketchBackground))}
+            onChange={(e) => commit(setBackground(sketch, e.currentTarget.value as SketchBackground))}
           >
             {BACKGROUNDS.map((b) => (
               <option key={b.id} value={b.id}>
@@ -976,6 +1648,16 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            class={snap ? 'sketch__btn is-active' : 'sketch__btn'}
+            aria-label="Привязка к сетке"
+            aria-pressed={snap}
+            title="Привязка к сетке (шаг 24)"
+            onClick={() => setSnap((v) => !v)}
+          >
+            <ToolIcon id="magnet" />
+          </button>
         </div>
 
         <span class="sketch__sep" aria-hidden="true" />
@@ -1109,6 +1791,32 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
               >
                 <ToolIcon id="back" />
               </button>
+              {selectedIds.length >= 2 &&
+                ALIGN_BUTTONS.map((a) => (
+                  <button
+                    type="button"
+                    key={a.id}
+                    class={`sketch__btn sk__align sk__align-${a.id}`}
+                    aria-label={a.label}
+                    title={a.label}
+                    onClick={() => commit(alignItems(sketchRef.current, selectedRef.current, a.id))}
+                  >
+                    <ToolIcon id={a.icon} />
+                  </button>
+                ))}
+              {selectedIds.length >= 3 &&
+                DISTRIBUTE_BUTTONS.map((b) => (
+                  <button
+                    type="button"
+                    key={b.axis}
+                    class={`sketch__btn sk__dist sk__dist-${b.axis}`}
+                    aria-label={b.label}
+                    title={b.label}
+                    onClick={() => commit(distributeItems(sketchRef.current, selectedRef.current, b.axis))}
+                  >
+                    <ToolIcon id={b.icon} />
+                  </button>
+                ))}
             </div>
           </>
         )}
@@ -1125,6 +1833,57 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
             <ToolIcon id="paste" />
           </button>
         )}
+
+        <span class="sketch__sep" aria-hidden="true" />
+
+        <div class="sketch__export sk__zoom" role="group" aria-label="Масштаб">
+          <button
+            type="button"
+            class="sketch__btn sk__zoom-out"
+            aria-label="Уменьшить масштаб"
+            title="Уменьшить масштаб"
+            onClick={() => {
+              const st = stageRef.current;
+              if (!st) return;
+              const r = st.getBoundingClientRect();
+              zoomAt(1 / 1.25, r.left + r.width / 2, r.top + r.height / 2);
+            }}
+          >
+            <ToolIcon id="zoom-out" />
+          </button>
+          <button
+            type="button"
+            class="sk__zoomval"
+            aria-label="Масштаб"
+            title="Сбросить масштаб (100%)"
+            onClick={() => setZoom(1)}
+          >
+            {Math.round(scale * 100)}%
+          </button>
+          <button
+            type="button"
+            class="sketch__btn sk__zoom-in"
+            aria-label="Увеличить масштаб"
+            title="Увеличить масштаб"
+            onClick={() => {
+              const st = stageRef.current;
+              if (!st) return;
+              const r = st.getBoundingClientRect();
+              zoomAt(1.25, r.left + r.width / 2, r.top + r.height / 2);
+            }}
+          >
+            <ToolIcon id="zoom-in" />
+          </button>
+          <button
+            type="button"
+            class="sketch__btn sk__fit"
+            aria-label="Вписать в окно"
+            title="Вписать в окно"
+            onClick={fitView}
+          >
+            <ToolIcon id="fit" />
+          </button>
+        </div>
       </div>
 
       {layersOpen && (
@@ -1142,7 +1901,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 'sk__layer-row' + (active ? ' is-active' : '') + (locked ? ' is-locked' : '') + (visible ? '' : ' is-hidden')
               }
               onClick={() => {
-                if (!active) onChange(setActiveLayer(sketch, i));
+                if (!active) commit(setActiveLayer(sketch, i));
               }}
             >
               <span class="sk__layer-num" aria-hidden="true">
@@ -1155,7 +1914,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 placeholder={`Слой ${i + 1}`}
                 title={layerName(layer, i)}
                 value={displayName}
-                onInput={(e) => onChange(renameLayer(sketch, layer.id, e.currentTarget.value))}
+                onInput={(e) => commit(renameLayer(sketch, layer.id, e.currentTarget.value))}
               />
               <input
                 type="range"
@@ -1166,7 +1925,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 value={opacity}
                 aria-label={`Прозрачность слоя ${i + 1}`}
                 title={`Прозрачность: ${Math.round(opacity * 100)}%`}
-                onInput={(e) => onChange(setLayerOpacity(sketch, layer.id, Number(e.currentTarget.value)))}
+                onInput={(e) => commit(setLayerOpacity(sketch, layer.id, Number(e.currentTarget.value)))}
               />
               <span class="sk__layer-opacity-val" aria-hidden="true">
                 {Math.round(opacity * 100)}%
@@ -1179,7 +1938,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title={locked ? 'Разблокировать слой' : 'Заблокировать слой'}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onChange(setLayerLocked(sketch, layer.id, !locked));
+                  commit(setLayerLocked(sketch, layer.id, !locked));
                 }}
               >
                 {locked ? '🔒' : '🔓'}
@@ -1192,7 +1951,7 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
                 title={visible ? 'Скрыть слой' : 'Показать слой'}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onChange(setLayerVisible(sketch, layer.id, !visible));
+                  commit(setLayerVisible(sketch, layer.id, !visible));
                 }}
               >
                 {visible ? '👁' : '—'}
@@ -1209,42 +1968,80 @@ export function SketchCanvas({ sketch, onChange }: SketchCanvasProps) {
         </div>
       )}
 
-      <div class="sketch__stage">
-        <canvas
-          ref={canvasRef}
-          class="sketch__canvas"
-          style={{ cursor: canvasCursor }}
-          width={sketch.width}
-          height={sketch.height}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={(e) => onPointerUp(e)}
-          onPointerCancel={() => onPointerUp()}
-          onDblClick={onDoubleClick}
-        />
-        {textEdit && (
-          <input
-            class="sketch__text-input"
+      <div class="sketch__stage" ref={stageRef}>
+        <div
+          class="sketch__viewport"
+          style={{
+            width: `${Math.max(1, Math.round(sketch.width * scale))}px`,
+            height: `${Math.max(1, Math.round(sketch.height * scale))}px`,
+          }}
+        >
+          <canvas
+            ref={canvasRef}
+            class="sketch__canvas"
             style={{
-              left: `${(textEdit.x / sketch.width) * 100}%`,
-              top: `${(textEdit.y / sketch.height) * 100}%`,
+              width: `${Math.max(1, Math.round(sketch.width * scale))}px`,
+              height: `${Math.max(1, Math.round(sketch.height * scale))}px`,
+              cursor: canvasCursor,
             }}
-            value={textEdit.value}
-            autoFocus
-            placeholder="Текст…"
-            onInput={(e) => setTextEdit({ ...textEdit, value: e.currentTarget.value })}
-            onBlur={commitText}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitText();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setTextEdit(null);
-              }
-            }}
+            width={sketch.width}
+            height={sketch.height}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={(e) => onPointerUp(e)}
+            onPointerCancel={() => onPointerUp()}
+            onDblClick={onDoubleClick}
           />
-        )}
+          {textEdit && textEdit.kind === 'note' && (
+            <textarea
+              class="sketch__note-input"
+              aria-label="Текст заметки"
+              style={{
+                left: `${textEdit.x * scale}px`,
+                top: `${textEdit.y * scale}px`,
+                width: `${Math.max(120, (textEdit.w ?? NOTE_DEFAULT_W) * scale)}px`,
+                height: `${Math.max(56, (textEdit.h ?? NOTE_DEFAULT_H) * scale)}px`,
+              }}
+              value={textEdit.value}
+              autoFocus
+              placeholder="Текст заметки…"
+              onInput={(e) => setTextEdit({ ...textEdit, value: e.currentTarget.value })}
+              onBlur={commitText}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setTextEdit(null);
+                } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                  e.preventDefault();
+                  commitText();
+                }
+              }}
+            />
+          )}
+          {textEdit && textEdit.kind !== 'note' && (
+            <input
+              class="sketch__text-input"
+              style={{
+                left: `${textEdit.x * scale}px`,
+                top: `${textEdit.y * scale}px`,
+              }}
+              value={textEdit.value}
+              autoFocus
+              placeholder="Текст…"
+              onInput={(e) => setTextEdit({ ...textEdit, value: e.currentTarget.value })}
+              onBlur={commitText}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitText();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setTextEdit(null);
+                }
+              }}
+            />
+          )}
+        </div>
       </div>
     </div>
   );

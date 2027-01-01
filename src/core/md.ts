@@ -107,6 +107,7 @@ const KNOWN_FRONTMATTER_KEYS = new Set([
   'parent',
   'pinned',
   'comments',
+  'kind',
 ]);
 
 const PROPERTY_KEY_RE = /^[\p{L}\p{N}_-]+$/u;
@@ -125,6 +126,8 @@ export function serializePage(page: Page): string {
     `edited: ${yamlValue(page.edited ?? '')}`,
     `parent: ${yamlValue(page.parent ?? '')}`,
     `pinned: ${yamlValue(page.pinned ?? false)}`,
+    // Доска: страница только с канвасом на всю страницу.
+    ...(page.kind === 'board' ? ['kind: board'] : []),
     ...propertyLines,
     // Комментарии храним одной JSON-строкой во frontmatter; пустой список не пишем.
     ...(page.comments && page.comments.length ? [`comments: ${JSON.stringify(page.comments)}`] : []),
@@ -390,6 +393,7 @@ export function parsePage(md: string, id = newId('p')): Page {
   return {
     id,
     title,
+    ...(meta.kind === 'board' ? { kind: 'board' as const } : {}),
     icon: typeof meta.icon === 'string' && meta.icon ? meta.icon : undefined,
     iconColor: typeof meta.iconColor === 'string' && meta.iconColor ? meta.iconColor : undefined,
     tags,

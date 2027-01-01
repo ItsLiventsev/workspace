@@ -13,6 +13,7 @@ export type IconName =
   | 'arrow-left'
   | 'cloud'
   | 'file'
+  | 'board'
   | 'star'
   | 'eye'
   | 'pencil'
@@ -174,6 +175,15 @@ const PATHS: Record<IconName, JSX.Element> = {
   ),
   puzzle: (
     <path d="M9 4h4a1 1 0 0 1 1 1v1.6a2 2 0 1 1 0 4V12h1.9a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4v-2a2 2 0 0 0-4 0v2H6a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h1.4a2 2 0 1 0 0-4H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+  ),
+  board: (
+    <>
+      <rect x="3" y="4" width="18" height="14" rx="2" />
+      <path d="M8 21h8M12 18v3" />
+      <rect x="6.5" y="7.5" width="5" height="4" rx="1" />
+      <circle cx="15.5" cy="9.5" r="2" />
+      <path d="M7 15h10" />
+    </>
   ),
   tree: (
     <>

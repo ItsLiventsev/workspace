@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createPage } from './blocks';
 import { LocalStore } from './store';
+import { boardSketch, createBoardPage, withBoardSketch } from './board';
+import { addItem, createNote } from './sketch';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -81,5 +83,39 @@ describe('store: сохранение новых страниц без пере�
     expect(await store.listPages()).toHaveLength(0);
     const again = await store.savePage(createPage('Заметка'));
     expect(again.fileName).toBe('Заметка.md');
+  });
+});
+
+describe('store: страница-доска', () => {
+  let prev: unknown;
+
+  beforeEach(() => {
+    prev = (globalThis as { localStorage?: Storage }).localStorage;
+    (globalThis as { localStorage?: Storage }).localStorage = memoryStorage();
+  });
+
+  afterEach(() => {
+    if (prev === undefined) delete (globalThis as { localStorage?: Storage }).localStorage;
+    else (globalThis as { localStorage?: Storage }).localStorage = prev as Storage;
+  });
+
+  it('сохраняет доску (kind: board) и восстанавливает скетч с заметками при загрузке', async () => {
+    const store = new LocalStore();
+    const board = createBoardPage('Доска идей');
+    const sketch = boardSketch(board);
+    const withNote = addItem(sketch, { ...createNote(300, 200, '#fde68a', 'Тест'), id: 'n1' });
+    const saved = await store.savePage(withBoardSketch(board, withNote));
+    expect(saved.kind).toBe('board');
+    expect(saved.fileName).toBe('Доска идей.md');
+
+    const list = await store.listPages();
+    expect(list).toHaveLength(1);
+    const loaded = list[0];
+    expect(loaded.kind).toBe('board');
+    expect(loaded.blocks[0].type).toBe('canvas');
+    const loadedSketch = loaded.blocks[0].sketch;
+    expect(loadedSketch).toBeTruthy();
+    const note = loadedSketch?.layers.flatMap((l) => l.items).find((it) => it.id === 'n1');
+    expect(note && note.kind === 'note' ? note.text : null).toBe('Тест');
   });
 });

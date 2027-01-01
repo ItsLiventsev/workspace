@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { isThemeMode, resolveTheme, type ThemeMode } from './core/theme';
 import { createPage } from './core/blocks';
+import { createBoardPage } from './core/board';
 import { newId } from './core/ids';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
@@ -9,6 +10,7 @@ import { FolderStore, desktopApi } from './core/fsstore';
 import { loadFrecency, loadRecent, pushRecent, recordVisit } from './core/recent';
 import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
+import { BoardPage } from './components/BoardPage';
 import { Sidebar } from './components/Sidebar';
 import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { SearchDialog } from './components/SearchDialog';
@@ -498,6 +500,19 @@ export function App() {
     setAiBlockText(null);
   };
 
+  /** Создать доску — страницу только с канвасом на всю страницу. */
+  const openNewBoard = () => {
+    const now = new Date().toISOString();
+    const p = createBoardPage('Новая доска');
+    p.created = now;
+    p.edited = now;
+    setDoc({ page: p, history: createHistory(p) });
+    setView('editor');
+    closeSidebarOnMobile();
+    setActiveCommentId(null);
+    setAiBlockText(null);
+  };
+
   /** Открыть правую панель (док) на нужной вкладке. */
   const openDock = (tab?: DockTab) => {
     if (tab) setDockTab(tab);
@@ -958,6 +973,7 @@ export function App() {
             onSortChange={setSortMode}
             onOpen={openPage}
             onNew={() => openNew()}
+            onNewBoard={openNewBoard}
             onTagClick={openTagSearch}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
             onCollapse={() => setSidebarOpen(false)}
@@ -986,6 +1002,9 @@ export function App() {
                 <button type="button" class="btn btn--primary" onClick={() => openNew()}>
                   Новая страница
                 </button>
+                <button type="button" class="btn" onClick={() => openNewBoard()}>
+                  Новая доска
+                </button>
               </div>
               <div class="start__templates">
                 <span class="start__templates-label">Шаблоны:</span>
@@ -1009,6 +1028,14 @@ export function App() {
                 таблица.
               </p>
             </div>
+          ) : doc.page.kind === 'board' ? (
+            <BoardPage
+              page={doc.page}
+              onChange={applyPage}
+              onBack={() => withViewTransition(() => setView('start'))}
+              onToggleDock={() => setDockOpen((v) => !v)}
+              dockOpen={dockOpen}
+            />
           ) : (
             <BlockEditor
               page={doc.page}

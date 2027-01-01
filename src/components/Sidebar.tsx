@@ -24,6 +24,8 @@ export interface SidebarProps {
   onNewFromTemplate?: (templateId: string) => void;
   /** Клик по тегу в разделе «Теги» — показать все страницы с этим тегом. */
   onTagClick?: (tag: string) => void;
+  /** Создать доску — страницу только с канвасом на всю страницу. */
+  onNewBoard?: () => void;
 }
 
 const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
@@ -42,6 +44,7 @@ export function Sidebar({
   onDropPage,
   onNewFromTemplate,
   onTagClick,
+  onNewBoard,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
@@ -152,6 +155,8 @@ export function Sidebar({
           >
             {p.icon ? (
               <PageIconView icon={p.icon} color={p.iconColor} size={15} />
+            ) : p.kind === 'board' ? (
+              <Icon name="board" size={14} class="row-icon" />
             ) : p.pinned ? (
               <Icon name="star" size={14} class="row-icon row-icon--star" />
             ) : (
@@ -195,6 +200,17 @@ export function Sidebar({
             <Icon name="plus" size={16} />
             <span class="sidebar__action-label">Новая страница</span>
           </button>
+          {onNewBoard && (
+            <button
+              type="button"
+              class="sidebar__action sidebar__action--board"
+              onClick={onNewBoard}
+              title="Новая доска — страница с канвасом на всю страницу"
+            >
+              <Icon name="board" size={16} />
+              <span class="sidebar__action-label">Новая доска</span>
+            </button>
+          )}
         </nav>
 
         {pinned.length > 0 && (
@@ -211,6 +227,8 @@ export function Sidebar({
                   >
                     {p.icon ? (
                       <PageIconView icon={p.icon} color={p.iconColor} size={16} />
+                    ) : p.kind === 'board' ? (
+                      <Icon name="board" size={15} class="row-icon" />
                     ) : (
                       <Icon name="star" size={15} class="row-icon row-icon--star" />
                     )}
@@ -262,6 +280,17 @@ export function Sidebar({
               </p>
               {onNewFromTemplate && (
                 <div class="sidebar__templates">
+                  {onNewBoard && (
+                    <button
+                      type="button"
+                      class="sidebar__template-card"
+                      title="Новая доска — пустой холст на всю страницу"
+                      onClick={onNewBoard}
+                    >
+                      <Icon name="board" size={16} />
+                      <span>Доска</span>
+                    </button>
+                  )}
                   {SIDE_TEMPLATES.map((t) => (
                     <button
                       type="button"
@@ -318,6 +347,8 @@ export function Sidebar({
                   >
                     {p.icon ? (
                       <PageIconView icon={p.icon} color={p.iconColor} size={16} />
+                    ) : p.kind === 'board' ? (
+                      <Icon name="board" size={15} class="row-icon" />
                     ) : (
                       <Icon name="file" size={15} class="row-icon" />
                     )}

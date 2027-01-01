@@ -2,6 +2,8 @@ import { newId } from './ids';
 
 export type SketchTool =
   | 'select'
+  | 'pan'
+  | 'note'
   | 'pen'
   | 'marker'
   | 'pencil'
@@ -52,7 +54,20 @@ export interface ImageItem {
   src: string;
 }
 
-export type SketchItem = Stroke | Shape | TextItem | ImageItem;
+/** Заметка-стикер на холсте: пастельная карточка с текстом (идея из markboard — markdown-карточки на доске). */
+export interface NoteItem {
+  kind: 'note';
+  id?: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+  /** Цвет заливки карточки. */
+  color: string;
+}
+
+export type SketchItem = Stroke | Shape | TextItem | ImageItem | NoteItem;
 
 export interface SketchLayer {
   id: string;
@@ -82,6 +97,22 @@ export interface SketchRect {
 }
 
 export const SKETCH_LAYERS = 3;
+
+/** Шаг сетки холста (px) — используется для фона и привязки при перемещении/ресайзе. */
+export const SKETCH_GRID = 24;
+
+/** Пастельные цвета заметок-стикеров в стилистике приложения. */
+export const NOTE_COLORS: readonly string[] = [
+  '#fde68a',
+  '#bfdbfe',
+  '#bbf7d0',
+  '#fecdd3',
+  '#ddd6fe',
+  '#fed7aa',
+];
+
+export const NOTE_DEFAULT_W = 220;
+export const NOTE_DEFAULT_H = 140;
 
 /** Имя слоя с запасным вариантом «Слой N». */
 export function layerName(layer: SketchLayer, index: number): string {
@@ -133,6 +164,59 @@ export function createSketch(width = 1200, height = 800): Sketch {
       items: [],
     })),
   };
+}
+
+/** Создаёт заметку-стикер с центром в точке (cx, cy). */
+export function createNote(
+  cx: number,
+  cy: number,
+  color: string = NOTE_COLORS[0],
+  text = '',
+): NoteItem {
+  const w = NOTE_DEFAULT_W;
+  const h = NOTE_DEFAULT_H;
+  return {
+    kind: 'note',
+    x: Math.round(cx - w / 2),
+    y: Math.round(cy - h / 2),
+    w,
+    h,
+    text,
+    color: color || NOTE_COLORS[0],
+  };
+}
+
+/**
+ * Переносит текст заметки по словам под заданную ширину (приблизительная метрика шрифта —
+ * одинаково работает для canvas и SVG). Длинные слова режутся по символам.
+ */
+export function noteTextLines(text: string, maxWidth: number, fontSize = 15): string[] {
+  const charW = fontSize * 0.55;
+  const maxChars = Math.max(4, Math.floor(Math.max(20, maxWidth) / charW));
+  const out: string[] = [];
+  for (const para of (text ?? '').split(/\r?\n/)) {
+    if (!para.trim()) {
+      out.push('');
+      continue;
+    }
+    let line = '';
+    for (const word of para.trim().split(/\s+/)) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (candidate.length <= maxChars) {
+        line = candidate;
+        continue;
+      }
+      if (line) out.push(line);
+      let rest = word;
+      while (rest.length > maxChars) {
+        out.push(rest.slice(0, maxChars));
+        rest = rest.slice(maxChars);
+      }
+      line = rest;
+    }
+    if (line) out.push(line);
+  }
+  return out;
 }
 
 export function addItem(sketch: Sketch, item: SketchItem): Sketch {
@@ -266,7 +350,7 @@ export function hitItem(item: SketchItem, x: number, y: number, r = 10): boolean
     const h = item.size * 1.4;
     return x >= item.x - r && x <= item.x + w + r && y >= item.y - r && y <= item.y + h + r;
   }
-  if (item.kind === 'image') {
+  if (item.kind === 'image' || item.kind === 'note') {
     return x >= item.x - r && x <= item.x + item.w + r && y >= item.y - r && y <= item.y + item.h + r;
   }
   const minX = Math.min(item.x1, item.x2);
@@ -322,7 +406,7 @@ export function itemBounds(item: SketchItem): SketchRect {
     const h = item.size * 1.4;
     return { x: item.x, y: item.y, w, h };
   }
-  if (item.kind === 'image') {
+  if (item.kind === 'image' || item.kind === 'note') {
     return { x: item.x, y: item.y, w: item.w, h: item.h };
   }
   const pad = item.size / 2;
@@ -620,6 +704,207 @@ export function sendToBack(sketch: Sketch, ids: string[]): Sketch {
   return reorderItems(sketch, ids, false);
 }
 
+/** Сдвигает один элемент на (dx, dy), не проверяя слой. */
+export function shiftItem(item: SketchItem, dx: number, dy: number): SketchItem {
+  if (dx === 0 && dy === 0) return item;
+  if (item.kind === 'stroke') {
+    return {
+      ...item,
+      points: item.points.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+    };
+  }
+  if (item.kind === 'shape') {
+    return { ...item, x1: item.x1 + dx, y1: item.y1 + dy, x2: item.x2 + dx, y2: item.y2 + dy };
+  }
+  return { ...item, x: item.x + dx, y: item.y + dy };
+}
+
+/** Режимы выравнивания выделения (по общему bounding box). */
+export type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
+
+/** Выравнивает выделенные элементы относительно общего bounding box. */
+export function alignItems(sketch: Sketch, ids: string[], mode: AlignMode): Sketch {
+  if (ids.length < 2) return sketch;
+  const total = selectionBounds(sketch, ids);
+  if (!total) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
+      const b = itemBounds(item);
+      let dx = 0;
+      let dy = 0;
+      if (mode === 'left') dx = total.x - b.x;
+      else if (mode === 'right') dx = total.x + total.w - (b.x + b.w);
+      else if (mode === 'center') dx = total.x + total.w / 2 - (b.x + b.w / 2);
+      else if (mode === 'top') dy = total.y - b.y;
+      else if (mode === 'bottom') dy = total.y + total.h - (b.y + b.h);
+      else if (mode === 'middle') dy = total.y + total.h / 2 - (b.y + b.h / 2);
+      dx = Math.round(dx);
+      dy = Math.round(dy);
+      if (!dx && !dy) return item;
+      layerChanged = true;
+      return shiftItem(item, dx, dy);
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
+/**
+ * Равномерно распределяет выделенные элементы (минимум 3) по горизонтали или вертикали:
+ * крайние остаются на месте, промежутки между соседними элементами выравниваются.
+ */
+export function distributeItems(sketch: Sketch, ids: string[], axis: 'h' | 'v'): Sketch {
+  if (ids.length < 3) return sketch;
+  const wanted = new Set(ids);
+  type Entry = { layer: SketchLayer; index: number; item: SketchItem; key: string; b: SketchRect };
+  const entries: Entry[] = [];
+  for (const layer of sketch.layers) {
+    if (layerLocked(layer)) continue;
+    layer.items.forEach((item, index) => {
+      const key = itemKey(layer, item, index);
+      if (!wanted.has(key)) return;
+      entries.push({ layer, index, item, key, b: itemBounds(item) });
+    });
+  }
+  if (entries.length < 3) return sketch;
+  const size = (b: SketchRect) => (axis === 'h' ? b.w : b.h);
+  const start = (b: SketchRect) => (axis === 'h' ? b.x : b.y);
+  const sorted = [...entries].sort((a, b) => start(a.b) + size(a.b) / 2 - (start(b.b) + size(b.b) / 2));
+  const first = sorted[0];
+  const last = sorted[sorted.length - 1];
+  const span = axis === 'h' ? last.b.x + last.b.w - first.b.x : last.b.y + last.b.h - first.b.y;
+  const totalSize = sorted.reduce((sum, e) => sum + size(e.b), 0);
+  const gap = (span - totalSize) / (sorted.length - 1);
+  const offsets = new Map<string, number>();
+  let cursor = axis === 'h' ? first.b.x : first.b.y;
+  for (const e of sorted) {
+    const target = cursor;
+    const delta = Math.round(target - start(e.b));
+    if (Math.abs(delta) > 0.0001) offsets.set(e.key, delta);
+    cursor += size(e.b) + gap;
+  }
+  if (!offsets.size) return sketch;
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, index) => {
+      const key = itemKey(layer, item, index);
+      const delta = offsets.get(key);
+      if (!delta) return item;
+      layerChanged = true;
+      return axis === 'h' ? { ...shiftItem(item, delta, 0) } : { ...shiftItem(item, 0, delta) };
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
+/** Перекрашивает выделенные элементы (штрихи/фигуры/текст — цвет линии, заметки — заливка). */
+export function paintSelection(sketch: Sketch, ids: string[], color: string): Sketch {
+  if (!ids.length || !color) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
+      if (item.kind === 'image') return item;
+      if (item.color === color) return item;
+      layerChanged = true;
+      return { ...item, color } as SketchItem;
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
+/** Меняет текст существующего текстового блока или заметки по id. */
+export function updateItemText(sketch: Sketch, id: string, text: string): Sketch {
+  if (!id) return sketch;
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, itemIndex) => {
+      if (itemKey(layer, item, itemIndex) !== id) return item;
+      if (item.kind !== 'text' && item.kind !== 'note') return item;
+      if (item.text === text) return item;
+      layerChanged = true;
+      return { ...item, text };
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
+/** Можно ли изменять размер элемента маркерами (фигуры, картинки, заметки). */
+export function isResizableItem(item: SketchItem): item is Shape | ImageItem | NoteItem {
+  return item.kind === 'shape' || item.kind === 'image' || item.kind === 'note';
+}
+
+/** Масштабирует элемент из старых границ oldBounds в новые next (для resize-маркеров). */
+export function resizeItemRect(item: SketchItem, oldBounds: SketchRect, next: SketchRect): SketchItem {
+  if (!isResizableItem(item)) return item;
+  if (item.kind === 'shape') {
+    const sx = oldBounds.w > 0 ? next.w / oldBounds.w : 1;
+    const sy = oldBounds.h > 0 ? next.h / oldBounds.h : 1;
+    const mapX = (x: number) => Math.round(next.x + (x - oldBounds.x) * sx);
+    const mapY = (y: number) => Math.round(next.y + (y - oldBounds.y) * sy);
+    return { ...item, x1: mapX(item.x1), y1: mapY(item.y1), x2: mapX(item.x2), y2: mapY(item.y2) };
+  }
+  // note / image
+  return {
+    ...item,
+    x: Math.round(next.x),
+    y: Math.round(next.y),
+    w: Math.max(16, Math.round(next.w)),
+    h: Math.max(16, Math.round(next.h)),
+  };
+}
+
+/** Изменяет размер выделенных элементов: старые границы oldBounds → новые next. */
+export function resizeItems(
+  sketch: Sketch,
+  ids: string[],
+  oldBounds: SketchRect,
+  next: SketchRect,
+): Sketch {
+  if (!ids.length) return sketch;
+  const wanted = new Set(ids);
+  let changed = false;
+  const layers = sketch.layers.map((layer) => {
+    if (layerLocked(layer)) return layer;
+    let layerChanged = false;
+    const items = layer.items.map((item, itemIndex) => {
+      if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
+      if (!isResizableItem(item)) return item;
+      const resized = resizeItemRect(item, oldBounds, next);
+      if (resized === item) return item;
+      layerChanged = true;
+      return resized;
+    });
+    if (!layerChanged) return layer;
+    changed = true;
+    return { ...layer, items };
+  });
+  return changed ? { ...sketch, layers } : sketch;
+}
+
 /** Удаляет элементы с указанными id. Элементы заблокированных слоёв не удаляются. */
 export function deleteItems(sketch: Sketch, ids: string[]): Sketch {
   if (!ids.length) return sketch;
@@ -690,10 +975,64 @@ export async function preloadImages(sketch: Sketch): Promise<void> {
   await Promise.all([...sources].map((src) => ensureImage(src)));
 }
 
+/** Контур скруглённого прямоугольника (без зависимости от ctx.roundRect). */
+function roundRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
 function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  if (it.kind === 'note') {
+    const w = Math.max(16, it.w);
+    const h = Math.max(16, it.h);
+    const r = Math.min(14, w / 2, h / 2);
+    // мягкая тень
+    ctx.fillStyle = 'rgba(22, 22, 22, 0.10)';
+    roundRectPath(ctx, it.x + 1.5, it.y + 2.5, w, h, r);
+    ctx.fill();
+    // карточка
+    ctx.fillStyle = it.color || NOTE_COLORS[0];
+    roundRectPath(ctx, it.x, it.y, w, h, r);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(22, 22, 22, 0.12)';
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, it.x + 0.5, it.y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0, r - 0.5));
+    ctx.stroke();
+    const fontSize = 15;
+    const pad = 14;
+    const hasText = it.text.trim().length > 0;
+    const lines = noteTextLines(hasText ? it.text : 'Заметка…', w - pad * 2, fontSize);
+    const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
+    ctx.fillStyle = hasText ? '#1f2328' : 'rgba(22, 22, 22, 0.42)';
+    ctx.font = `${fontSize}px "Golos Text", sans-serif`;
+    ctx.textBaseline = 'top';
+    lines.slice(0, maxLines).forEach((line, i) => {
+      if (!line) return;
+      ctx.fillText(line, it.x + pad, it.y + pad + i * fontSize * 1.4, Math.max(10, w - pad * 2));
+    });
+    ctx.restore();
+    return;
+  }
   if (it.kind === 'image') {
     const img = imageCache.get(it.src);
     if (img && img.complete && img.naturalWidth > 0) {
@@ -884,6 +1223,30 @@ export function itemToSVG(it: SketchItem): string {
       return `<path d="M${it.x1} ${it.y1} L${x} ${y} M${x} ${y} L${(x + len * Math.cos(a1)).toFixed(1)} ${(y + len * Math.sin(a1)).toFixed(1)} M${x} ${y} L${(x + len * Math.cos(a2)).toFixed(1)} ${(y + len * Math.sin(a2)).toFixed(1)}" fill="none" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"${idAttr}/>`;
     }
     return `<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${it.color}" stroke-width="${it.size}" stroke-linecap="round"${idAttr}/>`;
+  }
+  if (it.kind === 'note') {
+    const w = Math.max(16, it.w);
+    const h = Math.max(16, it.h);
+    const r = Math.min(14, w / 2, h / 2);
+    const pad = 14;
+    const fontSize = 15;
+    const hasText = it.text.trim().length > 0;
+    const lines = noteTextLines(hasText ? it.text : 'Заметка…', w - pad * 2, fontSize);
+    const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
+    const shown = lines.slice(0, maxLines);
+    const tspans = shown
+      .map(
+        (ln, i) =>
+          `<tspan x="${it.x + pad}" dy="${i ? (fontSize * 1.4).toFixed(1) : 0}">${esc(ln)}</tspan>`,
+      )
+      .join('');
+    return (
+      `<g${idAttr}>` +
+      `<rect x="${it.x + 1.5}" y="${it.y + 2.5}" width="${w}" height="${h}" rx="${r}" fill="rgba(22, 22, 22, 0.10)"/>` +
+      `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" rx="${r}" fill="${esc(it.color || NOTE_COLORS[0])}" stroke="rgba(22, 22, 22, 0.12)"/>` +
+      `<text x="${it.x + pad}" y="${it.y + pad}" fill="${hasText ? '#1f2328' : 'rgba(22, 22, 22, 0.42)'}" font-size="${fontSize}" font-family="Golos Text, sans-serif" dominant-baseline="hanging">${tspans}</text>` +
+      `</g>`
+    );
   }
   if (it.kind === 'image') {
     return `<image href="${esc(it.src)}" x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" preserveAspectRatio="xMidYMid meet"${idAttr}/>`;

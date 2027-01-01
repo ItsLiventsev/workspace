@@ -71,6 +71,8 @@ export interface PageComment {
 export interface Page {
   id: string;
   title: string;
+  /** Тип страницы: `'board'` — доска (только канвас на всю страницу). */
+  kind?: 'board';
   /** Иконка страницы: эмодзи или `ico:<имя>` (встроенная SVG-иконка). */
   icon?: string;
   /** Цвет иконки страницы (hex), пусто — без цвета. */
