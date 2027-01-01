@@ -191,3 +191,20 @@ button {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ============================================================
+   Движение (motion v2): единая система анимаций приложения.
+   Длительности: instant → page; кривые: out / in-out / spring / snap.
+   ============================================================ */
+:root {
+  --motion-instant: 90ms;
+  --motion-fast: 150ms;
+  --motion-base: 220ms;
+  --motion-slow: 320ms;
+  --motion-page: 420ms;
+
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --motion-ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1);
+}

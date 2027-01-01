@@ -6805,3 +6805,574 @@
   width: 100%;
   height: auto;
 }
+
+/* ============================================================
+   MOTION V2 — единая система анимаций интерфейса.
+   Принципы: мгновенный отклик на нажатие, мягкие входы через out,
+   пружина для иконок/чипов/переключателей, направление из точки
+   появления (меню — сверху вниз, диалоги — снизу вверх, тосты — справа).
+   ============================================================ */
+
+@keyframes m-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes m-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-toast-out {
+  from {
+    opacity: 1;
+    transform: none;
+    max-height: 160px;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(18px) scale(0.96);
+    max-height: 0;
+  }
+}
+
+@keyframes m-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes m-theme-pop {
+  0% {
+    transform: scale(0.7) rotate(-28deg);
+  }
+  60% {
+    transform: scale(1.12) rotate(6deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes m-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes m-pulse-soft {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.78);
+  }
+}
+
+/* ——— Плавная прокрутка (для пользователей без reduced-motion) ——— */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ——— База: цвет, тень и отклик на нажатие у интерактивных элементов ——— */
+.btn,
+.sketch__btn,
+.editor__link,
+.template-chip,
+.side__link,
+.side__item,
+.sidebar__action,
+.sidebar__viewbtn,
+.sidebar__cta,
+.sidebar__collapse,
+.sidebar__template-card,
+.cloud-btn,
+.topbar__icon,
+.topbar__menu,
+.editor__icon,
+.dock__tab,
+.dock__close,
+.dock-filter__btn,
+.dock-link,
+.dock-outline__link,
+.tree__label,
+.tree__chev,
+.settings-nav__item,
+.settings-modal__close,
+.search__tag,
+.search__create,
+.search__hit,
+.search__heading-row,
+.palette__item,
+.ctx__item,
+.slash-menu__item,
+.table-block__btn,
+.props__del,
+.props__open,
+.props__chip-del,
+.props__add-btn,
+.tag__del,
+.toast__close,
+.accent-chip,
+.ai-action,
+.dialog__btn,
+.plugin-item {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out),
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    opacity var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-fast) var(--motion-ease-spring);
+}
+
+/* hover-подъём карточек (без reduced-motion) */
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar__template-card:hover,
+  .accent-chip:hover,
+  .plugin-item:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--hn-shadow-1);
+  }
+}
+
+/* Нажатие: компактные кнопки слегка сжимаются */
+.btn:not(:disabled):active,
+.sketch__btn:not(:disabled):active,
+.template-chip:active,
+.sidebar__action:active,
+.sidebar__viewbtn:active,
+.sidebar__cta:active,
+.cloud-btn:active,
+.dock-filter__btn:active,
+.search__tag:active,
+.search__create:active,
+.table-block__btn:not(:disabled):active,
+.props__add-btn:not(:disabled):active,
+.accent-chip:active,
+.ai-action:not(:disabled):active,
+.dialog__btn:not(:disabled):active,
+.editor__link:active {
+  transform: scale(0.965);
+}
+
+/* Нажатие: иконные кнопки — глубже */
+.topbar__icon:active,
+.topbar__menu:active,
+.editor__icon:active,
+.sidebar__collapse:active,
+.dock__close:active,
+.settings-modal__close:active,
+.toast__close:active,
+.props__del:active,
+.props__chip-del:active,
+.tag__del:active {
+  transform: scale(0.88);
+}
+
+/* Нажатие: широкие строки списков — мягкое «приседание» */
+.palette__item:active,
+.ctx__item:active,
+.slash-menu__item:active,
+.tree__label:active,
+.settings-nav__item:active,
+.search__hit:active,
+.search__heading-row:active,
+.dock-outline__link:active,
+.dock-link:active,
+.side__item:active,
+.sidebar__template-card:active:not(:hover) {
+  transform: scale(0.992);
+}
+
+/* ——— Иконки: микро-движение при наведении и нажатии ——— */
+.editor__icon svg,
+.topbar__icon svg,
+.topbar__menu svg,
+.sidebar__collapse svg,
+.dock__close svg,
+.settings-modal__close svg,
+.sketch__btn svg,
+.btn svg,
+.sidebar__action svg,
+.dock__tab svg,
+.tree__chev-icon,
+.slash-menu__icon {
+  transition:
+    transform var(--motion-fast) var(--motion-ease-spring),
+    opacity var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out);
+}
+
+.editor__icon:hover svg,
+.topbar__icon:hover svg,
+.topbar__menu:hover svg,
+.sketch__btn:hover:not(:disabled) svg,
+.btn:hover:not(:disabled) svg,
+.dock__tab:hover svg,
+.sidebar__action:hover svg {
+  transform: scale(1.1);
+}
+
+.editor__icon:active svg,
+.topbar__icon:active svg,
+.topbar__menu:active svg {
+  transform: scale(0.9);
+}
+
+/* Активная кнопка тулбара «подпрыгивает» при включении */
+.editor__icon.is-active svg {
+  animation: m-theme-pop 380ms var(--motion-ease-spring);
+}
+
+/* Индикаторы состояния: сохранение пульсирует, «Сохранено» мягко всплывает */
+.save-status[data-state='saving'] .save-status__dot {
+  animation: m-pulse-soft 1s var(--motion-ease-in-out) infinite;
+}
+
+.save-status[data-state='saved'] .save-status__dot {
+  animation: m-chip-in 260ms var(--motion-ease-spring);
+}
+
+[aria-busy='true'] svg,
+.is-busy svg,
+[data-state='syncing'] svg {
+  animation: m-spin 900ms linear infinite;
+}
+
+/* ——— Переключатель темы: ползунок едет с пружиной, иконка «подпрыгивает» ——— */
+.theme-switch__thumb {
+  transition: transform var(--motion-slow) var(--motion-ease-spring);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--hn-ink) 32%, transparent);
+}
+
+.theme-switch button svg {
+  transition:
+    transform var(--motion-base) var(--motion-ease-spring),
+    color var(--motion-fast) var(--motion-ease-out);
+}
+
+.theme-switch button[aria-pressed='true'] svg {
+  animation: m-theme-pop 460ms var(--motion-ease-spring);
+}
+
+.theme-switch button:hover svg {
+  transform: scale(1.12);
+}
+
+/* ——— Дерево страниц: шеврон и раскрытие веток ——— */
+.tree__chev-icon {
+  transition:
+    transform var(--motion-base) var(--motion-ease-spring),
+    color var(--motion-fast) var(--motion-ease-out);
+}
+
+.tree__chev:hover .tree__chev-icon {
+  color: var(--hn-ink);
+  transform: scale(1.15);
+}
+
+.tree__chev:hover .tree__chev-icon.is-open {
+  transform: rotate(90deg) scale(1.15);
+}
+
+.tree__list {
+  transform-origin: top left;
+  animation: m-fade-up 180ms var(--motion-ease-out) both;
+}
+
+.tree__node {
+  animation: m-fade-up 180ms var(--motion-ease-out) both;
+}
+
+/* ——— Поля ввода: плавная рамка и мягкое фокус-кольцо ——— */
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+textarea,
+select {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out),
+    background-color var(--motion-fast) var(--motion-ease-out);
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+textarea:focus,
+select:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent, var(--hn-ink)) 16%, transparent);
+}
+
+/* ——— Чипы и теги появляются с лёгким «щелчком» ——— */
+.tags .tag,
+.props__chip,
+.accent-chip,
+.dock-filter__btn {
+  animation: m-chip-in 200ms var(--motion-ease-spring) both;
+}
+
+/* ——— Оверлеи, диалоги, меню ——— */
+.search-backdrop,
+.ctx-backdrop {
+  animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.search:not(.dialog),
+.palette {
+  animation: m-pop-in var(--motion-base) var(--motion-ease-out) both;
+  transform-origin: 50% 0;
+}
+
+.ctx,
+.slash-panel,
+.comment-pop,
+.sel-toolbar {
+  animation: m-menu-in 180ms var(--motion-ease-out) both;
+  transform-origin: top left;
+}
+
+.slash-preview {
+  animation: m-fade var(--motion-fast) var(--motion-ease-out) both;
+}
+
+.slash-menu__item.is-active .slash-menu__icon,
+.slash-menu__item:hover .slash-menu__icon {
+  transform: scale(1.12);
+}
+
+.dialog,
+.settings-modal {
+  animation: m-dialog-in var(--motion-slow) var(--motion-ease-out) both;
+}
+
+/* ——— Панели и страницы ——— */
+.dock {
+  animation: m-slide-right var(--motion-slow) var(--motion-ease-out) both;
+}
+
+.dock-panel {
+  animation: m-fade-up 200ms var(--motion-ease-out) both;
+}
+
+.start,
+.editor {
+  animation: m-fade-up var(--motion-slow) var(--motion-ease-out) both;
+}
+
+.blocks .block {
+  animation: m-fade-up 200ms var(--motion-ease-out) both;
+}
+
+/* ——— Тосты: вход справа с пружиной, выход — плавное скольжение ——— */
+.toast {
+  animation: m-toast-in var(--motion-base) var(--motion-ease-spring) both;
+  transition:
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.toast:hover {
+  box-shadow:
+    var(--hn-shadow-2),
+    0 2px 10px rgba(22, 22, 22, 0.1);
+}
+
+.toast.is-leaving {
+  animation: m-toast-out 180ms var(--motion-ease-in-out) forwards;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ——— Таблицы и редактор: выделение, ручка протяжки, маркер блока ——— */
+.table-grid td {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-fast) var(--motion-ease-out),
+    outline-color var(--motion-fast) var(--motion-ease-out);
+}
+
+.table-grid__fill {
+  transition:
+    transform var(--motion-fast) var(--motion-ease-spring),
+    background-color var(--motion-fast) var(--motion-ease-out);
+}
+
+.table-grid__fill:hover {
+  transform: scale(1.28);
+}
+
+.table-grid__resize::after {
+  transition:
+    background var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-fast) var(--motion-ease-spring);
+}
+
+.table-grid__resize:hover::after {
+  transform: scaleY(1.2);
+}
+
+.block__handle {
+  transition:
+    opacity var(--motion-fast) var(--motion-ease-out),
+    color var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-fast) var(--motion-ease-spring);
+}
+
+.block:hover .block__handle {
+  transform: scale(1.08);
+}
+
+/* ——— View Transitions: согласованные тайминги и кривые ——— */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--motion-base);
+  animation-timing-function: var(--motion-ease-out);
+}
+
+::view-transition-old(main-view) {
+  animation: vt-out 180ms var(--motion-ease-in-out) both;
+}
+
+::view-transition-new(main-view) {
+  animation: vt-in 280ms var(--motion-ease-out) both;
+}
+
+/* ——— Reduced motion: убираем подъём/сжатие, оставляем мгновенное состояние ——— */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+
+  .btn:not(:disabled):active,
+  .sketch__btn:not(:disabled):active,
+  .template-chip:active,
+  .sidebar__action:active,
+  .sidebar__viewbtn:active,
+  .sidebar__cta:active,
+  .cloud-btn:active,
+  .dock-filter__btn:active,
+  .search__tag:active,
+  .search__create:active,
+  .table-block__btn:not(:disabled):active,
+  .props__add-btn:not(:disabled):active,
+  .accent-chip:active,
+  .ai-action:not(:disabled):active,
+  .dialog__btn:not(:disabled):active,
+  .editor__link:active,
+  .topbar__icon:active,
+  .topbar__menu:active,
+  .editor__icon:active,
+  .sidebar__collapse:active,
+  .dock__close:active,
+  .settings-modal__close:active,
+  .toast__close:active,
+  .props__del:active,
+  .props__chip-del:active,
+  .tag__del:active,
+  .palette__item:active,
+  .ctx__item:active,
+  .slash-menu__item:active,
+  .tree__label:active,
+  .settings-nav__item:active,
+  .search__hit:active,
+  .search__heading-row:active,
+  .dock-outline__link:active,
+  .dock-link:active,
+  .side__item:active,
+  .sidebar__template-card:active,
+  .sidebar__template-card:hover,
+  .accent-chip:hover,
+  .plugin-item:hover,
+  .editor__icon:hover svg,
+  .topbar__icon:hover svg,
+  .topbar__menu:hover svg,
+  .sketch__btn:hover:not(:disabled) svg,
+  .btn:hover:not(:disabled) svg,
+  .dock__tab:hover svg,
+  .sidebar__action:hover svg,
+  .tree__chev:hover .tree__chev-icon,
+  .slash-menu__item.is-active .slash-menu__icon,
+  .slash-menu__item:hover .slash-menu__icon,
+  .theme-switch button:hover svg,
+  .table-grid__fill:hover,
+  .block:hover .block__handle {
+    transform: none !important;
+  }
+
+  .toast.is-leaving {
+    animation: none !important;
+  }
+}
