@@ -5,6 +5,7 @@
 // Архивацию в ZIP выполняет CI/пользователь вручную.
 
 import { access, cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,11 +16,28 @@ const platform = process.platform;
 const arch = process.arch;
 const platformLabel = platform === 'win32' ? 'win' : platform === 'darwin' ? 'mac' : platform;
 
-const electronDist = path.join(ROOT, 'node_modules', 'electron', 'dist');
+const electronDir = path.join(ROOT, 'node_modules', 'electron');
+const electronDist = path.join(electronDir, 'dist');
 try {
   await access(electronDist);
 } catch {
-  throw new Error('Electron не установлен: выполните npm install перед упаковкой');
+  // Electron 45+ не скачивает бинарник в postinstall — запускаем установщик явно.
+  const installer = path.join(electronDir, 'install.js');
+  try {
+    await access(installer);
+  } catch {
+    throw new Error('Electron не установлен: выполните npm install перед упаковкой');
+  }
+  console.log('Бинарник Electron не найден — загружаю...');
+  const result = spawnSync(process.execPath, [installer], { cwd: electronDir, stdio: 'inherit' });
+  if (result.status !== 0) {
+    throw new Error('Не удалось загрузить бинарник Electron: запустите npx install-electron');
+  }
+  try {
+    await access(electronDist);
+  } catch {
+    throw new Error('Electron установлен не полностью: отсутствует node_modules/electron/dist');
+  }
 }
 
 const outRoot = path.join(ROOT, 'out');
