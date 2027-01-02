@@ -54,8 +54,6 @@ import { Dialog, type DialogOptions } from './components/Dialog';
 import { useModal } from './components/Modal';
 import { startViewTransitionSafe } from './core/motion';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
-import { LockScreen } from './components/LockScreen';
-import { PrivacySettings } from './components/PrivacySettings';
 import { Toasts } from './components/Toasts';
 import { createToastStore, type ToastKind, type ToastStore } from './core/toasts';
 import { serializePage } from './core/md';
@@ -185,6 +183,17 @@ import { Topbar } from './components/app/Topbar';
 import { GraphOverlay, MoveDialog } from './components/app/overlays';
 import { buildPageContextItems } from './components/app/pageMenu';
 import { createLayoutControls, usePrefsPersistence } from './components/app/layout';
+import { useVaultMount } from './components/app/mount';
+import { useAppHandlers, useNotifications } from './components/app/wiring';
+import {
+  useCommentDeepLink,
+  useTabRestore,
+  useTabTitleSync,
+} from './components/app/lifecycle';
+import { computeBreadcrumbs, createAppPalette, findSplitPage } from './components/app/appPalette';
+import { LockGate } from './components/app/LockGate';
+import { PrivacyPanel, buildSettingsSave } from './components/app/PrivacyPanel';
+import { AppDialogs } from './components/app/dialogs';
 import {
   useAutoLock,
   useLayoutCssVars,
@@ -199,12 +208,6 @@ import {
 import { createNavigation } from './components/app/navigation';
 import { createPageActions } from './components/app/pageActions';
 import { createRunSync, useAutoSync } from './components/app/sync';
-import {
-  createMenuActionHandler,
-  createShareHandler,
-  createVaultChangedHandler,
-  type AppHandlersDeps,
-} from './components/app/handlers';
 
 export function App() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme);
@@ -255,7 +258,6 @@ export function App() {
   const [reminders, setReminders] = useState<Reminder[]>(() =>
     loadReminders(getBrowserStorage()),
   );
-  const [watchLog, setWatchLog] = useState<FileChangeEvent[]>([]);
   const [whatsNew, setWhatsNew] = useState<{ version: string; notes?: string } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
@@ -372,9 +374,6 @@ export function App() {
     setDockWidth,
   });
 
-  const menuActionRef = useRef<(action: string, payload?: unknown) => void>(() => {});
-  const vaultChangedRef = useRef<(ev: VaultChangeEvent) => void>(() => {});
-
   /** Применяет новое состояние вкладок и сохраняет его в localStorage. */
   const applyTabs = (next: TabsState) => {
     const prev = tabsStateRef.current;
@@ -401,11 +400,7 @@ export function App() {
     dockOpen,
     dockTab,
   });
-  const toastStoreRef = useRef<ToastStore | null>(null);
-  if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
-  const notify = (text: string, kind: ToastKind = 'info') => {
-    toastStoreRef.current?.push(text, { kind });
-  };
+  const { toastStore, notify } = useNotifications();
 
   const {
     registryRef,
@@ -421,7 +416,6 @@ export function App() {
     info: SyncConflictInfo;
     resolve: (answer: SyncConflictAnswer) => void;
   } | null>(null);
-  const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
 
   const updateTrash = (next: TrashEntry[]) => {
     setTrashEntries(next);
@@ -449,60 +443,6 @@ export function App() {
     resolve?.(value === null ? null : { value, input: inputValue });
   };
 
-  useEffect(() => {
-    let alive = true;
-    let offVault: (() => void) | undefined;
-    let offMenu: (() => void) | undefined;
-    let apiRef: ReturnType<typeof desktopApi> = null;
-    (async () => {
-      const api = desktopApi();
-      apiRef = api;
-      if (api) {
-        try {
-          let root = localStorage.getItem('itsnotes.vaultRoot');
-          if (!root) {
-            root = await api.chooseFolder();
-            if (root) localStorage.setItem('itsnotes.vaultRoot', root);
-          }
-          if (root) {
-            storeRef.current = new FolderStore(root, api);
-            await api.watchVault?.(root);
-          }
-        } catch {
-          /* остаёмся на localStorage */
-        }
-        offVault = api.onVaultChanged?.((raw) => {
-          if (!alive) return;
-          vaultChangedRef.current(normalizeVaultEvent(raw));
-        });
-        offMenu = api.onMenuAction?.((action, payload) => {
-          if (alive) menuActionRef.current(action, payload);
-        });
-      }
-      const store = storeRef.current!;
-      let list = await store.listPages();
-      if (alive && list.length === 0) {
-        const saved = await store.savePage(makeDemoPage());
-        list = [saved];
-      }
-      if (alive) setPages(list);
-      try {
-        const bases = baseFilesFromDump(await store.dump());
-        if (alive) setBaseFiles(bases);
-      } catch {
-        /* vault может не отдавать .base-файлы */
-      }
-      if (alive) await loadPlugins2();
-    })();
-    return () => {
-      alive = false;
-      offVault?.();
-      offMenu?.();
-      apiRef?.watchVault?.(null);
-      plugin2LoaderRef.current?.dispose();
-    };
-  }, []);
-
   useSystemDark(setSystemDark);
   useThemeEffects(mode, systemDark, settings);
   // Приватность: сохраняем конфиг app-lock и следим за бездействием.
@@ -512,8 +452,6 @@ export function App() {
   // «Что нового»: при первом запуске просто запоминаем версию, после обновления — показываем диалог.
   useWhatsNew(setWhatsNew, settingsRef, setSettings);
   useAutoLock(lockConfig, setLockState);
-  // Android: шаринг текста в новую заметку.
-  useShareSubscription(shareHandlerRef);
   useLayoutCssVars(appRef, {
     sidebarWidth,
     dockWidth,
@@ -862,7 +800,7 @@ export function App() {
   });
 
   // Обработчики Electron: меню, watcher, Android share (через ref, чтобы не пересоздавать подписки).
-  const appHandlerDeps: AppHandlersDeps = {
+  const { menuActionRef, vaultChangedRef, shareHandlerRef, watchLog } = useAppHandlers({
     storeRef,
     settingsRef,
     tabsStateRef,
@@ -875,7 +813,6 @@ export function App() {
     setZenMode,
     setGraphOpen,
     setHelpOpen,
-    setWatchLog,
     notify,
     openNew,
     openSearch,
@@ -888,19 +825,21 @@ export function App() {
     loadPlugins2,
     openPage,
     runSync,
-  };
-  menuActionRef.current = createMenuActionHandler(appHandlerDeps);
-  vaultChangedRef.current = createVaultChangedHandler(appHandlerDeps);
-  shareHandlerRef.current = createShareHandler(appHandlerDeps);
+  });
 
-  const splitPage = (() => {
-    if (view !== 'editor' || !tabsState.splitKey) return null;
-    return (
-      pages.find(
-        (p) => keyOf(p) === tabsState.splitKey || p.id === tabsState.splitKey,
-      ) ?? null
-    );
-  })();
+  useVaultMount({
+    storeRef,
+    vaultChangedRef,
+    menuActionRef,
+    plugin2LoaderRef,
+    setPages,
+    setBaseFiles,
+    loadPlugins2,
+  });
+  // Android: шаринг текста в новую заметку.
+  useShareSubscription(shareHandlerRef);
+
+  const splitPage = findSplitPage(view, pages, tabsState.splitKey);
   const splitHtml = useMemo(
     () => (splitPage ? renderPageHtml(splitPage, { pages, baseFiles }) : ''),
     [splitPage, pages, baseFiles],
@@ -909,31 +848,12 @@ export function App() {
   const locked = isLockConfigured(lockConfig) && !isUnlocked(lockState);
   if (locked) {
     return (
-      <div class="app" data-locked="true">
-        <LockScreen
-          config={lockConfig}
-          state={lockState}
-          onChange={setLockState}
-          onUnlocked={({ state }) => setLockState(state)}
-          onReset={() => {
-            setLockConfig(normalizeAppLockConfig({ enabled: false }));
-            setLockState(createAppLockState());
-          }}
-          biometricAvailable={lockConfig.biometric && isWebAuthnAvailable()}
-          onBiometric={async () => {
-            try {
-              if (typeof navigator === 'undefined' || !navigator.credentials) return false;
-              const publicKey = buildWebAuthnRequestOptions(
-                location.hostname || 'itsnotes.local',
-              ) as unknown as PublicKeyCredentialRequestOptions;
-              const cred = await navigator.credentials.get({ publicKey });
-              return !!cred;
-            } catch {
-              return false;
-            }
-          }}
-        />
-      </div>
+      <LockGate
+        config={lockConfig}
+        state={lockState}
+        setLockState={setLockState}
+        setLockConfig={setLockConfig}
+      />
     );
   }
 
@@ -1199,16 +1119,16 @@ export function App() {
         )}
       </div>
 
-      <SearchDialog
+      <AppDialogs
         pages={pages}
-        open={searchOpen}
-        initialTag={searchTag}
+        searchOpen={searchOpen}
+        searchTag={searchTag}
         frecency={frecency}
-        onClose={() => {
+        onSearchClose={() => {
           setSearchOpen(false);
           setSearchTag(undefined);
         }}
-        onOpen={(p, blockId) => {
+        onSearchOpen={(p, blockId) => {
           openPage(p);
           if (blockId) {
             window.setTimeout(() => {
@@ -1219,7 +1139,7 @@ export function App() {
             }, 140);
           }
         }}
-        onCreate={(title) => {
+        onSearchCreate={(title) => {
           const now = new Date().toISOString();
           const p = createPage(title.trim() || tr("Без названия"));
           p.created = now;
@@ -1233,46 +1153,27 @@ export function App() {
           setSearchTag(undefined);
           setPaletteOpen(true);
         }}
-      />
-      <HistoryDialog
-        open={historyOpen}
+        historyOpen={historyOpen}
         fileName={doc.page.fileName}
         currentMd={serializePage(doc.page)}
-        onClose={() => setHistoryOpen(false)}
-        onRestore={restoreSnapshot}
-      />
-      <SettingsDialog
-        open={settingsOpen}
+        onHistoryClose={() => setHistoryOpen(false)}
+        onRestoreSnapshot={restoreSnapshot}
+        settingsOpen={settingsOpen}
         settings={settings}
-        onClose={() => setSettingsOpen(false)}
-        onSave={(s) => {
-          const store = getSecretStore();
-          const nextSettings: AppSettings = {
-            ...s,
-            webdavPassRef: s.webdavPass ? SECRET_REFS.webdavPassword : '',
-            aiApiKeyRef: s.ai.apiKey ? SECRET_REFS.aiApiKey : '',
-            layout: {
-              ...s.layout,
-              sidebarWidth,
-              dockWidth,
-              sidebarCollapsedWidth,
-            },
-          };
-          const languageChanged = nextSettings.general.language !== settings.general.language;
-          setSettings(nextSettings);
-          settingsRef.current = nextSettings;
-          setTabsVisible(nextSettings.general.showTabs !== false);
-          void saveSecretsToStore(store, nextSettings);
-          saveSettings(nextSettings);
-          // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
-          applyAppearance(nextSettings.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
-          if (languageChanged) {
-            // модульные подписи и tr-строки перечитываются при загрузке — перезагружаем после смены языка
-            window.location.reload();
-            return;
-          }
-          notify(tr("Настройки сохранены"), 'success');
-        }}
+        onSettingsClose={() => setSettingsOpen(false)}
+        onSettingsSave={buildSettingsSave({
+          getSecretStore,
+          settings,
+          settingsRef,
+          sidebarWidth,
+          dockWidth,
+          sidebarCollapsedWidth,
+          mode,
+          systemDark,
+          setSettings,
+          setTabsVisible,
+          notify,
+        })}
         onSync={runSync}
         plugins={registryRef.current ? registryRef.current.list() : []}
         onTogglePlugin={togglePlugin}
@@ -1284,116 +1185,42 @@ export function App() {
         plugins2Busy={plugins2Busy}
         watchLog={watchLog}
         privacyPanel={
-          <PrivacySettings
-            config={lockConfig}
-            webAuthnAvailable={isWebAuthnAvailable()}
-            onEnabledChange={(enabled) =>
-              setLockConfig((c) => normalizeAppLockConfig({ ...c, enabled }))
-            }
-            onPinChange={async (pin) => {
-              const next = await createAppLockConfig(pin, {
-                timeoutMs: lockConfig.timeoutMs,
-                maxAttempts: lockConfig.maxAttempts,
-                biometric: lockConfig.biometric,
-              });
-              setLockConfig((c) =>
-                normalizeAppLockConfig({
-                  ...next,
-                  enabled: true,
-                  panicPinHash: c.panicPinHash,
-                }),
-              );
-              setLockState(initialAppLockState(next));
-              return true;
-            }}
-            onPinClear={() => {
-              setLockConfig((c) =>
-                normalizeAppLockConfig({ ...c, enabled: false, pinHash: '' }),
-              );
-              setLockState(createAppLockState());
-            }}
-            onTimeoutChange={(timeoutMs) =>
-              setLockConfig((c) => normalizeAppLockConfig({ ...c, timeoutMs }))
-            }
-            onMaxAttemptsChange={(maxAttempts) =>
-              setLockConfig((c) => normalizeAppLockConfig({ ...c, maxAttempts }))
-            }
-            onBiometricChange={(biometric) =>
-              setLockConfig((c) => normalizeAppLockConfig({ ...c, biometric }))
-            }
-            onPanicPinChange={async (pin) => {
-              const next = await setPanicPin(lockConfig, pin);
-              setLockConfig(next);
-              return true;
-            }}
-            onEncryptedBackup={async (passphrase) => {
-              const files = await storeRef.current!.dump();
-              const env = await encryptVaultBackup(files, passphrase);
-              downloadText(env, 'itsnotes-backup.itsenc', 'text/plain;charset=utf-8');
-              return tr("Шифрованный бэкап скачан");
-            }}
+          <PrivacyPanel
+            lockConfig={lockConfig}
+            setLockConfig={setLockConfig}
+            setLockState={setLockState}
+            dumpFiles={() => storeRef.current!.dump()}
           />
         }
-      />
-
-      <CommandPalette
-        open={paletteOpen}
-        commands={paletteCommands}
-        onClose={() => setPaletteOpen(false)}
-      />
-
-      <WebClipDialog
-        open={webClipOpen}
-        onClose={() => setWebClipOpen(false)}
-        onImport={importClippedPage}
-      />
-      <PublishDialog
-        open={publishOpen}
-        pages={pages}
-        onClose={() => setPublishOpen(false)}
-      />
-      <GitExportDialog
-        open={gitExportOpen}
-        pages={pages}
-        onClose={() => setGitExportOpen(false)}
-      />
-      <ToolsDialog
-        open={toolsOpen}
-        initialTab={toolsInitialTab}
-        onClose={() => setToolsOpen(false)}
-        pages={pages}
+        paletteOpen={paletteOpen}
+        paletteCommands={paletteCommands}
+        onPaletteClose={() => setPaletteOpen(false)}
+        webClipOpen={webClipOpen}
+        onWebClipClose={() => setWebClipOpen(false)}
+        onImportClipped={importClippedPage}
+        publishOpen={publishOpen}
+        onPublishClose={() => setPublishOpen(false)}
+        gitExportOpen={gitExportOpen}
+        onGitExportClose={() => setGitExportOpen(false)}
+        toolsOpen={toolsOpen}
+        toolsInitialTab={toolsInitialTab}
+        onToolsClose={() => setToolsOpen(false)}
         currentPage={view === 'editor' ? doc.page : null}
-        trash={trashEntries}
+        trashEntries={trashEntries}
         reminders={reminders}
         onTrashChange={updateTrash}
         onRemindersChange={updateReminders}
         onCreatePage={createPageFromUi}
-        onOpenPage={openPageById}
-        onToast={notify}
-      />
-      <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
-      <WhatsNewDialog
-        open={!!whatsNew}
-        version={whatsNew?.version ?? ''}
-        notes={whatsNew?.notes}
-        onClose={() => setWhatsNew(null)}
-      />
-
-      <Dialog open={dialogState !== null} options={dialogState} onClose={closeDialog} />
-
-      <SyncConflictDialog
-        open={syncConflict !== null}
-        info={syncConflict?.info ?? null}
-        onResolve={(decision) => {
-          const pending = syncConflict;
-          setSyncConflict(null);
-          pending?.resolve(decision);
-        }}
-        onCancel={() => {
-          const pending = syncConflict;
-          setSyncConflict(null);
-          pending?.resolve('local');
-        }}
+        onOpenPageById={openPageById}
+        notify={notify}
+        helpOpen={helpOpen}
+        onHelpClose={() => setHelpOpen(false)}
+        whatsNew={whatsNew}
+        onWhatsNewClose={() => setWhatsNew(null)}
+        dialogState={dialogState}
+        onDialogClose={closeDialog}
+        syncConflict={syncConflict}
+        setSyncConflict={setSyncConflict}
       />
 
       {graphOpen && (
@@ -1407,7 +1234,7 @@ export function App() {
         />
       )}
 
-      <Toasts store={toastStoreRef.current} />
+      <Toasts store={toastStore} />
 
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}
 
