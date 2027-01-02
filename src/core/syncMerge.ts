@@ -1,4 +1,5 @@
 import { threeWayMerge, type MergeConflict } from './threeWayMerge';
+import { crdtMergeText, hasConcurrentOverlap } from './crdtMerge';
 import { readJsonStorage, writeJsonStorage } from './jsonStorage';
 
 /**
@@ -97,12 +98,22 @@ export function saveSyncBases(bases: SyncBases): void {
 
 /**
  * Трёхстороннее слияние для синхронизации:
- * - base есть: threeWayMerge(base, local, remote); clean → 'merged', иначе 'conflict' с маркерами;
+ * - base есть, правки не пересекаются: CRDT-слой (crdtMergeText на Yjs) → 'merged'
+ *   с CRDT-текстом; при ошибке CRDT — fallback на threeWayMerge;
+ * - base есть, правки пересекаются: threeWayMerge → 'conflict' с маркерами;
  * - base нет: 'no-base' (нужен выбор пользователя, как раньше).
  */
 export function mergeSyncContents(input: SyncMergeInput): SyncMergeOutcome {
   if (input.base === undefined || input.base === null) {
     return { status: 'no-base', text: input.local, conflicts: [], clean: false };
+  }
+  try {
+    if (!hasConcurrentOverlap(input.base, input.local, input.remote)) {
+      const merged = crdtMergeText(input.base, input.local, input.remote);
+      return { status: 'merged', text: merged.text, conflicts: [], clean: true };
+    }
+  } catch {
+    // Ошибка CRDT-слоя — откатываемся на прежний threeWayMerge.
   }
   const res = threeWayMerge(input.base, input.local, input.remote);
   if (res.clean) {

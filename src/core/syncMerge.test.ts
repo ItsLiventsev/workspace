@@ -282,4 +282,50 @@ describe('syncMerge: mergeSyncContents', () => {
     const outcome = mergeSyncContents({ base, local: base, remote: base });
     expect(outcome).toEqual({ status: 'merged', text: base, conflicts: [], clean: true });
   });
+
+  it('CRDT-слой: непересекающиеся правки в нескольких местах дают merged и корректный текст', () => {
+    const base = 'l1\nl2\nl3\nl4\nl5';
+    const outcome = mergeSyncContents({
+      base,
+      local: 'L1\nl2\nl3\nl4\nL5',
+      remote: 'l1\nl2\nR3\nl4\nl5',
+    });
+    expect(outcome.status).toBe('merged');
+    expect(outcome.clean).toBe(true);
+    expect(outcome.conflicts).toEqual([]);
+    expect(outcome.text).toBe('L1\nl2\nR3\nl4\nL5');
+    expect(outcome.text).not.toContain('<<<<<<<');
+  });
+
+  it('CRDT-слой: непересекающиеся вставка и удаление строк', () => {
+    const outcome = mergeSyncContents({
+      base: 'a\nb\nc\nd',
+      local: 'a\nc\nd',
+      remote: 'new\na\nb\nc\nd',
+    });
+    expect(outcome.status).toBe('merged');
+    expect(outcome.text).toBe('new\na\nc\nd');
+  });
+
+  it('CRDT-слой: CRLF сохраняется при чистых правках с обеих сторон', () => {
+    const outcome = mergeSyncContents({
+      base: 'a\r\nb\r\nc',
+      local: 'A\r\nb\r\nc',
+      remote: 'a\r\nb\r\nC',
+    });
+    expect(outcome.status).toBe('merged');
+    expect(outcome.text).toBe('A\r\nb\r\nC');
+  });
+
+  it('пересечение на границе вставки даёт conflict с маркерами', () => {
+    const outcome = mergeSyncContents({
+      base: 'a\nb\nc',
+      local: 'a\nb\nc\nextra',
+      remote: 'a\nb\nC',
+    });
+    expect(outcome.status).toBe('conflict');
+    expect(outcome.clean).toBe(false);
+    expect(outcome.text).toContain('<<<<<<< local');
+    expect(outcome.text).toContain('>>>>>>> remote');
+  });
 });
