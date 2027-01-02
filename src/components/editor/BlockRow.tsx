@@ -17,9 +17,10 @@ import {
 } from '../../core/db2ui';
 import { renderBaseEmbedHtml } from '../../core/baseEmbed';
 import { collectRelatedTables } from '../../core/dbLinks';
-import { DatabaseBlock } from '../DatabaseBlock';
-import { MermaidBlock } from '../MermaidBlock';
-import { TableBlock } from '../TableBlock';
+import type { DatabaseBlockProps } from '../DatabaseBlock';
+import type { MermaidBlockProps } from '../MermaidBlock';
+import type { TableBlockProps } from '../TableBlock';
+import { lazyWhen } from '../Lazy';
 import { Icon } from '../Icon';
 import { EMBED_FULL_RE, findPageByTitle } from '../../core/wiki';
 import { buildPageVars } from '../../core/live';
@@ -32,7 +33,24 @@ import { SlashMenu } from './SlashMenu';
 import {
   ChildrenBlock, ColumnsBlock, MathBlock, MediaBlock, MetricBlock, TagsBlock, ToggleBlock,
 } from './blockViews';
-import { SketchCanvas } from '../SketchCanvas';
+import type { SketchCanvasProps } from '../SketchCanvas';
+
+const DatabaseBlock = lazyWhen<DatabaseBlockProps>(
+  () => import('../DatabaseBlock'),
+  'DatabaseBlock',
+);
+const MermaidBlock = lazyWhen<MermaidBlockProps>(
+  () => import('../MermaidBlock'),
+  'MermaidBlock',
+);
+const TableBlock = lazyWhen<TableBlockProps>(
+  () => import('../TableBlock'),
+  'TableBlock',
+);
+const SketchCanvas = lazyWhen<SketchCanvasProps>(
+  () => import('../SketchCanvas'),
+  'SketchCanvas',
+);
 
 export function headingLevel(t: BlockType): number {
   return t === 'h1' ? 1 : t === 'h2' ? 2 : t === 'h3' ? 3 : 0;

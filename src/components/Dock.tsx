@@ -28,11 +28,14 @@ import {
   type PropType,
 } from '../core/props';
 import type { AiSettings } from '../core/ai';
-import { AiPanel } from './AiPanel';
+import type { AiPanelProps } from './AiPanel';
 import { ConfirmDialog } from './ConfirmDialog';
+import { lazyWhen } from './Lazy';
 import { Icon, type IconName } from './Icon';
 import { PageIconView } from './PageIcon';
 import { tagColorClass } from '../core/tagColor';
+
+const AiPanel = lazyWhen<AiPanelProps>(() => import('./AiPanel'), 'AiPanel');
 
 export type DockTab = 'comments' | 'outline' | 'links' | 'props' | 'ai';
 

@@ -2,7 +2,10 @@ import type { JSX } from 'preact';
 import { tr } from '../../core/i18n';
 import type { Page } from '../../core/types';
 import { keyOf } from '../../core/pages';
-import { GraphView } from '../GraphView';
+import type { GraphViewProps } from '../GraphView';
+import { lazyWhen } from '../Lazy';
+
+const GraphView = lazyWhen<GraphViewProps>(() => import('../GraphView'), 'GraphView');
 
 export interface GraphOverlayProps {
   pages: Page[];

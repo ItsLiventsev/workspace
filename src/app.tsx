@@ -22,11 +22,11 @@ import {
 import { loadFrecency, loadRecent } from './core/recent';
 import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
-import { BoardPage } from './components/BoardPage';
+import type { BoardPageProps } from './components/BoardPage';
 import { Sidebar } from './components/Sidebar';
 import { ContextMenu, type CtxItem } from './components/ContextMenu';
 import { PageIconPicker } from './components/PageIconPicker';
-import { lazyNamedWhenOpen } from './components/Lazy';
+import { lazyNamedWhenOpen, lazyWhen } from './components/Lazy';
 import type { SearchDialogProps } from './components/SearchDialog';
 import type { HistoryDialogProps } from './components/HistoryDialog';
 import type { SettingsDialogProps } from './components/SettingsDialog';
@@ -45,7 +45,7 @@ const SettingsDialog = lazyNamedWhenOpen<SettingsDialogProps>(
   'SettingsDialog',
 );
 import { Resizer } from './components/Resizer';
-import { Dock, type DockTab } from './components/Dock';
+import type { DockProps, DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { TabsBar } from './components/TabsBar';
 import { HelpDialog } from './components/HelpDialog';
@@ -147,6 +147,14 @@ import { GitExportDialog } from './components/GitExportDialog';
 const ToolsDialog = lazyNamedWhenOpen<ToolsDialogProps>(
   () => import('./components/ToolsDialog'),
   'ToolsDialog',
+);
+const BoardPage = lazyWhen<BoardPageProps>(
+  () => import('./components/BoardPage'),
+  'BoardPage',
+);
+const Dock = lazyWhen<DockProps>(
+  () => import('./components/Dock'),
+  'Dock',
 );
 import type { TrashEntry } from './core/trash';
 import type { Reminder } from './core/reminders';
