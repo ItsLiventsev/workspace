@@ -166,15 +166,10 @@ export class LocalStore implements Store {
   }
 }
 
-export function createLocalStore(): Store {
-  return new LocalStore();
-}
-
 // ——— Демо-страница (создаётся при первом запуске, пока стор пуст) ———
 
-export const DEMO_TITLE = tr("Добро пожаловать в itsnotes");
-
-export function demoMarkdown(): string {
+/** Markdown демо-страницы (используется только внутри makeDemoPage). */
+function demoMarkdown(): string {
   return [
     '---',
     tr("title: \"Добро пожаловать в itsnotes\""),

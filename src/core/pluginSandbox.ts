@@ -16,6 +16,12 @@ import { tr } from './i18n';
  */
 
 import type { Plugin2Manifest, PluginPermission } from './plugins2';
+import {
+  PLUGIN_ID_RE,
+  parsePluginManifestInput,
+  validatePluginId,
+  validatePluginVersion,
+} from './pluginManifest';
 
 /** Права песочницы. Строки с двоеточием — канонический формат. */
 export type SandboxPermission = 'vault:read' | 'vault:write' | 'ui' | 'network';
@@ -47,8 +53,6 @@ const PERMISSION_ALIASES: Readonly<Record<string, SandboxPermission>> = Object.f
 /** Ключи, через которые возможна prototype pollution. */
 const FORBIDDEN_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
-const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
-const VERSION_RE = /^\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]+)?$/;
 const REQUEST_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 const METHOD_NAME_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 
@@ -321,33 +325,13 @@ export function permissionsFromPluginManifest(
  */
 export function normalizeSandboxManifest(raw: unknown): NormalizeSandboxManifestResult {
   const errors: string[] = [];
-  let value: unknown = raw;
-
-  if (typeof value === 'string') {
-    const text = value.replace(/^\uFEFF/, '').trim();
-    if (!text) return { errors: [tr("Манифест плагина пуст.")] };
-    try {
-      value = JSON.parse(text);
-    } catch (e) {
-      return {
-        errors: [
-          tr("Манифест плагина: некорректный JSON — {0}", e instanceof Error ? e.message : String(e)),
-        ],
-      };
-    }
-  }
-
-  const o = asRecord(value);
-  if (!o) return { errors: [tr("Манифест плагина должен быть объектом.")] };
+  const parsedInput = parsePluginManifestInput(raw);
+  if (!parsedInput.record) return { errors: parsedInput.errors };
+  const o = parsedInput.record;
 
   const id = typeof o.id === 'string' ? o.id.trim() : '';
-  if (!id) {
-    errors.push(tr("Идентификатор плагина (id) не может быть пустым."));
-  } else if (!PLUGIN_ID_RE.test(id)) {
-    errors.push(
-      tr("Некорректный id плагина «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.", id),
-    );
-  }
+  const idError = validatePluginId(id);
+  if (idError) errors.push(idError);
 
   let name = typeof o.name === 'string' ? o.name.trim() : '';
   if (!name && id) name = id;
@@ -358,8 +342,9 @@ export function normalizeSandboxManifest(raw: unknown): NormalizeSandboxManifest
       errors.push(tr("Поле version манифеста должно быть непустой строкой."));
     } else {
       const candidate = o.version.trim();
-      if (!VERSION_RE.test(candidate)) {
-        errors.push(tr("Некорректная версия плагина «{0}»: ожидается формат вида 1.0.0.", candidate));
+      const versionError = validatePluginVersion(candidate);
+      if (versionError) {
+        errors.push(versionError);
       } else {
         version = candidate;
       }

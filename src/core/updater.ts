@@ -12,9 +12,8 @@ export type UpdateChannel = 'stable' | 'beta' | 'nightly';
 export const UPDATE_CHANNELS: readonly UpdateChannel[] = ['stable', 'beta', 'nightly'];
 export const DEFAULT_UPDATE_CHANNEL: UpdateChannel = 'stable';
 
-export const GITHUB_REPO = 'ItsLiventsev/workspace';
-export const GITHUB_API_BASE = `https://api.github.com/repos/${GITHUB_REPO}`;
-export const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_REPO}/releases`;
+const GITHUB_REPO = 'ItsLiventsev/workspace';
+const GITHUB_API_BASE = `https://api.github.com/repos/${GITHUB_REPO}`;
 
 /** Версия-заглушка для веба/тестов; в Electron актуальную версию даёт main через IPC. */
 export const FALLBACK_APP_VERSION = '0.1.0';

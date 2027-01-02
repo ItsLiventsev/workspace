@@ -18,15 +18,10 @@ import {
 import { parseColumns } from './columns';
 import { collectTagIndex } from './tagSync';
 import { highlightCode, normalizeLang } from './highlight';
+import { escapeHtml } from './escape';
 
-/** Экранирует HTML-спецсимволы. */
-export function escapeHtml(s: string): string {
-  return (s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+/** Экранирует HTML-спецсимволы — реэкспорт общего util `escape.ts`. */
+export { escapeHtml };
 
 /** Пропускает только безопасные URL (http(s), mailto). */
 function safeUrl(url: string): string | null {
@@ -313,7 +308,7 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
   }
 }
 
-export interface RenderPageOptions {
+interface RenderPageOptions {
   /** Все страницы — нужны для встраиваний ![[Страница]] (наследование содержимого). */
   pages?: Page[];
   /** Sidecar-файлы `.base` (путь/имя → JSON) для встраиваний `![[Имя.base#View]]`. */

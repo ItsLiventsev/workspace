@@ -1380,7 +1380,7 @@ export interface FormulaSuggestion {
 }
 
 /** Статический справочник формул для автодополнения. */
-export const FORMULA_SUGGESTIONS: readonly FormulaSuggestion[] = [
+const FORMULA_SUGGESTIONS: readonly FormulaSuggestion[] = [
   { text: 'note.title', description: tr("Заголовок записи"), kind: 'note' },
   { text: 'note.id', description: tr("Идентификатор записи"), kind: 'note' },
   { text: 'note.status', description: tr("Значение свойства «Статус» (пример)"), kind: 'note' },
@@ -1732,7 +1732,7 @@ function looksLikeDate(v: string): boolean {
 }
 
 /** Определяет тип колонки по набору непустых значений. */
-export function inferCsvColumnType(values: string[]): CsvColType {
+function inferCsvColumnType(values: string[]): CsvColType {
   const nonEmpty = values.map((v) => (v ?? '').trim()).filter((v) => v !== '');
   if (nonEmpty.length === 0) return 'text';
   if (nonEmpty.every((v) => CHECKBOX_ALL.has(v.toLowerCase()))) return 'checkbox';
@@ -1825,12 +1825,6 @@ function csvEscape(value: string, delimiter: string): string {
     return `"${value.replace(/"/g, '""')}"`;
   }
   return value;
-}
-
-/** Экранирует значение и превращает его в строку CSV. */
-export function csvEscapeValue(value: unknown, delimiter = ','): string {
-  const text = cellToText(value);
-  return csvEscape(text, delimiter || ',');
 }
 
 /** Экспортирует колонки и строки в CSV; учитывает скрытые колонки и порядок visible. */

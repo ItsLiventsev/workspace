@@ -3,6 +3,8 @@ import type { AppSettings } from './settings';
 import type { Store } from './store';
 import { basicAuth, davUrl, webdavPut, type FetchLike } from './webdav';
 import type { MergeConflict } from './merge3';
+import { hashContent } from './hash';
+import { readJsonStorage, writeJsonStorage } from './jsonStorage';
 import {
   loadSyncBases,
   mergeSyncContents,
@@ -75,29 +77,17 @@ export interface SyncSummary {
 const STATE_KEY = 'itsnotes.webdav.state';
 
 export function loadSyncState(): SyncState {
-  try {
-    const raw = localStorage.getItem(STATE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as SyncState) : {};
-  } catch {
-    return {};
-  }
+  const parsed = readJsonStorage(STATE_KEY);
+  return parsed && typeof parsed === 'object' ? (parsed as SyncState) : {};
 }
 
 export function saveSyncState(s: SyncState): void {
-  try {
-    localStorage.setItem(STATE_KEY, JSON.stringify(s));
-  } catch {
-    /* переполнение localStorage — игнорируем */
-  }
+  // Переполнение localStorage — игнорируем (writeJsonStorage вернёт false).
+  writeJsonStorage(STATE_KEY, s);
 }
 
-export function hashText(s: string): string {
-  let h = 5381;
-  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
-  return h.toString(16);
-}
+/** Хэш содержимого (djb2, hex). Реэкспорт общего util для совместимости имён. */
+export const hashText = hashContent;
 
 /** Имя конфликт-копии: <имя>.conflict-<timestamp>.<ext> (расширение сохраняется). */
 export function conflictPath(path: string, date = new Date()): string {

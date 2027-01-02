@@ -1,6 +1,7 @@
 import { tr } from './i18n';
 import type { Block, BlockType, Page } from './types';
 import { diffLines, type DiffLine } from './diff';
+import { escapeRegExp } from './escape';
 
 /**
  * Глобальный поиск и замена по всем страницам vault (без мутации входа).
@@ -36,11 +37,6 @@ const SKIPPED_TYPES: ReadonlySet<BlockType> = new Set<BlockType>([
   'divider',
   'db',
 ]);
-
-/** Экранирует спецсимволы регулярного выражения. */
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 /**
  * Экранирует шаблон замены: каждый `$` удваивается (`$$`), чтобы при

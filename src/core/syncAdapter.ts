@@ -13,15 +13,12 @@ import { tr } from './i18n';
  */
 
 import { parsePropfind } from './sync';
+import { hashContent } from './hash';
 
 // ——— Общие типы ———
 
-/** Хэш содержимого (djb2, hex) — детерминированно и без зависимостей. */
-export function hashContent(text: string): string {
-  let h = 5381;
-  for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
-  return h.toString(16);
-}
+/** Хэш содержимого (djb2, hex) — реэкспорт общего util `hash.ts`. */
+export { hashContent };
 
 export interface SyncCapabilities {
   read: boolean;

@@ -1,4 +1,5 @@
 import { tr } from './i18n';
+import { isContentUri, MAX_PATH_LENGTH } from './contentUri';
 /**
  * P2-18 (core): адаптер Android Storage Access Framework (SAF).
  *
@@ -167,17 +168,11 @@ export const DEFAULT_MAX_ENTRIES = 10_000;
 
 // ——— Чистые хелперы URI и путей ———
 
-const CONTENT_URI_RE = /^content:\/\/[A-Za-z0-9._-]+(?:\/[^\s\u0000-\u001f\u007f]*)?$/i;
 const CONTROL_RE = /[\u0000-\u001f\u007f]/;
 const MAX_SEGMENT_LENGTH = 255;
-const MAX_PATH_LENGTH = 4096;
 
-/** Проверяет синтаксисcontent URI (`content://authority[/path]`). */
-export function isContentUri(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  if (!value || value.length > MAX_PATH_LENGTH) return false;
-  return CONTENT_URI_RE.test(value);
-}
+/** Проверяет синтаксис content URI (`content://authority[/path]`) — общий util `contentUri.ts`. */
+export { isContentUri };
 
 interface TreeTarget {
   authority: string;
