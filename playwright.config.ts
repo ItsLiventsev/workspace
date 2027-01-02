@@ -13,7 +13,8 @@ export default {
   testMatch: /.*\.e2e\.ts/,
   timeout: 30_000,
   fullyParallel: false,
-  reporter: 'list',
+  // В CI добавляем github-репортер: упавшие тесты попадают в аннотации check-run.
+  reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
     headless: true,
     viewport: { width: 1280, height: 800 },
