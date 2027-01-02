@@ -7,6 +7,11 @@ import { tr } from './i18n';
  */
 
 import type { PluginBlockType, PluginCommand, PluginSlashItem, PluginTheme } from './plugins';
+import {
+  parsePluginManifestInput,
+  validatePluginId,
+  validatePluginVersion,
+} from './pluginManifest';
 
 export type PluginPermission =
   | 'vault.read'
@@ -29,9 +34,6 @@ export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = [
 ];
 
 const KNOWN_PERMISSIONS: ReadonlySet<string> = new Set<string>(PLUGIN_PERMISSIONS);
-
-const PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]*$/;
-const VERSION_RE = /^\d+(?:\.\d+){0,3}(?:[-+][0-9A-Za-z.-]+)?$/;
 
 /** Манифест плагина v2. */
 export interface Plugin2Manifest {
@@ -58,33 +60,13 @@ export interface ParseManifestResult {
  */
 export function parseManifest(jsonOrObj: unknown): ParseManifestResult {
   const errors: string[] = [];
-  let raw: unknown = jsonOrObj;
-
-  if (typeof raw === 'string') {
-    const text = raw.replace(/^\uFEFF/, '').trim();
-    if (!text) return { errors: [tr("Манифест плагина пуст.")] };
-    try {
-      raw = JSON.parse(text);
-    } catch (e) {
-      return {
-        errors: [tr("Манифест плагина: некорректный JSON — {0}", e instanceof Error ? e.message : String(e))],
-      };
-    }
-  }
-
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { errors: [tr("Манифест плагина должен быть объектом.")] };
-  }
-  const o = raw as Record<string, unknown>;
+  const parsedInput = parsePluginManifestInput(jsonOrObj);
+  if (!parsedInput.record) return { errors: parsedInput.errors };
+  const o = parsedInput.record;
 
   const id = typeof o.id === 'string' ? o.id.trim() : '';
-  if (!id) {
-    errors.push(tr("Идентификатор плагина (id) не может быть пустым."));
-  } else if (!PLUGIN_ID_RE.test(id)) {
-    errors.push(
-      tr("Некорректный id плагина «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.", id),
-    );
-  }
+  const idError = validatePluginId(id);
+  if (idError) errors.push(idError);
 
   const name = typeof o.name === 'string' ? o.name.trim() : '';
   if (!name) errors.push(tr("У плагина «{0}» не заполнено название (name).", id || '?'));
@@ -92,8 +74,9 @@ export function parseManifest(jsonOrObj: unknown): ParseManifestResult {
   const version = typeof o.version === 'string' ? o.version.trim() : '';
   if (!version) {
     errors.push(tr("У плагина «{0}» не заполнена версия (version).", id || '?'));
-  } else if (!VERSION_RE.test(version)) {
-    errors.push(tr("Некорректная версия плагина «{0}»: ожидается формат вида 1.0.0.", version));
+  } else {
+    const versionError = validatePluginVersion(version);
+    if (versionError) errors.push(versionError);
   }
 
   let main = 'main.js';

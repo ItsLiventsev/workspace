@@ -1,4 +1,5 @@
 import { merge3, type MergeConflict } from './merge3';
+import { readJsonStorage, writeJsonStorage } from './jsonStorage';
 
 /**
  * Вспомогательный модуль WebDAV-синхронизации: хранение базовых снимков
@@ -40,19 +41,13 @@ export interface SyncMergeOutcome {
 
 /** Загружает сохранённые базовые снимки; битые данные игнорируются. */
 export function loadSyncBases(): SyncBases {
-  try {
-    const raw = localStorage.getItem(SYNC_BASE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    const out: SyncBases = {};
-    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-      if (typeof v === 'string') out[k] = v;
-    }
-    return out;
-  } catch {
-    return {};
+  const parsed = readJsonStorage(SYNC_BASE_KEY);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+  const out: SyncBases = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (typeof v === 'string') out[k] = v;
   }
+  return out;
 }
 
 /** Удаляет снимки путей, которых больше нет в состоянии синхронизации, и лишние по объёму. */
@@ -95,12 +90,8 @@ export function saveSyncBases(bases: SyncBases): void {
   const keys = Object.keys(data);
   for (let drop = 0; drop <= keys.length; drop++) {
     if (drop > 0) delete data[keys[drop - 1]];
-    try {
-      localStorage.setItem(SYNC_BASE_KEY, JSON.stringify(data));
-      return;
-    } catch {
-      /* переполнение localStorage — пробуем без самого старого снимка */
-    }
+    // Переполнение localStorage — пробуем без самого старого снимка.
+    if (writeJsonStorage(SYNC_BASE_KEY, data)) return;
   }
 }
 

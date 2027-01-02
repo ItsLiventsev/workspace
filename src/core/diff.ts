@@ -1,4 +1,5 @@
 import { tr } from './i18n';
+import { escapeHtml } from './escape';
 /**
  * Построчный diff на основе LCS для истории версий и разрешения конфликтов.
  * Не зависит от DOM и сторонних библиотек.
@@ -145,13 +146,9 @@ export function diffChunks(diff: DiffLine[]): DiffChunk[] {
   return chunks;
 }
 
-/** Экранирует спецсимволы HTML: `&`, `<`, `>`, `"`. */
+/** Экранирует спецсимволы HTML: `&`, `<`, `>`, `"` — делегирует общему `escapeHtml`. */
 export function escapeDiffHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return escapeHtml(text);
 }
 
 /** Символ-маркер строки для отображения в интерфейсе. */

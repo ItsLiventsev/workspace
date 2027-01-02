@@ -3,6 +3,8 @@
  * автоочистка буфера, back-жест, классификация свайпов и возможностей среды.
  */
 
+import { isContentUri as isContentUriCanonical } from './contentUri';
+
 export interface ShareInput {
   title?: string;
   text?: string;
@@ -102,8 +104,12 @@ export function parseLifecycleEvent(detail: unknown): LifecycleEvent | null {
 
 // ——— SAF-пути и безопасная склейка ———
 
+/**
+ * Распознаёт content URI (с допуском пробелов по краям). Каноническая
+ * проверка синтаксиса — в `contentUri.ts` (общая с safAdapter).
+ */
 export function isContentUri(path: string): boolean {
-  return /^content:\/\//i.test((path ?? '').trim());
+  return isContentUriCanonical((path ?? '').trim());
 }
 
 /** Нормализует путь vault: прямые слеши, без ведущего «/», «..» не уходит выше корня. */

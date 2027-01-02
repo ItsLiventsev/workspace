@@ -1,4 +1,5 @@
 import type { Block, BlockType, Page } from './types';
+import { escapeRegExp } from './escape';
 
 export interface FindOptions {
   caseSensitive?: boolean;
@@ -43,10 +44,8 @@ function isSearchable(block: Block): boolean {
   return !SKIPPED_TYPES.has(block.type) && typeof block.text === 'string' && block.text.length > 0;
 }
 
-/** Экранирует спецсимволы регулярного выражения в строке запроса. */
-export function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
+/** Экранирует спецсимволы регулярного выражения — общий util `escape.ts`. */
+export { escapeRegExp };
 
 type CompiledQuery = { ok: true; regex: RegExp } | { ok: false; error: string };
 
