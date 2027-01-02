@@ -180,7 +180,7 @@ export function highlightSegments(
   return out;
 }
 
-export interface SearchResultItem {
+export interface PageHitItem {
   page: Page;
   where: 'title' | 'text' | 'tag';
   snippet: string;
@@ -190,7 +190,7 @@ export interface SearchResultItem {
 
 export interface SearchResultGroup {
   page: Page;
-  items: SearchResultItem[];
+  items: PageHitItem[];
   /** Количество совпадений на странице. */
   matches: number;
 }

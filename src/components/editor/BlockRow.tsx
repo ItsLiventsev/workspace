@@ -14,7 +14,7 @@ import {
 } from '../../core/blockRefs';
 import {
   createDatabase, parseBaseEmbed, parseDatabase, serializeDatabase,
-} from '../../core/db2ui';
+} from '../../core/dbUi';
 import { renderBaseEmbedHtml } from '../../core/baseEmbed';
 import { collectRelatedTables } from '../../core/dbLinks';
 import type { DatabaseBlockProps } from '../DatabaseBlock';

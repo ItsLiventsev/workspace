@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
-  dailyNoteTemplate,
-  dailyNoteTitle,
+  dailyPageTemplate,
+  dailyPageTitle,
   dateFromLink,
   dateTokenValue,
   extractDateLinks,
@@ -12,7 +12,7 @@ import {
   normalizeIsoDate,
   parseLocalDate,
   replaceDateTokens,
-  weekNoteTitle,
+  weekPageTitle,
   weekdayKey,
 } from './journal';
 
@@ -127,10 +127,10 @@ describe('journal: токены дат', () => {
 });
 
 describe('journal: ежедневные заметки', () => {
-  it('dailyNoteTitle возвращает нормализованную ISO-дату', () => {
-    expect(dailyNoteTitle('2027-01-02')).toBe('2027-01-02');
-    expect(dailyNoteTitle(' 2027-01-02 ')).toBe('2027-01-02');
-    expect(dailyNoteTitle('2027-02-30')).toBe('');
+  it('dailyPageTitle возвращает нормализованную ISO-дату', () => {
+    expect(dailyPageTitle('2027-01-02')).toBe('2027-01-02');
+    expect(dailyPageTitle(' 2027-01-02 ')).toBe('2027-01-02');
+    expect(dailyPageTitle('2027-02-30')).toBe('');
   });
 
   it('weekdayKey определяет день недели', () => {
@@ -144,12 +144,12 @@ describe('journal: ежедневные заметки', () => {
     expect(weekdayKey('bad')).toBeNull();
   });
 
-  it('dailyNoteTemplate выбирает шаблон рабочего дня и выходных', () => {
-    const workday = dailyNoteTemplate('2027-01-04');
+  it('dailyPageTemplate выбирает шаблон рабочего дня и выходных', () => {
+    const workday = dailyPageTemplate('2027-01-04');
     expect(workday.id).toBe('daily-workday');
     // {{date}} подставляется общим форматтером шаблонов (ru-RU: ДД.ММ.ГГГГ).
     expect(workday.title).toBe('Дневник 04.01.2027');
-    const weekend = dailyNoteTemplate('2027-01-02');
+    const weekend = dailyPageTemplate('2027-01-02');
     expect(weekend.id).toBe('daily-weekend');
     expect(weekend.title).toBe('Дневник 02.01.2027');
     expect(weekend.title).not.toContain('{{');
@@ -158,15 +158,15 @@ describe('journal: ежедневные заметки', () => {
     }
   });
 
-  it('dailyNoteTemplate для невалидной даты возвращает шаблон рабочего дня без подстановки', () => {
-    const tpl = dailyNoteTemplate('2027-02-30');
+  it('dailyPageTemplate для невалидной даты возвращает шаблон рабочего дня без подстановки', () => {
+    const tpl = dailyPageTemplate('2027-02-30');
     expect(tpl.id).toBe('daily-workday');
     expect(tpl.title).toContain('{{date}}');
     expect(tpl.blocks.some((b) => (b.text ?? '').includes('{{date}}'))).toBe(true);
-    expect(dailyNoteTemplate('')).toMatchObject({ id: 'daily-workday' });
+    expect(dailyPageTemplate('')).toMatchObject({ id: 'daily-workday' });
   });
 
-  it('dailyNoteTemplate не мутирует переданные шаблоны и встроенный набор', () => {
+  it('dailyPageTemplate не мутирует переданные шаблоны и встроенный набор', () => {
     const custom = {
       mon: {
         id: 'custom-mon',
@@ -176,17 +176,17 @@ describe('journal: ежедневные заметки', () => {
         blocks: [{ type: 'p' as const, text: 'Текст {{title}}' }],
       },
     };
-    const first = dailyNoteTemplate('2027-01-04', custom);
+    const first = dailyPageTemplate('2027-01-04', custom);
     first.tags.push('лишний');
     first.blocks[0].text = 'испорчено';
-    const second = dailyNoteTemplate('2027-01-04', custom);
+    const second = dailyPageTemplate('2027-01-04', custom);
     expect(second.tags).toEqual(['свой']);
     expect(second.blocks[0].text).toBe('Текст 2027-01-04');
     expect(custom.mon.tags).toEqual(['свой']);
     expect(custom.mon.blocks[0].text).toBe('Текст {{title}}');
   });
 
-  it('dailyNoteTemplate поддерживает переопределение дня недели', () => {
+  it('dailyPageTemplate поддерживает переопределение дня недели', () => {
     const custom = {
       mon: {
         id: 'custom-mon',
@@ -196,15 +196,15 @@ describe('journal: ежедневные заметки', () => {
         blocks: [{ type: 'p' as const, text: 'Заметка на {{date}}' }],
       },
     };
-    const tpl = dailyNoteTemplate('2027-01-04', custom);
+    const tpl = dailyPageTemplate('2027-01-04', custom);
     expect(tpl.id).toBe('custom-mon');
     expect(tpl.tags).toEqual(['свои']);
     expect(tpl.blocks[0].text).toBe('Заметка на 04.01.2027');
     // Вторник не переопределён — остаётся встроенный.
-    expect(dailyNoteTemplate('2027-01-05', custom).id).toBe('daily-workday');
+    expect(dailyPageTemplate('2027-01-05', custom).id).toBe('daily-workday');
   });
 
-  it('dailyNoteTemplate подставляет {{title}} датой заметки', () => {
+  it('dailyPageTemplate подставляет {{title}} датой заметки', () => {
     const custom = {
       sun: {
         id: 'custom-sun',
@@ -214,7 +214,7 @@ describe('journal: ежедневные заметки', () => {
         blocks: [{ type: 'p' as const, text: 'Дата: {{date}}' }],
       },
     };
-    const tpl = dailyNoteTemplate('2027-01-03', custom);
+    const tpl = dailyPageTemplate('2027-01-03', custom);
     expect(tpl.title).toBe('Итоги 2027-01-03');
     expect(tpl.blocks[0].text).toBe('Дата: 03.01.2027');
   });
@@ -234,9 +234,9 @@ describe('journal: диапазоны недели и месяца', () => {
     expect(getMonthRange('bad')).toBeNull();
   });
 
-  it('weekNoteTitle использует начало недели', () => {
-    expect(weekNoteTitle('2027-01-02')).toBe('Неделя 2026-12-28');
-    expect(weekNoteTitle('2027-01-04')).toBe('Неделя 2027-01-04');
-    expect(weekNoteTitle('bad')).toBe('');
+  it('weekPageTitle использует начало недели', () => {
+    expect(weekPageTitle('2027-01-02')).toBe('Неделя 2026-12-28');
+    expect(weekPageTitle('2027-01-04')).toBe('Неделя 2027-01-04');
+    expect(weekPageTitle('bad')).toBe('');
   });
 });

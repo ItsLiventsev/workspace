@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Page } from './types';
-import { parseDbUi, serializeBaseFile, serializeDatabase, uiToDb, type Db2UiModel } from './db2ui';
+import { parseDbUi, serializeBaseFile, serializeDatabase, uiToDb, type Db2UiModel } from './dbUi';
 import { buildPageVars, substituteVars } from './live';
 import { renderPageHtml } from './render';
 import { collectDatabases, collectRelatedTables } from './dbLinks';

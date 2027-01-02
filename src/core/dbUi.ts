@@ -1,7 +1,7 @@
 import { tr } from './i18n';
 /**
  * Adapter-слой между старым форматом блока `itsnotes-db` (core/db: Database с
- * properties/rows/views) и ядром БД v2 (core/db2: колонки/строки/сохраняемые view).
+ * properties/rows/views) и ядром БД v2 (core/dbModel: колонки/строки/сохраняемые view).
  *
  * Формат блока остаётся прежним JSON: `Database` (id, name, properties, rows,
  * views, activeView). Расширенная схема (типы relation/lookup/formula/rating/
@@ -46,7 +46,7 @@ import {
   removeView,
   tableToCsv,
   upsertView,
-} from './db2';
+} from './dbModel';
 import type {
   Db2CellValue,
   Db2Column,
@@ -61,7 +61,7 @@ import type {
   LookupAggregate,
   RecordTemplate,
   TemplateVars,
-} from './db2';
+} from './dbModel';
 
 /* ------------------------------------------------------------------ */
 /* Модель UI                                                           */
@@ -74,7 +74,7 @@ export interface Db2UiTemplate extends RecordTemplate {
   cells: Record<string, Db2CellValue>;
 }
 
-/** Модель базы для UI: структуры db2 + шаблоны записей. */
+/** Модель базы для UI: структуры dbModel + шаблоны записей. */
 export interface Db2UiModel {
   id: string;
   name: string;
@@ -291,7 +291,7 @@ function readMetaFromDb(db: Database): Db2MetaBlob | null {
 }
 
 /* ------------------------------------------------------------------ */
-/* Старый формат <-> db2                                               */
+/* Старый формат <-> dbModel                                           */
 /* ------------------------------------------------------------------ */
 
 const OLD_BASE_TYPES = new Set<string>([
@@ -324,7 +324,7 @@ const DB2_VIEW_TYPE_SET = new Set<string>([
   'feed',
 ]);
 
-/** Базовый (старый) тип свойства, в который отображается тип db2. */
+/** Базовый (старый) тип свойства, в который отображается тип dbModel. */
 export function basePropType(type: Db2PropType): DbPropType {
   switch (type) {
     case 'rating':
@@ -354,14 +354,14 @@ export function basePropType(type: Db2PropType): DbPropType {
   }
 }
 
-/** Старое свойство -> колонка db2 (для базовых типов). */
+/** Старое свойство -> колонка dbModel (для базовых типов). */
 export function columnFromLegacyProp(prop: DbProperty): Db2Column {
   const col: Db2Column = { id: prop.id, name: prop.name, type: prop.type };
   if (prop.options) col.options = [...prop.options];
   return col;
 }
 
-/** Старое представление -> конфигурация view db2. */
+/** Старое представление -> конфигурация view dbModel. */
 export function viewFromLegacy(view: DbView): DbViewConfig | null {
   const raw: Record<string, unknown> = {
     id: view.id,
@@ -377,7 +377,7 @@ export function viewFromLegacy(view: DbView): DbViewConfig | null {
   return normalizeViewConfig(raw);
 }
 
-/** Конфигурация view db2 -> старое представление (с потерей расширенных полей). */
+/** Конфигурация view dbModel -> старое представление (с потерей расширенных полей). */
 export function viewToLegacy(view: DbViewConfig): DbView {
   const legacyType: DbViewType = OLD_VIEW_TYPES.has(view.type)
     ? (view.type as DbViewType)
@@ -409,7 +409,7 @@ function toLegacyCell(value: Db2CellValue | unknown): DbCellValue {
   return String(value);
 }
 
-function columnNeedsMeta(col: Db2Column): boolean {
+function isColumnMetaNeeded(col: Db2Column): boolean {
   if (!OLD_BASE_TYPES.has(col.type)) return true;
   return (
     col.relatedBase !== undefined ||
@@ -425,7 +425,7 @@ function columnNeedsMeta(col: Db2Column): boolean {
   );
 }
 
-function viewNeedsMeta(view: DbViewConfig): boolean {
+function isViewMetaNeeded(view: DbViewConfig): boolean {
   if (!OLD_VIEW_TYPES.has(view.type)) return true;
   if (view.filter) {
     if (view.filter.query || view.filter.mode || (view.filter.conds && view.filter.conds.length)) {
@@ -438,9 +438,9 @@ function viewNeedsMeta(view: DbViewConfig): boolean {
   return false;
 }
 
-function modelNeedsMeta(model: Db2UiModel): boolean {
-  if (model.columns.some(columnNeedsMeta)) return true;
-  if (model.views.some(viewNeedsMeta)) return true;
+function isModelMetaNeeded(model: Db2UiModel): boolean {
+  if (model.columns.some(isColumnMetaNeeded)) return true;
+  if (model.views.some(isViewMetaNeeded)) return true;
   if (model.templates.length > 0) return true;
   if (model.rows.some((row) => Boolean(row.createdAt || row.updatedAt))) return true;
   return false;
@@ -680,7 +680,7 @@ function withDerived(model: Db2UiModel, opts?: Db2ComputeOptions): Db2UiModel {
 /* Преобразование Database <-> Db2UiModel                              */
 /* ------------------------------------------------------------------ */
 
-/** Старый Database (из JSON блока) -> модель db2 для UI. */
+/** Старый Database (из JSON блока) -> модель dbModel для UI. */
 export function dbToUi(db: Database, opts: Db2ComputeOptions = {}): Db2UiModel {
   const meta = readMetaFromDb(db);
   const legacyProps = db.properties.filter((p) => p.id !== DB2_META_PROP_ID);
@@ -753,7 +753,7 @@ export function dbToUi(db: Database, opts: Db2ComputeOptions = {}): Db2UiModel {
   return withDerived(model, { ...opts, self: opts.self ?? { id: db.id, name: db.name } });
 }
 
-/** Модель db2 -> старый Database для сохранения в JSON блока. */
+/** Модель dbModel -> старый Database для сохранения в JSON блока. */
 export function uiToDb(model: Db2UiModel): Database {
   const id = typeof model.id === 'string' && model.id ? model.id : newId('d');
   const name = typeof model.name === 'string' ? model.name : '';
@@ -826,7 +826,7 @@ export function uiToDb(model: Db2UiModel): Database {
     templates,
   };
 
-  if (modelNeedsMeta(normalizedModel)) {
+  if (isModelMetaNeeded(normalizedModel)) {
     const blob: Db2MetaBlob = {
       version: 1,
       columns: columns.map(cloneColumn),
@@ -852,7 +852,7 @@ export function uiToDb(model: Db2UiModel): Database {
   };
 }
 
-/** Разбирает JSON блока `itsnotes-db` в модель db2 (null — если JSON невалиден). */
+/** Разбирает JSON блока `itsnotes-db` в модель dbModel (null — если JSON невалиден). */
 export function parseDbUi(json: string, opts: Db2ComputeOptions = {}): Db2UiModel | null {
   const db = parseDatabase(json);
   if (!db) return null;
@@ -1742,7 +1742,7 @@ export function importCsvToModel(
 export { createDatabase, parseDatabase, serializeDatabase } from './db';
 export type { Database } from './db';
 
-// Из db2 нужны потребителям; db2ui уже экспортирует DbViewConfig и другие
+// Из dbModel нужны потребителям; dbUi уже экспортирует DbViewConfig и другие
 // типы/обёртки выше, поэтому здесь — только недостающее.
 export {
   DB_PROP_TYPES,
@@ -1750,8 +1750,8 @@ export {
   parseBaseEmbed,
   parseBaseFile,
   serializeBaseFile,
-} from './db2';
-export type { BaseEmbed, BaseFileData, FormField } from './db2';
+} from './dbModel';
+export type { BaseEmbed, BaseFileData, FormField } from './dbModel';
 
 export {
   DB2_VIEW_LABELS,

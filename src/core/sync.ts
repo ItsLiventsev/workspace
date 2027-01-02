@@ -2,7 +2,7 @@ import { tr } from './i18n';
 import type { AppSettings } from './settings';
 import type { Store } from './store';
 import { basicAuth, davUrl, webdavPut, type FetchLike } from './webdav';
-import type { MergeConflict } from './merge3';
+import type { MergeConflict } from './threeWayMerge';
 import { hashContent } from './hash';
 import { readJsonStorage, writeJsonStorage } from './jsonStorage';
 import {
@@ -32,7 +32,7 @@ export interface SyncConflictInfo {
   base?: string;
   local: string;
   remote?: string;
-  /** Результат merge3: автослияние или текст с маркерами конфликтов. */
+  /** Результат threeWayMerge: автослияние или текст с маркерами конфликтов. */
   merged?: string;
   /** Пересекающиеся фрагменты (пусто при автослиянии и без base). */
   conflicts: MergeConflict[];
@@ -53,7 +53,7 @@ export interface SyncOptions {
   /**
    * Ответ пользователя на конфликт.
    * Обратная совместимость: старый вид `(path) => 'local' | 'remote'`.
-   * При наличии base передаётся info с результатом merge3 (merged / conflicts).
+   * При наличии base передаётся info с результатом threeWayMerge (merged / conflicts).
    */
   askConflict?: (
     path: string,
@@ -210,7 +210,7 @@ async function mkcol(url: string, user: string, pass: string, f: FetchLike): Pro
  * - серверные изменения приходят локально (GET + writeFile),
  * - при конфликте с сохранённым базовым снимком выполняется 3-way merge
  *   (непересекающиеся правки сливаются автоматически, пересекающиеся — через
- *   askConflict с результатом merge3 и маркерами), затем сохраняется конфликт-копия.
+ *   askConflict с результатом threeWayMerge и маркерами), затем сохраняется конфликт-копия.
  *   Без базового снимка — прежнее поведение: вопрос «локально / сервер».
  */
 export async function syncWithWebDav(
@@ -258,7 +258,7 @@ export async function syncWithWebDav(
 
     /**
      * Разрешение конфликта (локально и на сервере разные версии).
-     * При наличии base — merge3(base, local, remote): чистое слияние применяется
+     * При наличии base — threeWayMerge(base, local, remote): чистое слияние применяется
      * автоматически; при пересечениях спрашиваем askConflict и сохраняем
      * конфликт-копию. Без base — прежний выбор «локальная / серверная».
      */

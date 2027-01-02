@@ -1,9 +1,9 @@
-import { merge3, type MergeConflict } from './merge3';
+import { threeWayMerge, type MergeConflict } from './threeWayMerge';
 import { readJsonStorage, writeJsonStorage } from './jsonStorage';
 
 /**
  * Вспомогательный модуль WebDAV-синхронизации: хранение базовых снимков
- * (общего предка для 3-way merge) и обёртка над merge3.
+ * (общего предка для 3-way merge) и обёртка над threeWayMerge.
  *
  * Базовый снимок — содержимое файла после последней успешной синхронизации
  * (upload/download/разрешение конфликта). Хранится в localStorage отдельно от
@@ -97,14 +97,14 @@ export function saveSyncBases(bases: SyncBases): void {
 
 /**
  * Трёхстороннее слияние для синхронизации:
- * - base есть: merge3(base, local, remote); clean → 'merged', иначе 'conflict' с маркерами;
+ * - base есть: threeWayMerge(base, local, remote); clean → 'merged', иначе 'conflict' с маркерами;
  * - base нет: 'no-base' (нужен выбор пользователя, как раньше).
  */
 export function mergeSyncContents(input: SyncMergeInput): SyncMergeOutcome {
   if (input.base === undefined || input.base === null) {
     return { status: 'no-base', text: input.local, conflicts: [], clean: false };
   }
-  const res = merge3(input.base, input.local, input.remote);
+  const res = threeWayMerge(input.base, input.local, input.remote);
   if (res.clean) {
     return { status: 'merged', text: res.text, conflicts: [], clean: true };
   }

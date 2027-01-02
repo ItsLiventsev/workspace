@@ -6,9 +6,9 @@ import { ConfirmDialog } from './ConfirmDialog';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
   CONNECTOR_STYLES,
-  NOTE_COLORS,
-  NOTE_DEFAULT_H,
-  NOTE_DEFAULT_W,
+  STICKY_NOTE_COLORS,
+  STICKY_NOTE_DEFAULT_H,
+  STICKY_NOTE_DEFAULT_W,
   SKETCH_GRID,
   addImage,
   addItem,
@@ -17,7 +17,7 @@ import {
   bringToFront,
   connectorArrowPoints,
   createConnector,
-  createNote,
+  createStickyNote,
   deleteItems,
   distributeItems,
   drawSelection,
@@ -28,13 +28,13 @@ import {
   findConnector,
   getBackground,
   hitConnector,
-  hitItem,
+  isItemHit,
   isResizableItem,
   itemBounds,
-  layerLocked,
+  isLayerLocked,
   layerName,
   layerOpacity,
-  layerVisible,
+  isLayerVisible,
   moveItems,
   paintSelection,
   preloadImages,
@@ -70,7 +70,7 @@ import {
   snapRect,
   snapToGrid,
   type ResizeHandle,
-} from '../core/canvas2';
+} from '../core/canvasCore';
 
 export interface SketchCanvasProps {
   sketch: Sketch;
@@ -530,7 +530,7 @@ function selectedItemSnapshots(sketch: Sketch, ids: string[]): SketchItem[] {
   const wanted = new Set(ids);
   const out: SketchItem[] = [];
   for (const layer of sketch.layers) {
-    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) continue;
     layer.items.forEach((item, itemIndex) => {
       const key = item.id ?? `~${layer.id}:${itemIndex}`;
       if (!wanted.has(key)) return;
@@ -609,7 +609,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const [lassoMode, setLassoMode] = useState(false);
   const [hasClipboard, setHasClipboard] = useState(clipboardItems.length > 0);
   const [imageTick, setImageTick] = useState(0);
-  const [noteColor, setNoteColor] = useState<string>(NOTE_COLORS[0]);
+  const [noteColor, setNoteColor] = useState<string>(STICKY_NOTE_COLORS[0]);
   const [confirmClearLayer, setConfirmClearLayer] = useState(false);
   const [snap, setSnap] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -760,7 +760,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     if (ids.length !== 1) return null;
     const id = ids[0];
     for (const layer of s.layers) {
-      if (layerLocked(layer) || !layerVisible(layer)) continue;
+      if (isLayerLocked(layer) || !isLayerVisible(layer)) continue;
       for (let i = 0; i < layer.items.length; i++) {
         const it = layer.items[i];
         const key = it.id ?? `~${layer.id}:${i}`;
@@ -775,11 +775,11 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     const r = 10 / Math.max(0.2, scaleRef.current);
     for (let li = s.layers.length - 1; li >= 0; li--) {
       const layer = s.layers[li];
-      if (!layerVisible(layer) || layerLocked(layer)) continue;
+      if (!isLayerVisible(layer) || isLayerLocked(layer)) continue;
       for (let i = layer.items.length - 1; i >= 0; i--) {
         const it = layer.items[i];
         if (it.kind === 'stroke' && it.points.length === 0) continue;
-        if (hitItem(it, x, y, r)) return it.id ?? `~${layer.id}:${i}`;
+        if (isItemHit(it, x, y, r)) return it.id ?? `~${layer.id}:${i}`;
       }
     }
     return null;
@@ -1207,11 +1207,11 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     }
 
     const activeLayer = current.layers[current.activeLayer];
-    if (activeLayer && layerLocked(activeLayer)) return;
+    if (activeLayer && isLayerLocked(activeLayer)) return;
 
     if (tool === 'note') {
       const id = newId('i');
-      const note = { ...createNote(x, y, noteColor), id };
+      const note = { ...createStickyNote(x, y, noteColor), id };
       commit(addItem(current, note), current);
       putSelection([id]);
       putMarquee(null);
@@ -1453,10 +1453,10 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     const x = Math.round(((e.clientX - rect.left) * c.width) / rect.width);
     const y = Math.round(((e.clientY - rect.top) * c.height) / rect.height);
     const layer = sketch.layers[sketch.activeLayer];
-    if (!layer || layerLocked(layer)) return;
+    if (!layer || isLayerLocked(layer)) return;
     for (let i = layer.items.length - 1; i >= 0; i--) {
       const it = layer.items[i];
-      if (!hitItem(it, x, y)) continue;
+      if (!isItemHit(it, x, y)) continue;
       if (it.kind === 'text') {
         setTextEdit({ x: it.x, y: it.y, value: it.text, itemId: it.id, kind: 'text' });
         return;
@@ -1545,7 +1545,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
     if (!clipboardItems.length) return;
     const current = sketchRef.current;
     const active = current.layers[current.activeLayer];
-    if (!active || layerLocked(active)) return;
+    if (!active || isLayerLocked(active)) return;
     let next = current;
     const newIds: string[] = [];
     const pastedSnapshots: SketchItem[] = [];
@@ -1607,7 +1607,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
       probe.onload = () => {
         const current = sketchRef.current;
         const layer = current.layers[current.activeLayer];
-        if (layer && layerLocked(layer)) return;
+        if (layer && isLayerLocked(layer)) return;
         const nw = probe.naturalWidth || 1;
         const nh = probe.naturalHeight || 1;
         const boxW = Math.max(16, current.width / 2);
@@ -1656,7 +1656,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   };
 
   const activeLayer = sketch.layers[sketch.activeLayer];
-  const activeLocked = activeLayer ? layerLocked(activeLayer) : false;
+  const activeLocked = activeLayer ? isLayerLocked(activeLayer) : false;
   const bg = getBackground(sketch);
   const selectedConnectorObj = selectedConnector ? findConnector(sketch, selectedConnector) : null;
   const activeConnectorStyle: ConnectorStyle = selectedConnectorObj?.style ?? connectorStyle;
@@ -1686,7 +1686,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const toggleActiveLock = () => {
     const layer = sketchRef.current.layers[sketchRef.current.activeLayer];
     if (!layer) return;
-    commit(setLayerLocked(sketchRef.current, layer.id, !layerLocked(layer)));
+    commit(setLayerLocked(sketchRef.current, layer.id, !isLayerLocked(layer)));
   };
 
   // Горячие клавиши инструментов (когда курсор над холстом и фокус не в поле ввода).
@@ -1817,7 +1817,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           </label>
           {tool === 'note' && (
             <div class="sk__swatches" role="group" aria-label={tr("Цвет заметки")}>
-              {NOTE_COLORS.map((c) => (
+              {STICKY_NOTE_COLORS.map((c) => (
                 <button
                   type="button"
                   key={c}
@@ -2134,8 +2134,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
       <div class="sk__layers" role="group" aria-label={tr("Слои")}>
         {sketch.layers.map((layer, i) => {
           const active = i === sketch.activeLayer;
-          const locked = layerLocked(layer);
-          const visible = layerVisible(layer);
+          const locked = isLayerLocked(layer);
+          const visible = isLayerVisible(layer);
           const opacity = layerOpacity(layer);
           const displayName = layer.name ?? layerName(layer, i);
           return (
@@ -2339,8 +2339,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               style={{
                 left: `${textEdit.x * scale}px`,
                 top: `${textEdit.y * scale}px`,
-                width: `${Math.max(120, (textEdit.w ?? NOTE_DEFAULT_W) * scale)}px`,
-                height: `${Math.max(56, (textEdit.h ?? NOTE_DEFAULT_H) * scale)}px`,
+                width: `${Math.max(120, (textEdit.w ?? STICKY_NOTE_DEFAULT_W) * scale)}px`,
+                height: `${Math.max(56, (textEdit.h ?? STICKY_NOTE_DEFAULT_H) * scale)}px`,
               }}
               value={textEdit.value}
               autoFocus

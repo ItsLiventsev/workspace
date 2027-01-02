@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createPage } from './blocks';
 import { LocalStore } from './store';
 import { boardSketch, createBoardPage, withBoardSketch } from './board';
-import { addItem, createNote } from './sketch';
+import { addItem, createStickyNote } from './sketch';
 
 function memoryStorage(): Storage {
   const map = new Map<string, string>();
@@ -103,7 +103,7 @@ describe('store: страница-доска', () => {
     const store = new LocalStore();
     const board = createBoardPage('Доска идей');
     const sketch = boardSketch(board);
-    const withNote = addItem(sketch, { ...createNote(300, 200, '#fde68a', 'Тест'), id: 'n1' });
+    const withNote = addItem(sketch, { ...createStickyNote(300, 200, '#fde68a', 'Тест'), id: 'n1' });
     const saved = await store.savePage(withBoardSketch(board, withNote));
     expect(saved.kind).toBe('board');
     expect(saved.fileName).toBe('Доска идей.md');

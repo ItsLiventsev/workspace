@@ -18,12 +18,12 @@ import {
   getBackground,
   getConnectors,
   hitConnector,
-  hitItem,
+  isItemHit,
   itemBounds,
-  layerLocked,
+  isLayerLocked,
   layerName,
   layerOpacity,
-  layerVisible,
+  isLayerVisible,
   moveItems,
   pointInPolygon,
   previewConnector,
@@ -97,14 +97,14 @@ describe('addItem / layers', () => {
   });
 });
 
-describe('hitItem / eraseAt', () => {
+describe('isItemHit / eraseAt', () => {
   it('hits a stroke near its line', () => {
     const st = stroke([
       [0, 0],
       [100, 0],
     ]);
-    expect(hitItem(st, 50, 3, 8)).toBe(true);
-    expect(hitItem(st, 50, 60, 8)).toBe(false);
+    expect(isItemHit(st, 50, 3, 8)).toBe(true);
+    expect(isItemHit(st, 50, 60, 8)).toBe(false);
   });
 
   it('erases only the hit item in the active layer', () => {
@@ -189,21 +189,21 @@ describe('layers v2: name/opacity/lock/visibility', () => {
     const id = s.layers[2].id;
     const locked = setLayerLocked(s, id, true);
     expect(locked.layers[2].locked).toBe(true);
-    expect(layerLocked(locked.layers[2])).toBe(true);
-    expect(layerLocked(s.layers[2])).toBe(false);
+    expect(isLayerLocked(locked.layers[2])).toBe(true);
+    expect(isLayerLocked(s.layers[2])).toBe(false);
 
     const hidden = setLayerVisible(s, id, false);
     expect(hidden.layers[2].visible).toBe(false);
-    expect(layerVisible(hidden.layers[2])).toBe(false);
-    expect(layerVisible(s.layers[2])).toBe(true);
+    expect(isLayerVisible(hidden.layers[2])).toBe(false);
+    expect(isLayerVisible(s.layers[2])).toBe(true);
   });
 
   it('uses defaults for legacy layers without new fields', () => {
     const legacy: SketchLayer = { id: 'old', name: 'Слой 1', visible: true, items: [] };
     expect(layerOpacity(legacy)).toBe(1);
-    expect(layerLocked(legacy)).toBe(false);
-    expect(layerVisible(legacy)).toBe(true);
-    expect(layerVisible({ id: 'old', items: [] })).toBe(true);
+    expect(isLayerLocked(legacy)).toBe(false);
+    expect(isLayerVisible(legacy)).toBe(true);
+    expect(isLayerVisible({ id: 'old', items: [] })).toBe(true);
     expect(layerOpacity({ id: 'old', items: [], opacity: Number.NaN })).toBe(1);
   });
 
@@ -437,8 +437,8 @@ describe('legacy sketch JSON backward compatibility', () => {
     expect(legacy.bg).toBeUndefined();
     expect(getBackground(legacy)).toBe('none');
     expect(layerOpacity(legacy.layers[0])).toBe(1);
-    expect(layerLocked(legacy.layers[0])).toBe(false);
-    expect(layerVisible(legacy.layers[0])).toBe(true);
+    expect(isLayerLocked(legacy.layers[0])).toBe(false);
+    expect(isLayerVisible(legacy.layers[0])).toBe(true);
     expect(layerName(legacy.layers[0], 0)).toBe('Слой 1');
     expect(toSVG(legacy)).toContain('<path');
     expect(toSVG(legacy)).not.toContain('data-layer="Слой 3"');
@@ -462,7 +462,7 @@ describe('legacy sketch JSON backward compatibility', () => {
     expect(parsed).toEqual(s);
     expect(getBackground(parsed)).toBe('dots');
     expect(parsed.layers[0].name).toBe('Заметки');
-    expect(layerLocked(parsed.layers[1])).toBe(true);
+    expect(isLayerLocked(parsed.layers[1])).toBe(true);
     expect(toSVG(parsed)).toContain('data-layer="Заметки"');
   });
 });

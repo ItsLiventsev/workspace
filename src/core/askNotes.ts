@@ -35,7 +35,7 @@ export function extractiveAnswer(hits: RagHit[], maxHits = 3): string {
 }
 
 /** Находит фрагменты и строит ответ: через ИИ с цитатами, либо офлайн-выжимку. */
-export async function answerFromNotes(
+export async function answerFromPages(
   query: string,
   pages: Page[],
   settings: AiSettings | null | undefined,

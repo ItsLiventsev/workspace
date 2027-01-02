@@ -9,7 +9,7 @@ import {
   DB2_VIEW_TYPES,
   buildFormFields,
   feedItems,
-} from '../core/db2ui';
+} from '../core/dbUi';
 import {
   FILTER_OPS,
   STAT_OPTIONS,
@@ -41,7 +41,7 @@ import {
   updateViewFilterQuery,
   uiToDb,
   visibleColumns,
-} from '../core/db2ui';
+} from '../core/dbUi';
 import type {
   Database,
   Db2CellValue,
@@ -54,7 +54,7 @@ import type {
   Db2ViewType,
   DbViewConfig,
   FormField,
-} from '../core/db2ui';
+} from '../core/dbUi';
 
 export interface DatabaseBlockProps {
   db: Database;

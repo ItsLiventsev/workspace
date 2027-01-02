@@ -8,7 +8,7 @@ import {
   readPluginFiles,
 } from './pluginLoader';
 import type { PluginVaultReader } from './pluginLoader';
-import { PLUGIN_PERMISSIONS } from './plugins2';
+import { PLUGIN_PERMISSIONS } from './pluginHost';
 
 const TEST_FLAG = '__itsnotesPluginLoaderTest';
 
@@ -69,7 +69,7 @@ describe('normalizePluginPath / discoverPluginDirs', () => {
 });
 
 describe('PluginLoader: загрузка из файлов', () => {
-  it('загружает плагин, валидирует манифест и отдаёт вклады через plugins2', () => {
+  it('загружает плагин, валидирует манифест и отдаёт вклады через pluginHost', () => {
     const files = {
       'plugins/alpha/manifest.json': fullManifest('alpha', {
         permissions: ['commands', 'slash', 'themes', 'blockTypes', 'unknown', 'slash'],

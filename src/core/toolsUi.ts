@@ -41,11 +41,11 @@ import {
   type TrashEntry,
 } from './trash';
 import {
-  decryptNote,
-  encryptNote,
+  decryptPageText,
+  encryptPageText,
   parseEncryptedPayload,
   serializeEncryptedPayload,
-  type NoteCryptoOptions,
+  type PageCryptoOptions,
 } from './noteCrypto';
 import type { Page } from './types';
 
@@ -438,9 +438,9 @@ export function formatReminderTime(iso: string): string {
 export async function encryptPageEnvelope(
   page: Page,
   passphrase: string,
-  opts?: NoteCryptoOptions,
+  opts?: PageCryptoOptions,
 ): Promise<string> {
-  const payload = await encryptNote(serializePage(page), passphrase, opts);
+  const payload = await encryptPageText(serializePage(page), passphrase, opts);
   return serializeEncryptedPayload(payload);
 }
 
@@ -449,7 +449,7 @@ export async function decryptEnvelopeText(
   encrypted: string,
   passphrase: string,
 ): Promise<string> {
-  return decryptNote(parseEncryptedPayload(encrypted), passphrase);
+  return decryptPageText(parseEncryptedPayload(encrypted), passphrase);
 }
 
 /** Создаёт новую страницу из расшифрованного markdown-текста. */

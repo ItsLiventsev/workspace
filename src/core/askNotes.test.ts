@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AiSettings } from './ai';
 import type { Page } from './types';
-import { answerFromNotes, extractiveAnswer } from './askNotes';
+import { answerFromPages, extractiveAnswer } from './askNotes';
 import { buildRagIndex, retrieveBm25 } from './rag';
 
 const pages: Page[] = [
@@ -32,7 +32,7 @@ const ai: AiSettings = {
 
 describe('askNotes', () => {
   it('офлайн возвращает выжимку с найденными фрагментами и без ИИ', async () => {
-    const res = await answerFromNotes('Когда релиз itsnotes?', pages, null);
+    const res = await answerFromPages('Когда релиз itsnotes?', pages, null);
     expect(res.usedAi).toBe(false);
     expect(res.hits.length).toBeGreaterThan(0);
     expect(res.hits[0].pageTitle).toBe('План релиза');
@@ -42,10 +42,10 @@ describe('askNotes', () => {
   });
 
   it('сообщает, если в заметках ничего не найдено, и на пустой вопрос', async () => {
-    const none = await answerFromNotes('совершенно несуществующий термин xyzzz', pages, null);
+    const none = await answerFromPages('совершенно несуществующий термин xyzzz', pages, null);
     expect(none.hits).toEqual([]);
     expect(none.answer).toContain('не нашлось');
-    expect((await answerFromNotes('  ', pages, null)).error).toBeTruthy();
+    expect((await answerFromPages('  ', pages, null)).error).toBeTruthy();
   });
 
   it('с ИИ отправляет RAG-промпт с цитатами и возвращает ответ модели', async () => {
@@ -57,7 +57,7 @@ describe('askNotes', () => {
         { status: 200 },
       );
     }) as unknown as typeof fetch;
-    const res = await answerFromNotes('Когда релиз?', pages, ai, { fetchImpl: fakeFetch });
+    const res = await answerFromPages('Когда релиз?', pages, ai, { fetchImpl: fakeFetch });
     expect(res.usedAi).toBe(true);
     expect(res.answer).toContain('пятницу');
     expect(body).toContain('Фрагменты');
@@ -66,7 +66,7 @@ describe('askNotes', () => {
 
   it('при ошибке ИИ откатывается на офлайн-выжимку', async () => {
     const badFetch = (async () => new Response('err', { status: 500 })) as unknown as typeof fetch;
-    const res = await answerFromNotes('Когда релиз?', pages, ai, { fetchImpl: badFetch });
+    const res = await answerFromPages('Когда релиз?', pages, ai, { fetchImpl: badFetch });
     expect(res.usedAi).toBe(false);
     expect(res.error).toBeTruthy();
     expect(res.answer).toContain('пятницу');
@@ -75,7 +75,7 @@ describe('askNotes', () => {
   it('принимает готовый индекс и лимит', async () => {
     const index = buildRagIndex(pages);
     expect(retrieveBm25('релиз', index, { limit: 1 })).toHaveLength(1);
-    const res = await answerFromNotes('релиз', pages, null, { index, limit: 1 });
+    const res = await answerFromPages('релиз', pages, null, { index, limit: 1 });
     expect(res.hits).toHaveLength(1);
   });
 });

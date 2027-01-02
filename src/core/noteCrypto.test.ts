@@ -4,15 +4,15 @@ import {
   NOTE_CRYPTO_PREFIX,
   NOTE_IV_BYTES,
   NOTE_SALT_BYTES,
-  decryptNote,
+  decryptPageText,
   deriveKey,
-  encryptNote,
+  encryptPageText,
   isProtectedFrontmatter,
   markProtected,
   parseEncryptedPayload,
   serializeEncryptedPayload,
   unmarkProtected,
-  type EncryptedNotePayload,
+  type EncryptedPagePayload,
 } from './noteCrypto';
 
 /** Быстрые параметры для тестов, чтобы не тратить время на 200k итераций. */
@@ -47,11 +47,11 @@ describe('noteCrypto: deriveKey', () => {
   });
 
   it('другая соль даёт другой ключ: конверт не расшифруется', async () => {
-    const payload = await encryptNote('секрет', 'пароль', { ...FAST, salt: SALT, iv: IV });
+    const payload = await encryptPageText('секрет', 'пароль', { ...FAST, salt: SALT, iv: IV });
     const otherSalt = new Uint8Array(16).fill(8);
-    const other = await encryptNote('секрет', 'пароль', { ...FAST, salt: otherSalt, iv: IV });
+    const other = await encryptPageText('секрет', 'пароль', { ...FAST, salt: otherSalt, iv: IV });
     expect(other.ct).not.toBe(payload.ct);
-    await expect(decryptNote(other, 'пароль')).resolves.toBe('секрет');
+    await expect(decryptPageText(other, 'пароль')).resolves.toBe('секрет');
   });
 
   it('валидирует параметры deriveKey', async () => {
@@ -63,7 +63,7 @@ describe('noteCrypto: deriveKey', () => {
   });
 });
 
-describe('noteCrypto: encryptNote / decryptNote', () => {
+describe('noteCrypto: encryptPageText / decryptPageText', () => {
   it('roundtrip с кириллицей, эмодзи, многострочным текстом и пустой строкой', async () => {
     const texts = [
       'Секретная заметка 🔐',
@@ -72,13 +72,13 @@ describe('noteCrypto: encryptNote / decryptNote', () => {
       'a'.repeat(10_000),
     ];
     for (const text of texts) {
-      const payload = await encryptNote(text, 'верный пароль', FAST);
-      expect(await decryptNote(payload, 'верный пароль')).toBe(text);
+      const payload = await encryptPageText(text, 'верный пароль', FAST);
+      expect(await decryptPageText(payload, 'верный пароль')).toBe(text);
     }
   });
 
   it('конверт содержит версию, KDF, итерации, base64-поля и шум в шифротексте', async () => {
-    const payload = await encryptNote('Секретная заметка', 'пароль', FAST);
+    const payload = await encryptPageText('Секретная заметка', 'пароль', FAST);
     expect(payload.v).toBe(1);
     expect(payload.kdf).toBe('PBKDF2-SHA256');
     expect(payload.iter).toBe(1000);
@@ -92,28 +92,28 @@ describe('noteCrypto: encryptNote / decryptNote', () => {
   it('по умолчанию использует 200 000 итераций и случайные соль/IV', async () => {
     // Проверяем только значение константы и размеры полей без 200k-прогона:
     expect(DEFAULT_NOTE_ITERATIONS).toBe(200_000);
-    const payload = await encryptNote('x', 'п', FAST);
+    const payload = await encryptPageText('x', 'п', FAST);
     expect(Buffer.from(payload.salt, 'base64').length).toBe(NOTE_SALT_BYTES);
     expect(Buffer.from(payload.iv, 'base64').length).toBe(NOTE_IV_BYTES);
   });
 
   it('два вызова без salt/iv дают разные конверты', async () => {
-    const a = await encryptNote('одинаковый текст', 'пароль', FAST);
-    const b = await encryptNote('одинаковый текст', 'пароль', FAST);
+    const a = await encryptPageText('одинаковый текст', 'пароль', FAST);
+    const b = await encryptPageText('одинаковый текст', 'пароль', FAST);
     expect(a.salt).not.toBe(b.salt);
     expect(a.iv).not.toBe(b.iv);
     expect(a.ct).not.toBe(b.ct);
   });
 
   it('детерминизм при переданных salt/iv/iterations', async () => {
-    const a = await encryptNote('текст', 'пароль', { iterations: 1000, salt: SALT, iv: IV });
-    const b = await encryptNote('текст', 'пароль', { iterations: 1000, salt: SALT, iv: IV });
+    const a = await encryptPageText('текст', 'пароль', { iterations: 1000, salt: SALT, iv: IV });
+    const b = await encryptPageText('текст', 'пароль', { iterations: 1000, salt: SALT, iv: IV });
     expect(a).toEqual(b);
     // Переданные массивы не мутированы.
     expect(Array.from(SALT)).toEqual(new Array(16).fill(7));
     expect(Array.from(IV)).toEqual(new Array(12).fill(9));
 
-    // Конверт, собранный вручную из deriveKey, совпадает с encryptNote.
+    // Конверт, собранный вручную из deriveKey, совпадает с encryptPageText.
     const key = await deriveKey('пароль', SALT, 1000);
     const ct = new Uint8Array(
       await globalThis.crypto.subtle.encrypt(
@@ -126,65 +126,65 @@ describe('noteCrypto: encryptNote / decryptNote', () => {
   });
 
   it('неверный пароль даёт понятную ошибку', async () => {
-    const payload = await encryptNote('секрет', 'верный', FAST);
-    await expect(decryptNote(payload, 'неверный')).rejects.toThrow(
+    const payload = await encryptPageText('секрет', 'верный', FAST);
+    await expect(decryptPageText(payload, 'неверный')).rejects.toThrow(
       /Не удалось расшифровать: неверный пароль или повреждённые данные/,
     );
-    await expect(decryptNote(payload, '')).rejects.toThrow(/парольная фраза/i);
+    await expect(decryptPageText(payload, '')).rejects.toThrow(/парольная фраза/i);
   });
 
   it('подмена шифротекста или соли даёт ошибку расшифровки', async () => {
-    const payload = await encryptNote('секрет', 'пароль', FAST);
+    const payload = await encryptPageText('секрет', 'пароль', FAST);
     const ct = Buffer.from(payload.ct, 'base64');
     ct[ct.length - 1] ^= 0xff;
-    const tampered: EncryptedNotePayload = { ...payload, ct: ct.toString('base64') };
-    await expect(decryptNote(tampered, 'пароль')).rejects.toThrow(/Не удалось расшифровать/);
+    const tampered: EncryptedPagePayload = { ...payload, ct: ct.toString('base64') };
+    await expect(decryptPageText(tampered, 'пароль')).rejects.toThrow(/Не удалось расшифровать/);
 
     const wrongSalt = Buffer.from(new Uint8Array(16).fill(1)).toString('base64');
-    await expect(decryptNote({ ...payload, salt: wrongSalt }, 'пароль')).rejects.toThrow(
+    await expect(decryptPageText({ ...payload, salt: wrongSalt }, 'пароль')).rejects.toThrow(
       /Не удалось расшифровать/,
     );
   });
 
   it('пустой пароль и нестроковый текст отклоняются при шифровании', async () => {
-    await expect(encryptNote('x', '')).rejects.toThrow(/парольная фраза/i);
-    await expect(encryptNote('x', '   ' as string, { ...FAST })).resolves.toBeTruthy();
-    await expect(encryptNote(null as unknown as string, 'пароль', FAST)).rejects.toThrow(/строкой/);
-    await expect(encryptNote('x', 'пароль', { iterations: 0 })).rejects.toThrow(/итераций/);
+    await expect(encryptPageText('x', '')).rejects.toThrow(/парольная фраза/i);
+    await expect(encryptPageText('x', '   ' as string, { ...FAST })).resolves.toBeTruthy();
+    await expect(encryptPageText(null as unknown as string, 'пароль', FAST)).rejects.toThrow(/строкой/);
+    await expect(encryptPageText('x', 'пароль', { iterations: 0 })).rejects.toThrow(/итераций/);
     await expect(
-      encryptNote('x', 'пароль', { ...FAST, salt: new Uint8Array(0) }),
+      encryptPageText('x', 'пароль', { ...FAST, salt: new Uint8Array(0) }),
     ).rejects.toThrow(/salt/);
     await expect(
-      encryptNote('x', 'пароль', { ...FAST, iv: new Uint8Array(0) }),
+      encryptPageText('x', 'пароль', { ...FAST, iv: new Uint8Array(0) }),
     ).rejects.toThrow(/iv/);
   });
 
   it('повреждённые поля конверта отклоняются', async () => {
-    const payload = await encryptNote('секрет', 'пароль', FAST);
-    await expect(decryptNote(null as unknown as EncryptedNotePayload, 'пароль')).rejects.toThrow(
+    const payload = await encryptPageText('секрет', 'пароль', FAST);
+    await expect(decryptPageText(null as unknown as EncryptedPagePayload, 'пароль')).rejects.toThrow(
       /Повреждённый шифрованный текст/,
     );
     await expect(
-      decryptNote({ ...payload, v: 2 } as unknown as EncryptedNotePayload, 'пароль'),
+      decryptPageText({ ...payload, v: 2 } as unknown as EncryptedPagePayload, 'пароль'),
     ).rejects.toThrow(/Неподдерживаемая версия/);
     await expect(
-      decryptNote({ ...payload, kdf: 'scrypt' } as unknown as EncryptedNotePayload, 'пароль'),
+      decryptPageText({ ...payload, kdf: 'scrypt' } as unknown as EncryptedPagePayload, 'пароль'),
     ).rejects.toThrow(/Неподдерживаемый KDF/);
-    await expect(decryptNote({ ...payload, iter: 0 }, 'пароль')).rejects.toThrow(/Повреждённый/);
-    await expect(decryptNote({ ...payload, iter: 1.5 }, 'пароль')).rejects.toThrow(/Повреждённый/);
+    await expect(decryptPageText({ ...payload, iter: 0 }, 'пароль')).rejects.toThrow(/Повреждённый/);
+    await expect(decryptPageText({ ...payload, iter: 1.5 }, 'пароль')).rejects.toThrow(/Повреждённый/);
     await expect(
-      decryptNote({ ...payload, iter: 20_000_000 }, 'пароль'),
+      decryptPageText({ ...payload, iter: 20_000_000 }, 'пароль'),
     ).rejects.toThrow(/Повреждённый/);
     await expect(
-      decryptNote({ ...payload, ct: undefined } as unknown as EncryptedNotePayload, 'пароль'),
+      decryptPageText({ ...payload, ct: undefined } as unknown as EncryptedPagePayload, 'пароль'),
     ).rejects.toThrow(/Повреждённый/);
-    await expect(decryptNote({ ...payload, salt: '@@@' }, 'пароль')).rejects.toThrow(
+    await expect(decryptPageText({ ...payload, salt: '@@@' }, 'пароль')).rejects.toThrow(
       /Повреждённый шифрованный текст/,
     );
-    await expect(decryptNote({ ...payload, salt: '' }, 'пароль')).rejects.toThrow(
+    await expect(decryptPageText({ ...payload, salt: '' }, 'пароль')).rejects.toThrow(
       /Повреждённый шифрованный текст/,
     );
-    await expect(decryptNote({ ...payload, ct: '' }, 'пароль')).rejects.toThrow(
+    await expect(decryptPageText({ ...payload, ct: '' }, 'пароль')).rejects.toThrow(
       /Повреждённый шифрованный текст/,
     );
   });
@@ -192,17 +192,17 @@ describe('noteCrypto: encryptNote / decryptNote', () => {
 
 describe('noteCrypto: сериализация конверта', () => {
   it('serialize/parse делают roundtrip и дают префикс itsnote1.', async () => {
-    const payload = await encryptNote('заметка', 'пароль', FAST);
+    const payload = await encryptPageText('заметка', 'пароль', FAST);
     const serialized = serializeEncryptedPayload(payload);
     expect(serialized.startsWith(NOTE_CRYPTO_PREFIX)).toBe(true);
     // После префикса — корректная base64 от JSON.
     const json = JSON.parse(
       Buffer.from(serialized.slice(NOTE_CRYPTO_PREFIX.length), 'base64').toString('utf8'),
-    ) as EncryptedNotePayload;
+    ) as EncryptedPagePayload;
     expect(json).toEqual(payload);
     expect(parseEncryptedPayload(serialized)).toEqual(payload);
     expect(parseEncryptedPayload(`  ${serialized}\n`)).toEqual(payload);
-    expect(await decryptNote(parseEncryptedPayload(serialized), 'пароль')).toBe('заметка');
+    expect(await decryptPageText(parseEncryptedPayload(serialized), 'пароль')).toBe('заметка');
   });
 
   it('parse отвергает строку без префикса, битую base64 и мусор', () => {
@@ -226,10 +226,10 @@ describe('noteCrypto: сериализация конверта', () => {
 
   it('serializeEncryptedPayload проверяет форму конверта', () => {
     expect(() =>
-      serializeEncryptedPayload({ v: 2 } as unknown as EncryptedNotePayload),
+      serializeEncryptedPayload({ v: 2 } as unknown as EncryptedPagePayload),
     ).toThrow(/версия/);
     expect(() =>
-      serializeEncryptedPayload({ v: 1, kdf: 'x' } as unknown as EncryptedNotePayload),
+      serializeEncryptedPayload({ v: 1, kdf: 'x' } as unknown as EncryptedPagePayload),
     ).toThrow(/KDF/);
   });
 });
@@ -328,9 +328,9 @@ describe('noteCrypto: пометка protected во frontmatter', () => {
     const md = '---\ntitle: "Секрет"\n---\n\nОчень личный текст';
     const marked = markProtected(md);
     expect(isProtectedFrontmatter(marked)).toBe(true);
-    const encrypted = await encryptNote(marked, 'пароль', FAST);
+    const encrypted = await encryptPageText(marked, 'пароль', FAST);
     const stored = serializeEncryptedPayload(encrypted);
-    const restored = await decryptNote(parseEncryptedPayload(stored), 'пароль');
+    const restored = await decryptPageText(parseEncryptedPayload(stored), 'пароль');
     expect(restored).toBe(marked);
     expect(unmarkProtected(restored)).toBe(md);
   });

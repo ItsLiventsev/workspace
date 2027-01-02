@@ -36,7 +36,7 @@ export const NOTE_IV_BYTES = 12;
 export const PROTECTED_KEY = 'protected';
 
 /** Параметры шифрования заметки. salt/iv можно передать для детерминизма. */
-export interface NoteCryptoOptions {
+export interface PageCryptoOptions {
   /** Число итераций PBKDF2 (по умолчанию DEFAULT_NOTE_ITERATIONS). */
   iterations?: number;
   /** Соль KDF (по умолчанию случайные 16 байт). */
@@ -46,7 +46,7 @@ export interface NoteCryptoOptions {
 }
 
 /** Шифрованный конверт заметки (бинарные поля — в base64). */
-export interface EncryptedNotePayload {
+export interface EncryptedPagePayload {
   v: 1;
   kdf: 'PBKDF2-SHA256';
   iter: number;
@@ -162,11 +162,11 @@ export async function deriveKey(
  * При переданных salt/iv/iterations результат детерминирован; без них
  * соль и IV генерируются случайно.
  */
-export async function encryptNote(
+export async function encryptPageText(
   plaintext: string,
   passphrase: string,
-  opts: NoteCryptoOptions = {},
-): Promise<EncryptedNotePayload> {
+  opts: PageCryptoOptions = {},
+): Promise<EncryptedPagePayload> {
   const pass = assertPassphrase(passphrase);
   if (typeof plaintext !== 'string') throw new Error(tr("Текст заметки должен быть строкой"));
   const iterations =
@@ -194,9 +194,9 @@ export async function encryptNote(
   };
 }
 
-function assertPayloadShape(value: unknown): EncryptedNotePayload {
+function assertPayloadShape(value: unknown): EncryptedPagePayload {
   if (!value || typeof value !== 'object') throw new Error(tr("Повреждённый шифрованный текст"));
-  const p = value as Partial<EncryptedNotePayload>;
+  const p = value as Partial<EncryptedPagePayload>;
   if (p.v !== NOTE_CRYPTO_VERSION) throw new Error(tr("Неподдерживаемая версия шифрованной заметки"));
   if (p.kdf !== NOTE_KDF) throw new Error(tr("Неподдерживаемый KDF шифрованной заметки"));
   if (
@@ -224,8 +224,8 @@ function assertPayloadShape(value: unknown): EncryptedNotePayload {
  * Расшифровывает конверт заметки. Неверный пароль, подмена шифротекста или
  * повреждённые поля дают ошибку «Не удалось расшифровать…» / «Повреждённый…».
  */
-export async function decryptNote(
-  payload: EncryptedNotePayload,
+export async function decryptPageText(
+  payload: EncryptedPagePayload,
   passphrase: string,
 ): Promise<string> {
   const pass = assertPassphrase(passphrase);
@@ -260,14 +260,14 @@ export async function decryptNote(
 }
 
 /** Сериализует конверт в строку `itsnote1.<base64(JSON)>`. */
-export function serializeEncryptedPayload(payload: EncryptedNotePayload): string {
+export function serializeEncryptedPayload(payload: EncryptedPagePayload): string {
   const p = assertPayloadShape(payload);
   const json = JSON.stringify(p);
   return NOTE_CRYPTO_PREFIX + bytesToB64(encoder().encode(json));
 }
 
 /** Разбирает строку `itsnote1.<base64(JSON)>` в конверт. */
-export function parseEncryptedPayload(text: string): EncryptedNotePayload {
+export function parseEncryptedPayload(text: string): EncryptedPagePayload {
   const raw = (text ?? '').trim();
   if (!raw.startsWith(NOTE_CRYPTO_PREFIX)) {
     throw new Error(tr("Неверный формат шифрованной заметки"));

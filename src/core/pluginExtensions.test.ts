@@ -86,7 +86,7 @@ describe('регистрация расширений', () => {
     expect(reg.has('plug.full:weather')).toBe(true);
   });
 
-  it('разрешает точки по правам plugins2', () => {
+  it('разрешает точки по правам pluginHost', () => {
     const reg = fullRegistry();
     for (const point of EXTENSION_POINTS) {
       const res = reg.register({

@@ -28,8 +28,8 @@ import {
   serializeViews,
   tableToCsv,
   upsertView,
-} from './db2';
-import type { Db2Column, Db2Row, DbViewConfig } from './db2';
+} from './dbModel';
+import type { Db2Column, Db2Row, DbViewConfig } from './dbModel';
 
 const col = (id: string, type: Db2Column['type'], extra: Partial<Db2Column> = {}): Db2Column => ({
   id,

@@ -150,7 +150,7 @@ function typeOfValue(value: unknown): JsonSchema['type'] {
   return undefined;
 }
 
-function typeMatches(expected: NonNullable<JsonSchema['type']>, value: unknown): boolean {
+function isTypeMatch(expected: NonNullable<JsonSchema['type']>, value: unknown): boolean {
   switch (expected) {
     case 'object':
       return isPlainObject(value);
@@ -171,7 +171,7 @@ function typeMatches(expected: NonNullable<JsonSchema['type']>, value: unknown):
   }
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
+function isSameJson(a: unknown, b: unknown): boolean {
   try {
     return JSON.stringify(a) === JSON.stringify(b);
   } catch {
@@ -180,11 +180,11 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 function validateValue(schema: JsonSchema, value: unknown, path: string, errors: string[]): void {
-  if (schema.type && !typeMatches(schema.type, value)) {
+  if (schema.type && !isTypeMatch(schema.type, value)) {
     errors.push(tr("{0}: ожидается тип {1}", path, schema.type));
     return;
   }
-  if (Array.isArray(schema.enum) && !schema.enum.some((item) => sameJson(item, value))) {
+  if (Array.isArray(schema.enum) && !schema.enum.some((item) => isSameJson(item, value))) {
     errors.push(tr("{0}: значение не входит в допустимый список", path));
   }
   if (schema.type === 'object' || schema.properties) {
@@ -814,7 +814,7 @@ export interface CliSearchHit {
   snippet?: string;
 }
 
-export interface CliPage {
+export interface CliPageRecord {
   page: string;
   title?: string;
   content: string;
@@ -833,7 +833,7 @@ export interface NotesDataProvider {
     query: string,
     opts?: { tag?: string; limit?: number },
   ): CliSearchHit[] | Promise<CliSearchHit[]>;
-  readPage(page: string): CliPage | null | Promise<CliPage | null>;
+  readPage(page: string): CliPageRecord | null | Promise<CliPageRecord | null>;
   backlinks(page: string): CliBacklink[] | Promise<CliBacklink[]>;
   listTags(): string[] | Promise<string[]>;
 }

@@ -8,14 +8,14 @@ import {
   diffStats,
   generatePatch,
   listReviewDrafts,
-  merge3,
+  threeWayMerge,
   parseDrafts,
   rejectReview,
   reviewDiff,
   serializeDrafts,
-} from './merge3';
+} from './threeWayMerge';
 
-describe('merge3: diff и патчи', () => {
+describe('threeWayMerge: diff и патчи', () => {
   it('diffLines находит общие, удалённые и добавленные строки', () => {
     const ops = diffLines('a\nb\nc', 'a\nx\nc');
     const types = ops.map((o) => `${o.type}:${o.line}`);
@@ -52,13 +52,13 @@ describe('merge3: diff и патчи', () => {
   });
 });
 
-describe('merge3: трёхстороннее слияние', () => {
+describe('threeWayMerge: трёхстороннее слияние', () => {
   const base = 'строка 1\nстрока 2\nстрока 3\nстрока 4\nстрока 5';
 
   it('непересекающиеся правки сливаются без конфликтов', () => {
     const local = 'LOCAL\nстрока 2\nстрока 3\nстрока 4\nстрока 5';
     const remote = 'строка 1\nстрока 2\nстрока 3\nстрока 4\nREMOTE';
-    const res = merge3(base, local, remote);
+    const res = threeWayMerge(base, local, remote);
     expect(res.clean).toBe(true);
     expect(res.conflicts).toEqual([]);
     expect(res.text).toBe('LOCAL\nстрока 2\nстрока 3\nстрока 4\nREMOTE');
@@ -66,7 +66,7 @@ describe('merge3: трёхстороннее слияние', () => {
 
   it('одинаковые изменения с обеих сторон не конфликтуют', () => {
     const same = 'строка 1\nстрока 2\nОБЩЕЕ\nстрока 4\nстрока 5';
-    const res = merge3(base, same, same);
+    const res = threeWayMerge(base, same, same);
     expect(res.clean).toBe(true);
     expect(res.text).toBe(same);
   });
@@ -74,7 +74,7 @@ describe('merge3: трёхстороннее слияние', () => {
   it('пересекающиеся правки дают конфликт и маркеры', () => {
     const local = 'строка 1\nL\nстрока 3\nстрока 4\nстрока 5';
     const remote = 'строка 1\nR\nстрока 3\nстрока 4\nстрока 5';
-    const res = merge3(base, local, remote);
+    const res = threeWayMerge(base, local, remote);
     expect(res.clean).toBe(false);
     expect(res.conflicts).toHaveLength(1);
     expect(res.conflicts[0]).toMatchObject({ start: 1, end: 2, local: 'L', remote: 'R' });
@@ -84,7 +84,7 @@ describe('merge3: трёхстороннее слияние', () => {
   it('вставки с двух сторон в разных местах сливаются', () => {
     const local = 'новая в начале\n' + base;
     const remote = base + '\nновая в конце';
-    const res = merge3(base, local, remote);
+    const res = threeWayMerge(base, local, remote);
     expect(res.clean).toBe(true);
     expect(res.text).toBe('новая в начале\n' + base + '\nновая в конце');
   });
@@ -92,19 +92,19 @@ describe('merge3: трёхстороннее слияние', () => {
   it('удаление с одной стороны и правка в другом месте — чисто', () => {
     const local = 'строка 1\nстрока 3\nстрока 4\nстрока 5';
     const remote = 'строка 1\nстрока 2\nстрока 3\nстрока 4\nстрока 5 изм.';
-    const res = merge3(base, local, remote);
+    const res = threeWayMerge(base, local, remote);
     expect(res.clean).toBe(true);
     expect(res.text).toBe('строка 1\nстрока 3\nстрока 4\nстрока 5 изм.');
   });
 
   it('пустой base: изменения с одной стороны проходят', () => {
-    const res = merge3('', 'локально', '');
+    const res = threeWayMerge('', 'локально', '');
     expect(res.clean).toBe(true);
     expect(res.text).toBe('локально');
   });
 
   it('без изменений возвращает base', () => {
-    const res = merge3(base, base, base);
+    const res = threeWayMerge(base, base, base);
     expect(res.clean).toBe(true);
     expect(res.text).toBe(base);
   });
@@ -113,14 +113,14 @@ describe('merge3: трёхстороннее слияние', () => {
     // LCS сохраняет строку «c», поэтому обе правки — вставки перед ней (start=end=2).
     const local = 'a\nb\nX\nc';
     const remote = 'a\nb\nY\nc';
-    const res = merge3('a\nb\nc', local, remote);
+    const res = threeWayMerge('a\nb\nc', local, remote);
     expect(res.clean).toBe(false);
     expect(res.conflicts).toHaveLength(1);
     expect(res.conflicts[0]).toMatchObject({ start: 2, end: 2, local: 'X', remote: 'Y' });
   });
 });
 
-describe('merge3: ревью-ветки draft → diff → approve', () => {
+describe('threeWayMerge: ревью-ветки draft → diff → approve', () => {
   const base = '# Заголовок\n\nТекст один.';
   const proposed = '# Заголовок\n\nТекст один, уточнённый.';
 

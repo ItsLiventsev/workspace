@@ -185,7 +185,7 @@ function fmt(n: number): string {
   return Object.is(r, -0) ? '0' : String(r);
 }
 
-function approx(a: number, b: number): boolean {
+function isApproxEqual(a: number, b: number): boolean {
   return Math.abs(a - b) < 1e-9;
 }
 
@@ -268,7 +268,7 @@ function elbowPoints(
   const pts: Point[] = [start, s1];
 
   if (fromHoriz && toHoriz) {
-    if (approx(s1.y, e1.y)) {
+    if (isApproxEqual(s1.y, e1.y)) {
       const dir = Math.sign(e1.x - s1.x);
       const reversal = dir !== 0 && dir === Math.sign(nt.x);
       if (reversal) {
@@ -289,7 +289,7 @@ function elbowPoints(
       }
     }
   } else if (!fromHoriz && !toHoriz) {
-    if (approx(s1.x, e1.x)) {
+    if (isApproxEqual(s1.x, e1.x)) {
       const dir = Math.sign(e1.y - s1.y);
       const reversal = dir !== 0 && dir === Math.sign(nt.y);
       if (reversal) {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Plugin2Manifest } from './plugins2';
+import type { Plugin2Manifest } from './pluginHost';
 import {
   METHOD_PERMISSIONS,
   SANDBOX_PERMISSIONS,
@@ -87,7 +87,7 @@ describe('нормализация манифеста и прав песочни
     ]);
   });
 
-  it('permissionsFromPluginManifest переносит права plugins2 без network', () => {
+  it('permissionsFromPluginManifest переносит права pluginHost без network', () => {
     const manifest: Pick<Plugin2Manifest, 'permissions'> = {
       permissions: ['vault.read', 'vault.write', 'ui', 'commands', 'slash', 'themes', 'blockTypes'],
     };
@@ -210,7 +210,7 @@ describe('контроллер песочницы: права и allowlist ме�
     expect(c.can('vault.read')).toBe(false);
   });
 
-  it('принимает legacy-права plugins2 и нормализует их', async () => {
+  it('принимает legacy-права pluginHost и нормализует их', async () => {
     const c = createSandboxController({
       pluginId: 'p',
       permissions: ['vault.read'],

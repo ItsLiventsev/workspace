@@ -1,7 +1,7 @@
 import { tr } from './i18n';
 
 /**
- * Общая нормализация манифеста плагина для plugins2.ts (parseManifest) и
+ * Общая нормализация манифеста плагина для pluginHost.ts (parseManifest) и
  * pluginSandbox.ts (normalizeSandboxManifest): разбор JSON-строки/объекта,
  * проверка id и версии по одним шаблонам и с одинаковыми текстами ошибок.
  * Различия контрактов (name/version по умолчанию, права) остаются в модулях.

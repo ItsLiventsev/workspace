@@ -131,7 +131,7 @@ export function replaceDateTokens(text: string, now: Date = new Date()): string 
 /* ------------------------------------------------------------------ */
 
 /** Заголовок ежедневной заметки — ISO-дата `YYYY-MM-DD`. Невалидная дата → ''. */
-export function dailyNoteTitle(date: string): string {
+export function dailyPageTitle(date: string): string {
   return normalizeIsoDate(date) ?? '';
 }
 
@@ -193,7 +193,7 @@ function defaultDailyTemplates(): Record<WeekdayKey, PageTemplate> {
  * остальные дни берутся из встроенного набора. Плейсхолдеры `{{date}}`/`{{title}}`
  * подставляются по переданной дате. Невалидная дата → шаблон рабочего дня без подстановки.
  */
-export function dailyNoteTemplate(
+export function dailyPageTemplate(
   date: string,
   templates?: Partial<Record<WeekdayKey, PageTemplate>>,
 ): PageTemplate {
@@ -211,7 +211,7 @@ export function dailyNoteTemplate(
   const key = weekdayKey(iso) ?? 'mon';
   const source = templates?.[key] || defaults[key];
   const dt = parseLocalDate(iso)!;
-  const title = dailyNoteTitle(iso);
+  const title = dailyPageTitle(iso);
   return {
     ...source,
     title: applyTemplatePlaceholders(source.title, { now: dt, title }),
@@ -254,7 +254,7 @@ export function getMonthRange(date: string): DateRange | null {
 }
 
 /** Заголовок недельной заметки по дате начала недели: «Неделя YYYY-MM-DD». */
-export function weekNoteTitle(date: string): string {
+export function weekPageTitle(date: string): string {
   const range = getWeekRange(date);
   return range ? tr("Неделя {0}", range.start) : '';
 }

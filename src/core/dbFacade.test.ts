@@ -2,33 +2,33 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as facade from './db2ui';
+import * as facade from './dbUi';
 
 /**
  * Тест-страж фасада слоя БД (P0-1).
  *
- * 1) Никакой файл в src/ (кроме самого db/db2/db2ui и db-тестов) не импортирует
- *    напрямую из ./db или ./db2 — только из фасада ./db2ui.
+ * 1) Никакой файл в src/ (кроме самого db/dbModel/dbUi и db-тестов) не импортирует
+ *    напрямую из ./db или ./dbModel — только из фасада ./dbUi.
  * 2) Фасад реэкспортирует функции, которые потребители реально используют
  *    (по факту импортов в src/).
  */
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-// Файлы, которым разрешено импортировать напрямую db/db2: внутренний слой
+// Файлы, которым разрешено импортировать напрямую db/dbModel: внутренний слой
 // и собственные тесты слоя БД.
 const ALLOWED_IMPORTERS = new Set([
   'core/db.ts',
-  'core/db2.ts',
-  'core/db2ui.ts',
+  'core/dbModel.ts',
+  'core/dbUi.ts',
   'core/db.test.ts',
-  'core/db2.test.ts',
-  'core/db2ui.test.ts',
+  'core/dbModel.test.ts',
+  'core/dbUi.test.ts',
   'core/dbFacade.test.ts',
 ]);
 
 const DB_CORE = join(srcDir, 'core', 'db');
-const DB2_CORE = join(srcDir, 'core', 'db2');
+const DB_MODEL_CORE = join(srcDir, 'core', 'dbModel');
 
 function collectSourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -53,7 +53,7 @@ function importSpecifiers(text: string): string[] {
 }
 
 describe('Faсad слоя БД (dbFacade)', () => {
-  it('файлы вне слоя БД не импортируют напрямую ./db и ./db2', () => {
+  it('файлы вне слоя БД не импортируют напрямую ./db и ./dbModel', () => {
     const offenders: string[] = [];
     for (const file of collectSourceFiles(srcDir)) {
       const rel = relative(srcDir, file).replace(/\\/g, '/');
@@ -62,7 +62,7 @@ describe('Faсad слоя БД (dbFacade)', () => {
       for (const spec of importSpecifiers(text)) {
         if (!spec.startsWith('.')) continue; // только относительные импорты
         const target = resolve(dirname(file), spec);
-        if (target === DB_CORE || target === DB2_CORE) {
+        if (target === DB_CORE || target === DB_MODEL_CORE) {
           offenders.push(`${rel} → ${spec}`);
         }
       }
@@ -79,14 +79,14 @@ describe('Faсad слоя БД (dbFacade)', () => {
       'createDatabase',
       'parseDatabase',
       'serializeDatabase',
-      // db2 (render, BlockEditor, baseEmbed, baseEmbed.test)
+      // dbModel (render, BlockEditor, baseEmbed, baseEmbed.test)
       'parseBaseEmbed',
       'parseBaseFile',
       'serializeBaseFile',
-      // db2 (DatabaseBlock)
+      // dbModel (DatabaseBlock)
       'DB_PROP_TYPES',
       'DB2_VIEW_TYPES',
-      // db2ui-обёртки и реэкспорты db2 (DatabaseBlock, baseEmbed, export, render, dbLinks, baseEmbed.test)
+      // dbUi-обёртки и реэкспорты dbModel (DatabaseBlock, baseEmbed, export, render, dbLinks, baseEmbed.test)
       'addColumn',
       'addRow',
       'updateCell',
@@ -132,7 +132,7 @@ describe('Faсad слоя БД (dbFacade)', () => {
     expect(missing, `фасад не экспортирует: ${missing.join(', ')}`).toEqual([]);
   });
 
-  it('обёртки модели (addRow/updateCell) из фасада — семантика db2ui, а не legacy db', () => {
+  it('обёртки модели (addRow/updateCell) из фасада — семантика dbUi, а не legacy db', () => {
     const model = facade.dbToUi(facade.createDatabase());
     const withRow = facade.addRow(model);
     expect(withRow.rows).toHaveLength(model.rows.length + 1);

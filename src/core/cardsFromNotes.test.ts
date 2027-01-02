@@ -3,7 +3,7 @@ import type { AiSettings } from './ai';
 import type { Page } from './types';
 import {
   buildCardsPrompt,
-  generateCardsFromNotes,
+  generateCardsFromPage,
   pageToPlainText,
   parseGeneratedCards,
 } from './cardsFromNotes';
@@ -71,26 +71,26 @@ describe('cardsFromNotes', () => {
       );
     }) as unknown as typeof fetch;
 
-    const res = await generateCardsFromNotes(page, ai, { fetchImpl: fakeFetch });
+    const res = await generateCardsFromPage(page, ai, { fetchImpl: fakeFetch });
     expect(res.ok).toBe(true);
     expect(res.cards).toHaveLength(1);
     expect(res.cards[0].question).toContain('образуется');
     expect(body).toContain('Фотосинтез');
 
-    const short = await generateCardsFromNotes(
+    const short = await generateCardsFromPage(
       { ...page, blocks: [{ id: 'b', type: 'p', text: 'x' }] },
       ai,
     );
     expect(short.ok).toBe(false);
     expect(short.error).toContain('мало текста');
 
-    const off = await generateCardsFromNotes(page, { ...ai, enabled: false });
+    const off = await generateCardsFromPage(page, { ...ai, enabled: false });
     expect(off.ok).toBe(false);
     expect(off.error).toContain('не настроен');
 
     const badFetch = (async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: 'не json' } }] }), { status: 200 })) as unknown as typeof fetch;
-    const bad = await generateCardsFromNotes(page, ai, { fetchImpl: badFetch });
+    const bad = await generateCardsFromPage(page, ai, { fetchImpl: badFetch });
     expect(bad.ok).toBe(false);
   });
 });

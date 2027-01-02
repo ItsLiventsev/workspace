@@ -483,24 +483,24 @@ export function isEncryptedText(text: string | null | undefined): boolean {
   return typeof text === 'string' && text.trim().startsWith('itsenc1.');
 }
 
-interface NoteEnvelopeV1 {
+interface PageEnvelopeV1 {
   v: 1;
   kind: 'itsnotes-note';
   page: Page;
 }
 
 /** Шифрует страницу целиком (JSON) парольной фразой → конверт `itsenc1.…`. */
-export async function encryptNote(
+export async function encryptPage(
   page: Page,
   passphrase: string,
   opts: CryptoOptions = {},
 ): Promise<string> {
-  const body: NoteEnvelopeV1 = { v: 1, kind: 'itsnotes-note', page };
+  const body: PageEnvelopeV1 = { v: 1, kind: 'itsnotes-note', page };
   return encryptText(JSON.stringify(body), passphrase, opts);
 }
 
-/** Расшифровывает заметку, созданную `encryptNote`; проверяет структуру страницы. */
-export async function decryptNote(envelope: string, passphrase: string): Promise<Page> {
+/** Расшифровывает страницу, созданную `encryptPage`; проверяет структуру страницы. */
+export async function decryptPage(envelope: string, passphrase: string): Promise<Page> {
   const plain = await decryptText(envelope, passphrase);
   let parsed: unknown;
   try {

@@ -189,7 +189,7 @@ export function diffStats(baseText: string, nextText: string): { added: number; 
   return { added, removed };
 }
 
-function rangesOverlapGroup(h: Hunk, gs: number, ge: number): boolean {
+function isHunkOverlappingGroup(h: Hunk, gs: number, ge: number): boolean {
   const zero = h.start === h.end;
   const groupZero = gs === ge;
   if (zero && groupZero) return h.start === gs;
@@ -229,7 +229,7 @@ const sameLines = (a: string[], b: string[]): boolean =>
  * Трёхстороннее слияние с LCA: общий предок (base) + локальная и удалённая версии.
  * Непересекающиеся правки сливаются автоматически; пересекающиеся дают конфликт.
  */
-export function merge3(baseText: string, localText: string, remoteText: string): MergeResult {
+export function threeWayMerge(baseText: string, localText: string, remoteText: string): MergeResult {
   const baseLines = splitLines(baseText);
   const localHunks = diffToHunks(diffLines(baseText, localText));
   const remoteHunks = diffToHunks(diffLines(baseText, remoteText));
@@ -243,7 +243,7 @@ export function merge3(baseText: string, localText: string, remoteText: string):
   const groups: { start: number; end: number; items: Tagged[] }[] = [];
   for (const h of all) {
     const last = groups[groups.length - 1];
-    if (last && rangesOverlapGroup(h, last.start, last.end)) {
+    if (last && isHunkOverlappingGroup(h, last.start, last.end)) {
       last.items.push(h);
       last.end = Math.max(last.end, h.end);
     } else {

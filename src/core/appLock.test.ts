@@ -9,10 +9,10 @@ import {
   createAppLockConfig,
   createAppLockState,
   deactivatePanicMode,
-  decryptNote,
+  decryptPage,
   decryptVaultBackup,
   effectivePanicPolicy,
-  encryptNote,
+  encryptPage,
   encryptVaultBackup,
   hasPanicPin,
   hasPin,
@@ -367,26 +367,26 @@ describe('appLock: тревожный PIN и panic-режим', () => {
 });
 
 describe('appLock: шифрование заметки и бэкапа', () => {
-  it('encryptNote/decryptNote — roundtrip, неверный пароль и чужая структура отклоняются', async () => {
-    const env = await encryptNote(page, 'пароль-заметки', FAST);
+  it('encryptPage/decryptPage — roundtrip, неверный пароль и чужая структура отклоняются', async () => {
+    const env = await encryptPage(page, 'пароль-заметки', FAST);
     expect(isEncryptedText(env)).toBe(true);
     expect(isEncryptedText('обычный текст')).toBe(false);
     expect(isEncryptedText(null)).toBe(false);
-    expect(await decryptNote(env, 'пароль-заметки')).toEqual(page);
-    await expect(decryptNote(env, 'чужой')).rejects.toThrow(/расшифровать/);
-    await expect(decryptNote('не конверт', 'пароль-заметки')).rejects.toThrow(/формат/);
+    expect(await decryptPage(env, 'пароль-заметки')).toEqual(page);
+    await expect(decryptPage(env, 'чужой')).rejects.toThrow(/расшифровать/);
+    await expect(decryptPage('не конверт', 'пароль-заметки')).rejects.toThrow(/формат/);
   });
 
-  it('decryptNote отклоняет конверт с корректным паролем, но без структуры страницы', async () => {
+  it('decryptPage отклоняет конверт с корректным паролем, но без структуры страницы', async () => {
     const { encryptText } = await import('./privacy');
     const env = await encryptText(JSON.stringify({ v: 1, kind: 'something-else' }), 'p', FAST);
-    await expect(decryptNote(env, 'p')).rejects.toThrow(/Повреждённая заметка/);
+    await expect(decryptPage(env, 'p')).rejects.toThrow(/Повреждённая заметка/);
     const badPage = await encryptText(
       JSON.stringify({ v: 1, kind: 'itsnotes-note', page: { id: 'x', title: 't', blocks: 'нет', tags: [] } }),
       'p',
       FAST,
     );
-    await expect(decryptNote(badPage, 'p')).rejects.toThrow(/Повреждённая заметка/);
+    await expect(decryptPage(badPage, 'p')).rejects.toThrow(/Повреждённая заметка/);
   });
 
   it('encryptVaultBackup/decryptVaultBackup — roundtrip', async () => {

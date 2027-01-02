@@ -15,7 +15,7 @@ import {
   type Db2UiModel,
   type Db2RelatedTable,
   type DbViewConfig,
-} from './db2ui';
+} from './dbUi';
 import { collectRelatedTables } from './dbLinks';
 import type { Page } from './types';
 

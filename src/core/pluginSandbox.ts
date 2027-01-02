@@ -15,7 +15,7 @@ import { tr } from './i18n';
  *    проверкой дублей id.
  */
 
-import type { Plugin2Manifest, PluginPermission } from './plugins2';
+import type { Plugin2Manifest, PluginPermission } from './pluginHost';
 import {
   PLUGIN_ID_RE,
   parsePluginManifestInput,
@@ -37,7 +37,7 @@ export const SANDBOX_PERMISSIONS: readonly SandboxPermission[] = [
 const KNOWN_SANDBOX_PERMISSIONS: ReadonlySet<string> = new Set<string>(SANDBOX_PERMISSIONS);
 
 /**
- * Совместимость с правами plugins2 (vault.read/vault.write/ui) и каноническими
+ * Совместимость с правами pluginHost (vault.read/vault.write/ui) и каноническими
  * правами песочницы. Право network не имеет legacy-аналога и выдаётся только
  * при явном указании 'network'.
  */
@@ -289,7 +289,7 @@ function normalizePermissionValue(value: unknown): SandboxPermission | null {
 
 /**
  * Нормализует список прав: оставляет только известные права песочницы,
- * приводит legacy-права plugins2 к каноническому виду и убирает повторы.
+ * приводит legacy-права pluginHost к каноническому виду и убирает повторы.
  * Не-массив и неизвестные значения дают пустой список (безопасный минимум).
  */
 export function normalizeSandboxPermissions(raw: unknown): SandboxPermission[] {
@@ -319,7 +319,7 @@ export function permissionsFromPluginManifest(
 
 /**
  * Проверяет и нормализует манифест песочницы из объекта или JSON-строки.
- * id обязателен и проверяется тем же шаблоном, что и в plugins2; name по
+ * id обязателен и проверяется тем же шаблоном, что и в pluginHost; name по
  * умолчанию равен id; version по умолчанию 1.0.0; permissions по умолчанию
  * пустые, неизвестные права отбрасываются.
  */

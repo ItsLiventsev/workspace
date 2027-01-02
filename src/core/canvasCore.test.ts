@@ -14,8 +14,8 @@ import {
   snapRect,
   snapToGrid,
   updateConnector,
-} from './canvas2';
-import type { Connector, Rect } from './canvas2';
+} from './canvasCore';
+import type { Connector, Rect } from './canvasCore';
 
 describe('createUndoStack (канвас)', () => {
   it('push/current и навигация undo/redo возвращают состояния по шагам', () => {

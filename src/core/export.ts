@@ -14,7 +14,7 @@ import {
   visibleColumns,
   type Db2UiModel,
   type DbViewConfig,
-} from './db2ui';
+} from './dbUi';
 
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -117,7 +117,7 @@ function markdownCell(value: string): string {
 
 /**
  * Текущее представление БД → markdown-таблица (с учётом фильтра, сортировки
- * и скрытых колонок). CSV-выгрузка уже есть в core/db2ui.ts (`exportViewCsv`),
+ * и скрытых колонок). CSV-выгрузка уже есть в core/dbUi.ts (`exportViewCsv`),
  * поэтому `dbViewToCsv` лишь делегирует ей без дублирования логики.
  */
 export function dbViewToMarkdown(model: Db2UiModel, view?: DbViewConfig | null): string {
@@ -138,7 +138,7 @@ export function dbViewToMarkdown(model: Db2UiModel, view?: DbViewConfig | null):
   return lines.join('\n');
 }
 
-/** Текущее представление БД → CSV (делегирует `exportViewCsv` из core/db2ui.ts). */
+/** Текущее представление БД → CSV (делегирует `exportViewCsv` из core/dbUi.ts). */
 export function dbViewToCsv(model: Db2UiModel, view?: DbViewConfig | null): string {
   return exportViewCsv(model, view);
 }

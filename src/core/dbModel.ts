@@ -820,7 +820,7 @@ function formulaNumber(v: FormulaValue): number | null {
 }
 
 /** Истинность значения в условиях и логике. */
-function formulaTruthy(v: FormulaValue): boolean {
+function isFormulaTruthy(v: FormulaValue): boolean {
   if (v === null) return false;
   if (typeof v === 'boolean') return v;
   if (typeof v === 'number') return Number.isFinite(v) && v !== 0;
@@ -976,7 +976,7 @@ function evalFormulaFunction(name: string, args: FormulaValue[]): FormulaValue {
   const fn = name.toLowerCase();
   switch (fn) {
     case 'if':
-      return formulaTruthy(args[0] ?? null) ? (args[1] ?? null) : (args[2] ?? null);
+      return isFormulaTruthy(args[0] ?? null) ? (args[1] ?? null) : (args[2] ?? null);
     case 'round': {
       const x = formulaNumber(args[0] ?? null);
       if (x === null) return null;
@@ -1051,11 +1051,11 @@ function evalFormulaFunction(name: string, args: FormulaValue[]): FormulaValue {
 }
 
 /** Сравнение значений для == / !=. */
-function formulaEquals(a: FormulaValue, b: FormulaValue): boolean {
+function isFormulaValueEqual(a: FormulaValue, b: FormulaValue): boolean {
   if (a === null && b === null) return true;
   if (a === null || b === null) return false;
   if (typeof a === 'boolean' || typeof b === 'boolean') {
-    return formulaTruthy(a) === formulaTruthy(b);
+    return isFormulaTruthy(a) === isFormulaTruthy(b);
   }
   const na = formulaNumber(a);
   const nb = formulaNumber(b);
@@ -1143,7 +1143,7 @@ class FormulaParser {
       const yes = this.parseTernary();
       if (!this.expectOp(':')) return null;
       const no = this.parseTernary();
-      return formulaTruthy(cond) ? yes : no;
+      return isFormulaTruthy(cond) ? yes : no;
     }
     return cond;
   }
@@ -1153,7 +1153,7 @@ class FormulaParser {
     while (this.isOp('||') || this.isWord('or')) {
       this.next();
       const right = this.parseAnd();
-      left = formulaTruthy(left) || formulaTruthy(right);
+      left = isFormulaTruthy(left) || isFormulaTruthy(right);
     }
     return left;
   }
@@ -1163,7 +1163,7 @@ class FormulaParser {
     while (this.isOp('&&') || this.isWord('and')) {
       this.next();
       const right = this.parseEquality();
-      left = formulaTruthy(left) && formulaTruthy(right);
+      left = isFormulaTruthy(left) && isFormulaTruthy(right);
     }
     return left;
   }
@@ -1174,7 +1174,7 @@ class FormulaParser {
       if (this.isOp('==') || this.isOp('=') || this.isOp('!=')) {
         const op = this.next().value;
         const right = this.parseComparison();
-        const eq = formulaEquals(left, right);
+        const eq = isFormulaValueEqual(left, right);
         left = op === '!=' ? !eq : eq;
       } else {
         break;
@@ -1257,7 +1257,7 @@ class FormulaParser {
   private parseUnary(): FormulaValue {
     if (this.isOp('!') || this.isWord('not')) {
       this.next();
-      return !formulaTruthy(this.parseUnary());
+      return !isFormulaTruthy(this.parseUnary());
     }
     if (this.isOp('-')) {
       this.next();
@@ -1719,14 +1719,14 @@ const CHECKBOX_TRUE = new Set(['true', '1', "да" /* i18n-keep */, 'yes', '☑'
 const CHECKBOX_FALSE = new Set(['false', '0', "нет" /* i18n-keep */, 'no', '☐']);
 const CHECKBOX_ALL = new Set([...CHECKBOX_TRUE, ...CHECKBOX_FALSE]);
 
-function looksLikeNumber(v: string): boolean {
+function isNumberLike(v: string): boolean {
   const s = v.trim().replace(/\s/g, '');
   if (!s) return false;
   if (!/^[+-]?\d+(?:[.,]\d+)?$/.test(s)) return false;
   return Number.isFinite(Number(s.replace(',', '.')));
 }
 
-function looksLikeDate(v: string): boolean {
+function isDateLike(v: string): boolean {
   const s = v.trim();
   return /^\d{4}-\d{2}-\d{2}$/.test(s) || /^\d{2}\.\d{2}\.\d{4}$/.test(s);
 }
@@ -1736,8 +1736,8 @@ function inferCsvColumnType(values: string[]): CsvColType {
   const nonEmpty = values.map((v) => (v ?? '').trim()).filter((v) => v !== '');
   if (nonEmpty.length === 0) return 'text';
   if (nonEmpty.every((v) => CHECKBOX_ALL.has(v.toLowerCase()))) return 'checkbox';
-  if (nonEmpty.every(looksLikeNumber)) return 'number';
-  if (nonEmpty.every(looksLikeDate)) return 'date';
+  if (nonEmpty.every(isNumberLike)) return 'number';
+  if (nonEmpty.every(isDateLike)) return 'date';
   return 'text';
 }
 

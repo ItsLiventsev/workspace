@@ -3,7 +3,7 @@ import { tr } from './i18n';
  * Точки расширения плагинов (P1-20, core) для itsnotes.
  *
  * Реестр ExtensionRegistry хранит вклады плагинов в фиксированные точки
- * расширения, проверяет владельца (pluginId), права (в формате plugins2 или
+ * расширения, проверяет владельца (pluginId), права (в формате pluginHost или
  * pluginSandbox), дубли id и лимиты, безопасно валидирует и сериализует
  * данные (только JSON-совместимые значения) и ведёт журнал аудита.
  * Модуль чистый: без DOM, сети и без исполнения кода плагинов.
@@ -12,7 +12,7 @@ import { tr } from './i18n';
 import {
   PLUGIN_PERMISSIONS,
   type PluginPermission,
-} from './plugins2';
+} from './pluginHost';
 import {
   normalizeSandboxPermissions,
   type SandboxPermission,
@@ -48,7 +48,7 @@ const KNOWN_POINTS: ReadonlySet<string> = new Set<string>(EXTENSION_POINTS);
 
 /** Права, необходимые для точки расширения. */
 export interface ExtensionPointPermission {
-  /** Право манифеста плагина 2.0 (plugins2). */
+  /** Право манифеста плагина 2.0 (pluginHost). */
   plugin2: PluginPermission;
   /** Альтернативное право песочницы (pluginSandbox), если применимо. */
   sandbox?: SandboxPermission;
@@ -57,7 +57,7 @@ export interface ExtensionPointPermission {
 /**
  * Соответствие «точка расширения → право». UI-точки (settings-section,
  * sidebar-widget, status-bar) доступны по праву ui в обоих форматах.
- * Команды, слэш-пункты и рендереры блоков требуют специальных прав plugins2
+ * Команды, слэш-пункты и рендереры блоков требуют специальных прав pluginHost
  * (commands / slash / blockTypes) — права песочницы их не заменяют.
  */
 export const EXTENSION_POINT_PERMISSIONS: Readonly<
@@ -340,7 +340,7 @@ export type ExtensionAuditCallback = (entry: ExtensionAuditEntry) => void;
 /* ------------------------------------------------------------------ */
 
 export interface ExtensionRegistryOptions {
-  /** Начальные права плагинов: Record<pluginId, права plugins2/sandbox>. */
+  /** Начальные права плагинов: Record<pluginId, права pluginHost/sandbox>. */
   permissions?: Record<string, readonly (PluginPermission | SandboxPermission)[]>;
   /** Дополнительная проверка активности плагина (false — регистрация отклоняется). */
   isPluginActive?: (pluginId: string) => boolean;

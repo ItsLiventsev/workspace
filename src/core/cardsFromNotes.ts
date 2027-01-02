@@ -88,7 +88,7 @@ export function parseGeneratedCards(content: string): GeneratedCard[] {
 }
 
 /** Генерирует карточки по странице через настроенный ИИ. */
-export async function generateCardsFromNotes(
+export async function generateCardsFromPage(
   page: Page,
   settings: AiSettings,
   opts: { count?: number; fetchImpl?: typeof fetch } = {},

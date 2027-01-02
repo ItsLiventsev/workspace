@@ -60,7 +60,7 @@ export function frecencyScore(entry: FrecencyEntry | undefined, now: number = Da
   return entry.count * (0.25 + 0.75 * decay);
 }
 
-export interface RankedPage {
+export interface RankedPageHit {
   page: Page;
   score: number;
 }
@@ -73,11 +73,11 @@ export function rankPages(
   pages: Page[],
   query: string,
   opts: { frecency?: Record<string, FrecencyEntry>; now?: number; limit?: number } = {},
-): RankedPage[] {
+): RankedPageHit[] {
   const q = (query ?? '').trim();
   const now = opts.now ?? Date.now();
   const frec = opts.frecency ?? {};
-  const out: RankedPage[] = [];
+  const out: RankedPageHit[] = [];
   for (const page of pages) {
     const title = page.title || tr("Без названия");
     const f = frecencyScore(frec[frecencyKeyOf(page)], now);

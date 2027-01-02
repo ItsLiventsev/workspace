@@ -2,7 +2,7 @@ import { tr } from './i18n';
 /**
  * Загрузчик плагинов 2.0 для itsnotes (v0.10): собирает плагины из набора
  * файлов vault (manifest.json + main.js), проверяет манифест и права,
- * запускает изолированный host через `loadPluginFromFiles` из plugins2,
+ * запускает изолированный host через `loadPluginFromFiles` из pluginHost,
  * отдаёт объединённые вклады (slash-пункты, темы, команды, типы блоков),
  * находит дубли id и управляет включением/выключением плагинов.
  *
@@ -25,15 +25,15 @@ import {
   type SourcedCommand,
   type SourcedSlashItem,
   type SourcedTheme,
-} from './plugins2';
+} from './pluginHost';
 
-export type { Plugin2Manifest, PluginPermission } from './plugins2';
+export type { Plugin2Manifest, PluginPermission } from './pluginHost';
 export type {
   SourcedBlockType,
   SourcedCommand,
   SourcedSlashItem,
   SourcedTheme,
-} from './plugins2';
+} from './pluginHost';
 
 /** Состояние включения плагинов: id плагина → включён (true) / выключен (false). */
 export type PluginLoaderState = Record<string, boolean>;

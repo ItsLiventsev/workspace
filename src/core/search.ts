@@ -2,7 +2,7 @@ import type { Page } from './types';
 import { pageAllTags } from './wiki';
 import { bm25Search } from './heuristics';
 
-export interface SearchHit {
+export interface PageHit {
   page: Page;
   where: 'title' | 'text' | 'tag';
   snippet: string;
@@ -266,7 +266,7 @@ function prepareQuery(
   return { rawQuery, filters, matcher, caseSensitive, customMatching };
 }
 
-export function searchPages(pages: Page[], query: string, opts?: SearchOptions): SearchHit[] {
+export function searchPages(pages: Page[], query: string, opts?: SearchOptions): PageHit[] {
   const options = opts ?? {};
   const { rawQuery, filters, matcher, caseSensitive, customMatching } = prepareQuery(query, options);
   const list = (pages ?? []).filter(
@@ -276,7 +276,7 @@ export function searchPages(pages: Page[], query: string, opts?: SearchOptions):
       matchesPropertyFilters(p, filters, caseSensitive),
   );
   if (!rawQuery) {
-    const base: SearchHit[] = list.map((p) => ({ page: p, where: 'title', snippet: p.title }));
+    const base: PageHit[] = list.map((p) => ({ page: p, where: 'title', snippet: p.title }));
     return applyLimit(base, options.limit);
   }
   if (options.rank === 'bm25') {
@@ -286,8 +286,8 @@ export function searchPages(pages: Page[], query: string, opts?: SearchOptions):
       word: options.word,
       includeBlocks: options.includeBlocks,
     });
-    const hits: SearchHit[] = ranked.map((hit) => {
-      const res: SearchHit = {
+    const hits: PageHit[] = ranked.map((hit) => {
+      const res: PageHit = {
         page: hit.page,
         where: hit.where,
         snippet: hit.snippet,
@@ -299,7 +299,7 @@ export function searchPages(pages: Page[], query: string, opts?: SearchOptions):
     return applyLimit(hits, options.limit);
   }
 
-  const hits: SearchHit[] = [];
+  const hits: PageHit[] = [];
   for (const page of list) {
     const title = page.title ?? '';
     if (matcher.test(title)) {
@@ -316,7 +316,7 @@ export function searchPages(pages: Page[], query: string, opts?: SearchOptions):
         const loc = matcher.find(text);
         if (loc) snippet = makeMatchSnippet(text, loc.start, loc.end);
       }
-      const hit: SearchHit = { page, where: 'text', snippet, blockId: b.id };
+      const hit: PageHit = { page, where: 'text', snippet, blockId: b.id };
       hits.push(hit);
       if (!options.includeBlocks) break;
     }
@@ -369,7 +369,7 @@ export function searchBlocks(pages: Page[], query: string, opts?: SearchOptions)
   return applyLimit(out, options.limit);
 }
 
-export interface Bm25PageHit extends SearchHit {
+export interface Bm25PageHit extends PageHit {
   score: number;
   matchedTerms: string[];
 }
@@ -395,7 +395,7 @@ export function searchBm25(pages: Page[], query: string, opts?: SearchOptions): 
   const out: Bm25PageHit[] = ranked.map((hit) => {
     const page = hit.doc;
     const title = page.title ?? '';
-    let where: SearchHit['where'] = 'text';
+    let where: PageHit['where'] = 'text';
     let snippet = '';
     let blockId: string | undefined;
     if (title && matcher.test(title)) {

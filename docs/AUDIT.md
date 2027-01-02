@@ -11,7 +11,7 @@
 **Стек:** Preact + TypeScript, esbuild, vitest (2529 тестов в 114 файлах, по README — 387 тестовых файлов по статистике, без `node_modules` сверить), Electron (Windows), Capacitor Android, один офлайн-HTML (`dist/itsnotes.html` ≈ 1,78 МБ), `.md` — источник истины. CI: typecheck + i18n-check + test + build + e2e.
 
 **Модули (`src/`):**
-- `core/` — ядро без DOM (~200 файлов): `blocks.ts`, `md.ts`, `render.ts`, `store.ts`, `db2.ts` (v2), `db2ui.ts` (адаптер), `db.ts` (legacy), `search.ts`/`searchWorker.ts`, `highlight.ts`/`highlightWorker.ts`, `sync.ts`/`syncMerge.ts`/`syncAdapter.ts`/`webdav.ts`/`merge3.ts`, `graph.ts`, `rag.ts`, `mcp.ts`/`mcpServer.ts`, `ai.ts`/`aiEdit.ts`, `plugins2.ts`/`pluginSandbox.ts`/`pluginExtensions.ts`/`pluginLoader.ts`, `skills.ts` (test-only), `assistantChecks.ts` (test-only), `automationRules.ts` (test-only), `motion.ts`, `sketch.ts`, `importers.ts`/`exporters.ts`/`publish.ts`/`standalone.ts`, `i18nAuto.ts` (2 466 строк, **без тестов**), и др.
+- `core/` — ядро без DOM (~200 файлов): `blocks.ts`, `md.ts`, `render.ts`, `store.ts`, `dbModel.ts` (v2), `dbUi.ts` (адаптер), `db.ts` (legacy), `search.ts`/`searchWorker.ts`, `highlight.ts`/`highlightWorker.ts`, `sync.ts`/`syncMerge.ts`/`syncAdapter.ts`/`webdav.ts`/`threeWayMerge.ts`, `graph.ts`, `rag.ts`, `mcp.ts`/`mcpServer.ts`, `ai.ts`/`aiEdit.ts`, `pluginHost.ts`/`pluginSandbox.ts`/`pluginExtensions.ts`/`pluginLoader.ts`, `skills.ts` (test-only), `assistantChecks.ts` (test-only), `automationRules.ts` (test-only), `motion.ts`, `sketch.ts`, `importers.ts`/`exporters.ts`/`publish.ts`/`standalone.ts`, `i18nAuto.ts` (2 466 строк, **без тестов**), и др.
 - `components/` — Preact (~50 файлов): `BlockEditor.tsx` (~4 287 строк, 0 тестов), `app.tsx` (~2 665 строк, 0 тестов), `SketchCanvas.tsx` (~2 383, 0 тестов), `DatabaseBlock.tsx` (~1 592, 0 тестов), `ToolsDialog.tsx`, `SettingsDialog.tsx`, `Sidebar.tsx`, `Dock.tsx`, `SearchDialog.tsx`, `CommandPalette.tsx`, `Modal.tsx` (shared), `usePresence.ts`, `Lazy.tsx` (4 диалога) и др.
 - `styles/` — `app.css` (~10 582 строки, ~12 186 строк), `tokens.css` (203 строки).
 - `electron/` (main.cjs ~800 строк, preload.cjs, security.cjs), `android/` (Capacitor + SAF), `scripts/check-i18n.mjs`, `e2e/` (Playwright: smoke + axe + visual opt-in), `.github/workflows/{ci,release}.yml`.
@@ -31,7 +31,7 @@
 
 | # | Находка | Файл:строки | Статус |
 |---|---|---|---|
-| P0-1 | **Три слоя БД**: `db.ts` (legacy) + `db2.ts` (v2) + `db2ui.ts` (адаптер) — дубли имён `addRow`/`updateCell` с разными сигнатурами; потребители импортируют всё одновременно (`BlockEditor.tsx:58-59`, `DatabaseBlock.tsx:4-5`, `render.ts:3`, `dbLinks.ts:1-2`) | `db.ts:442/451`, `db2ui.ts:1028/1038, 1741-1771` | ❌ не решено |
+| P0-1 | **Три слоя БД**: `db.ts` (legacy) + `dbModel.ts` (v2) + `dbUi.ts` (адаптер) — дубли имён `addRow`/`updateCell` с разными сигнатурами; потребители импортируют всё одновременно (`BlockEditor.tsx:58-59`, `DatabaseBlock.tsx:4-5`, `render.ts:3`, `dbLinks.ts:1-2`) | `db.ts:442/451`, `dbUi.ts:1028/1038, 1741-1771` | ❌ не решено |
 | P0-2 | **Release pipeline публиковался без артефактов** — Android `continue-on-error: true` + `download-artifact` с continue-on-error + `fail_on_unmatched_files: false` | `.github/workflows/release.yml:75,119,133` | ❌ не решено |
 | P0-3 | **Ранние hand-rolled dialogs**: `ToolsDialog`, `GlobalReplaceDialog` — без shared-`useModal` (нет Escape/scroll-lock/inert), нарушая формат модальных слоёв | `ToolsDialog.tsx:163-214`, `GlobalReplaceDialog.tsx:104-160`, `Modal.tsx:166-357` | ❌ не решено |
 | P0-4 | **Tablist-компоненты без клавиатурной навигации** (APG): SettingsDialog/TabsBar/Dock/DatabaseBlock/CommandPalette/SearchDialog/ContextMenu | `SettingsDialog.tsx:433-441`, `TabsBar.tsx:192-224`, `Dock.tsx:602-654`, `DatabaseBlock.tsx:1408-1418`, `CommandPalette.tsx:148-155`, `SearchDialog.tsx:412-425`, `ContextMenu.tsx:39-64` | ❌ не решено |
@@ -54,7 +54,7 @@
 
 | # | Находка | Файл:строки | Статус |
 |---|---|---|---|
-| P2-1 | **Дублирующие валидаторы/хелперы**: `isContentUri` (regex vs type guard), `parsePropertyFilters` vs `parsePropertyFilterInput`, `parseManifest` vs `normalizeSandboxManifest`, `plugins.ts` vs `plugins2.ts` — двойная валидация | `platform.ts:105`, `safAdapter.ts:176`, `search.ts:63`, `searchUi.ts:97`, `plugins2.ts:59`, `pluginSandbox.ts:322` | ❌ |
+| P2-1 | **Дублирующие валидаторы/хелперы**: `isContentUri` (regex vs type guard), `parsePropertyFilters` vs `parsePropertyFilterInput`, `parseManifest` vs `normalizeSandboxManifest`, `plugins.ts` vs `pluginHost.ts` — двойная валидация | `platform.ts:105`, `safAdapter.ts:176`, `search.ts:63`, `searchUi.ts:97`, `pluginHost.ts:59`, `pluginSandbox.ts:322` | ❌ |
 | P2-2 | **Нейминг**: 7 page-hit типов, 4 verbs для «найти страницу», 6 escape-хелперов, 7 date-formatters, 20+ `normalize*`, 10+ копий `try { JSON.parse(localStorage) } catch` | `search.ts`, `ranking.ts:63`, `wiki.ts:121`, `render.ts:23`, `diff.ts:149`, `findreplace.ts:47`, … | ❌ |
 | P2-3 | **Конкурирующие copywriter-фазы**: `Основные` vs `Общие` (одна секция Settings, 2 названия), `страница` vs `заметка`, `Создать` vs `Добавить`, `Удалить` vs `Убрать`, «новый создать {0}» (битые ключи) — RU падает в EN | `SettingsDialog.tsx:64`, `i18nAuto.ts:201`, `settingsSearch.ts:57`, `i18nAuto.ts:2080`, `app.tsx:1439/1525/1796/1958-1959` | ❌ |
 | P2-4 | **Motion-система**: `withViewTransition` в `app.tsx` вручную дублирует `startViewTransitionSafe` из `core/motion.ts`; tokens.css vs motion.ts (FLIP_DURATION_MS=180…) без единой точки правды; FLIP только в TabsBar; Presence только в Toasts; один ad-hoc keyframe (`AiPanel.tsx:200-234`) | `app.tsx:297-313, 1157,1210,1218,1232,2275,2285`, `motion.ts:599-705`, `app.tsx:297-313` | ❌ |
@@ -69,9 +69,9 @@
 
 | # | Находка | Файл:строки | Статус |
 |---|---|---|---|
-| P3-1 | **Мёртвые экспорты** (~234 из ~670, 177 test-only): `db2.ts` `FORMULA_SUGGESTIONS`/`inferCsvColumnType`/`csvEscapeValue`, `db.ts` `DbGroup`, `store.ts` `createLocalStore`/`DEMO_TITLE`/`demoMarkdown`, `render.ts` `RenderPageOptions`, `updater.ts` все exports (`GITHUB_REPO`, …), `exporters.ts` `ExportFile`/… | `db2.ts:1383/1735/1831`, `db.ts`, `store.ts:169/174/176`, `render.ts`, `exporters.ts:275`, `updater.ts` | ❌ |
+| P3-1 | **Мёртвые экспорты** (~234 из ~670, 177 test-only): `dbModel.ts` `FORMULA_SUGGESTIONS`/`inferCsvColumnType`/`csvEscapeValue`, `db.ts` `DbGroup`, `store.ts` `createLocalStore`/`DEMO_TITLE`/`demoMarkdown`, `render.ts` `RenderPageOptions`, `updater.ts` все exports (`GITHUB_REPO`, …), `exporters.ts` `ExportFile`/… | `dbModel.ts:1383/1735/1831`, `db.ts`, `store.ts:169/174/176`, `render.ts`, `exporters.ts:275`, `updater.ts` | ❌ |
 | P3-2 | **Три конкурирующих пути HTML-рендера**: `export.ts pageToHtml` (browser), `exporters.ts exportHtmlDocument` (vault/standalone/EPUB), `publish.ts` (static site), `standalone.ts exportStandaloneHtml` — без единой функции «страница → HTML» | `export.ts:39`, `exporters.ts:275`, `standalone.ts:117`, `publish.ts` | ❌ |
-| P3-3 | **Паттерн именования**: `canvas2.ts` (нет `canvas.ts`), `merge3.ts` (3 = 3-way), `plugins2.ts`, `db2.ts`, `db2ui.ts` — суффиксы без канонического соглашения | `canvas2.ts`, `merge3.ts`, `plugins2.ts`, `db2.ts`, `db2ui.ts` | ❌ |
+| P3-3 | **Паттерн именования** — исправлено: `canvas2.ts` → `canvasCore.ts`, `merge3.ts` → `threeWayMerge.ts`, `plugins2.ts` → `pluginHost.ts`, `db2.ts` → `dbModel.ts`, `db2ui.ts` → `dbUi.ts`; конвенции — `docs/NAMING.md` | `src/core/*`, `docs/NAMING.md` | ✅ |
 | P3-4 | **Инструменты**: нет ESLint/Prettier; `tsconfig` не включает `electron/`/`scripts/`/`e2e/`; нет `engines` в package.json; `verify` не включает e2e; нет CI-visual-regression (win32 snapshots) | `tsconfig.json:14`, `package.json:22`, `.github/workflows/ci.yml:37-50` | ❌ |
 | P3-5 | **`i18nAuto.ts` generated-файл** (2466 строк) живёт в `src/core` рядом с рукописными — лучше вынести в `src/generated/` + скрипт генерации | `src/core/i18nAuto.ts` | ❌ |
 
@@ -142,12 +142,12 @@
 | P2-6 | `publish.ts:912` → `tr("Без названия")`; MCP i18n-keep-описания оставлены осознанно | `src/core/publish.ts` |
 | P2-9 (CSP) | `img-src`/`media-src`/`frame-src` без `http:`; `connect-src 'self' https: http://localhost:* http://127.0.0.1:*`; `setPermissionRequestHandler` в Electron (deny all, кроме clipboard) | `build.mjs`, `electron/main.cjs` |
 | P2-10 | `versionName` в android = 0.1.0 (versionCode 1) | `android/app/build.gradle` |
-| P3-1 (частично) | Подтверждённо мёртвые экспорты: `store.ts` createLocalStore/DEMO_TITLE, `updater.ts` GITHUB_RELEASES_PAGE, `render.ts` RenderPageOptions, `db2.ts` csvEscapeValue; часть переведена в приватные | core файлы |
+| P3-1 (частично) | Подтверждённо мёртвые экспорты: `store.ts` createLocalStore/DEMO_TITLE, `updater.ts` GITHUB_RELEASES_PAGE, `render.ts` RenderPageOptions, `dbModel.ts` csvEscapeValue; часть переведена в приватные | core файлы |
 | P3-4 | `build.mjs`: детерминированный выбор outputFiles (find), fail-fast при отсутствии маркеров `index.html`; `engines`, `verify` ^ см. P2-1 | `build.mjs`, `package.json` |
 
 ### Отложено осознанно (не в этом прогоне)
 
-- **P0-1** — реструктуризация 3 слоёв БД (`db.ts`/`db2.ts`/`db2ui.ts`): L-объём, нужен отдельный спринт с миграцией потребителей; правила не смешивать с другими изменениями.
+- **P0-1** — реструктуризация 3 слоёв БД (`db.ts`/`dbModel.ts`/`dbUi.ts`): L-объём, нужен отдельный спринт с миграцией потребителей; правила не смешивать с другими изменениями.
 - **P1-1 (аудит ядра)** — `skills.ts`/`assistantChecks.ts`/`automationRules.ts`: решение «включить в UI или удалить» — продуктовое, требует вашего согласования.
 - **P1-2 (покрытие)** — тесты для `app.tsx`/`BlockEditor.tsx`/`SketchCanvas.tsx`/`i18nAuto.ts`, 7 orphan-тестов — отдельная волна.
 - **P1-9** — декомпозиция монолитов `app.tsx`/`BlockEditor.tsx`.
@@ -172,10 +172,10 @@
 `docs/audit-wave-0`, `ci/release-build-hygiene`, `fix/android-hardening`, `fix/electron-vault-security`, `feat/pwa-service-worker`, `fix/ui-a11y-copy`, `refactor/core-dedupe`; собрана интеграционная ветка `feat/audit-waves-1-4`. `gh` не авторизован — PR через API не создавались (ветки готовы для PR из UI).
 
 **P0-1 ✅ — единый фасад слоя БД.**
-- `db2ui.ts` реэкспортирует публичную поверхность БД (`createDatabase`, `parseDatabase`, `serializeDatabase`, `Database`, `parseBaseEmbed`, `parseBaseFile`, `serializeBaseFile`, `DB_PROP_TYPES`, `DB2_VIEW_TYPES`, `BaseEmbed`, `BaseFileData`, `FormField` и др.).
-- Потребители (`BlockEditor.tsx`, `DatabaseBlock.tsx`, `render.ts`, `dbLinks.ts`, `baseEmbed.ts`, `baseEmbed.test.ts`) импортируют только из `db2ui`; прямые импорты `db.ts`/`db2.ts` вне DB-слоя запрещены.
-- Коллизии `addRow`/`updateCell` разрешены в пользу семантики `db2ui` (над `Db2UiModel`); legacy-версии остались внутренними для `db.ts`/`db.test.ts`.
-- Страж `src/core/dbFacade.test.ts` (3 теста): падает при прямом импорте `./db`/`./db2` вне `src/core/db*.ts` и сверяет экспорты фасада.
+- `dbUi.ts` реэкспортирует публичную поверхность БД (`createDatabase`, `parseDatabase`, `serializeDatabase`, `Database`, `parseBaseEmbed`, `parseBaseFile`, `serializeBaseFile`, `DB_PROP_TYPES`, `DB2_VIEW_TYPES`, `BaseEmbed`, `BaseFileData`, `FormField` и др.).
+- Потребители (`BlockEditor.tsx`, `DatabaseBlock.tsx`, `render.ts`, `dbLinks.ts`, `baseEmbed.ts`, `baseEmbed.test.ts`) импортируют только из `dbUi`; прямые импорты `db.ts`/`dbModel.ts` вне DB-слоя запрещены.
+- Коллизии `addRow`/`updateCell` разрешены в пользу семантики `dbUi` (над `Db2UiModel`); legacy-версии остались внутренними для `db.ts`/`db.test.ts`.
+- Страж `src/core/dbFacade.test.ts` (3 теста): падает при прямом импорте `./db`/`./dbModel` вне `src/core/db*.ts` и сверяет экспорты фасада.
 
 **P1-2 (покрытие, часть) ✅ — +101 тест в 8 новых файлах:**
 `i18nAuto.test.ts` (8), `syncMerge.test.ts` (24), `recent.test.ts` (20), `modal.test.ts` (13), `history.test.ts` (11), `pageIcons.test.ts` (10), `tagColor.test.ts` (9), `ids.test.ts` (6).

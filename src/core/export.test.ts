@@ -6,7 +6,7 @@ import {
   pageToHtml,
   pageToPrintHtml,
 } from './export';
-import { exportViewCsv, type Db2UiModel } from './db2ui';
+import { exportViewCsv, type Db2UiModel } from './dbUi';
 import type { Block, Page } from './types';
 
 function pageWith(blocks: Block[]): Page {

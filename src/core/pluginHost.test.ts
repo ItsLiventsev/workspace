@@ -8,8 +8,8 @@ import {
   findDuplicateIds,
   loadPluginFromFiles,
   parseManifest,
-} from './plugins2';
-import type { Plugin2Manifest, PluginHost } from './plugins2';
+} from './pluginHost';
+import type { Plugin2Manifest, PluginHost } from './pluginHost';
 
 function makeHost(over: Partial<Plugin2Manifest> = {}): PluginHost {
   const manifest: Plugin2Manifest = {

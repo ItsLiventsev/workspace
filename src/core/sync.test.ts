@@ -304,7 +304,7 @@ describe('syncWithWebDav', () => {
     expect(second.downloaded).toBe(0);
   });
 
-  it('conflict: passes merge3 result to askConflict and applies merged markers + saves conflict copy', async () => {
+  it('conflict: passes threeWayMerge result to askConflict and applies merged markers + saves conflict copy', async () => {
     const dav = new FakeDav();
     const baseText = ['строка 1', 'строка 2', 'строка 3'].join('\n');
     const store = makeStore({ 'pages/A.md': baseText });

@@ -40,8 +40,8 @@ import {
   updateViewFilterQuery,
   uiToDb,
   visibleColumns,
-} from './db2ui';
-import type { Db2Column, Db2Row, Db2UiModel, DbViewConfig } from './db2ui';
+} from './dbUi';
+import type { Db2Column, Db2Row, Db2UiModel, DbViewConfig } from './dbUi';
 
 const col = (id: string, type: Db2Column['type'], extra: Partial<Db2Column> = {}): Db2Column => ({
   id,

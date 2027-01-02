@@ -9,18 +9,18 @@ import {
 } from './board';
 import { parsePage, serializePage } from './md';
 import {
-  NOTE_COLORS,
+  STICKY_NOTE_COLORS,
   addItem,
   alignItems,
-  createNote,
+  createStickyNote,
   createSketch,
   distributeItems,
   duplicateSelection,
-  hitItem,
+  isItemHit,
   itemBounds,
   itemToSVG,
   moveItems,
-  noteTextLines,
+  stickyNoteTextLines,
   paintSelection,
   resizeItems,
   selectionBounds,
@@ -84,22 +84,22 @@ describe('страница-доска', () => {
 });
 
 describe('заметки-карточки (note)', () => {
-  it('createNote центрирует карточку в точке и ставит цвет из палитры', () => {
-    const n = createNote(300, 200, NOTE_COLORS[1]);
+  it('createStickyNote центрирует карточку в точке и ставит цвет из палитры', () => {
+    const n = createStickyNote(300, 200, STICKY_NOTE_COLORS[1]);
     expect(n.kind).toBe('note');
     expect(n.w).toBe(220);
     expect(n.h).toBe(140);
     expect(n.x).toBe(190);
     expect(n.y).toBe(130);
     expect(n.color).toBe('#bfdbfe');
-    expect(createNote(0, 0, '').color).toBe(NOTE_COLORS[0]);
+    expect(createStickyNote(0, 0, '').color).toBe(STICKY_NOTE_COLORS[0]);
   });
 
-  it('itemBounds/hitItem/moveItems работают с заметкой', () => {
-    const n = createNote(200, 150, NOTE_COLORS[0], 'привет');
+  it('itemBounds/isItemHit/moveItems работают с заметкой', () => {
+    const n = createStickyNote(200, 150, STICKY_NOTE_COLORS[0], 'привет');
     expect(itemBounds(n)).toEqual({ x: n.x, y: n.y, w: n.w, h: n.h });
-    expect(hitItem(n, n.x + 10, n.y + 10)).toBe(true);
-    expect(hitItem(n, n.x - 50, n.y - 50)).toBe(false);
+    expect(isItemHit(n, n.x + 10, n.y + 10)).toBe(true);
+    expect(isItemHit(n, n.x - 50, n.y - 50)).toBe(false);
     let s = createSketch();
     s = addItem(s, { ...n, id: 'note1' });
     s = moveItems(s, ['note1'], 30, -20);
@@ -108,7 +108,7 @@ describe('заметки-карточки (note)', () => {
 
   it('duplicateSelection смещает заметку и даёт новый id', () => {
     let s = createSketch();
-    s = addItem(s, { ...createNote(100, 100, NOTE_COLORS[2], 'заметка'), id: 'n1' });
+    s = addItem(s, { ...createStickyNote(100, 100, STICKY_NOTE_COLORS[2], 'заметка'), id: 'n1' });
     const res = duplicateSelection(s, ['n1']);
     expect(res.ids).toHaveLength(1);
     expect(res.ids[0]).not.toBe('n1');
@@ -116,27 +116,27 @@ describe('заметки-карточки (note)', () => {
     expect(copy && itemBounds(copy)).toMatchObject({ x: itemBounds(s.layers[0].items[0]).x + 16, y: itemBounds(s.layers[0].items[0]).y + 16 });
   });
 
-  it('noteTextLines переносит текст по словам и режет длинные слова', () => {
-    const lines = noteTextLines('раз два три четыре пять шесть', 100, 15);
+  it('stickyNoteTextLines переносит текст по словам и режет длинные слова', () => {
+    const lines = stickyNoteTextLines('раз два три четыре пять шесть', 100, 15);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.join(' ').replace(/\s+/g, '')).toBe('раздватричетырепятьшесть');
-    expect(noteTextLines('', 100)).toEqual(['']);
-    const long = noteTextLines('abcdefghijklmno', 40, 10);
+    expect(stickyNoteTextLines('', 100)).toEqual(['']);
+    const long = stickyNoteTextLines('abcdefghijklmno', 40, 10);
     expect(long.every((l) => l.length <= 7)).toBe(true);
   });
 
   it('itemToSVG рисует карточку: скруглённый прямоугольник, цвет и текст', () => {
-    const n = { ...createNote(50, 60, NOTE_COLORS[3], 'Идея'), id: 'n9' };
+    const n = { ...createStickyNote(50, 60, STICKY_NOTE_COLORS[3], 'Идея'), id: 'n9' };
     const svg = itemToSVG(n);
     expect(svg).toContain('data-item-id="n9"');
     expect(svg).toContain('rx="14"');
-    expect(svg).toContain(NOTE_COLORS[3]);
+    expect(svg).toContain(STICKY_NOTE_COLORS[3]);
     expect(svg).toContain('Идея');
   });
 
   it('updateItemText меняет текст заметки по id', () => {
     let s = createSketch();
-    s = addItem(s, { ...createNote(10, 10, NOTE_COLORS[0], ''), id: 'n1' });
+    s = addItem(s, { ...createStickyNote(10, 10, STICKY_NOTE_COLORS[0], ''), id: 'n1' });
     s = updateItemText(s, 'n1', 'Новый текст');
     const it = s.layers[0].items[0];
     expect(it.kind).toBe('note');
@@ -145,7 +145,7 @@ describe('заметки-карточки (note)', () => {
 
   it('paintSelection перекрашивает заметку и фигуру, не трогая картинку', () => {
     let s = createSketch();
-    s = addItem(s, { ...createNote(10, 10, NOTE_COLORS[0]), id: 'n1' });
+    s = addItem(s, { ...createStickyNote(10, 10, STICKY_NOTE_COLORS[0]), id: 'n1' });
     s = addItem(s, { kind: 'image', id: 'i1', x: 0, y: 0, w: 10, h: 10, src: 'a.png' });
     s = paintSelection(s, ['n1', 'i1'], '#123456');
     const note = s.layers[0].items.find((it) => it.id === 'n1');
@@ -185,7 +185,7 @@ describe('выравнивание, распределение и resize', () =>
 
   it('distributeItems выравнивает промежутки между тремя заметками', () => {
     let s = createSketch();
-    const note = (id: string, x: number) => ({ ...createNote(0, 0, NOTE_COLORS[0]), id, x, y: 0, w: 20, h: 20 });
+    const note = (id: string, x: number) => ({ ...createStickyNote(0, 0, STICKY_NOTE_COLORS[0]), id, x, y: 0, w: 20, h: 20 });
     s = addItem(s, note('a', 0));
     s = addItem(s, note('b', 10));
     s = addItem(s, note('c', 100));
@@ -197,7 +197,7 @@ describe('выравнивание, распределение и resize', () =>
   it('resizeItems масштабирует фигуру и заметку из старых границ в новые', () => {
     let s = createSketch();
     s = addItem(s, { ...rect('a', 10, 10, 100, 50), kind: 'shape' });
-    s = addItem(s, { ...createNote(0, 0, NOTE_COLORS[0]), id: 'n1', x: 200, y: 60, w: 100, h: 80 });
+    s = addItem(s, { ...createStickyNote(0, 0, STICKY_NOTE_COLORS[0]), id: 'n1', x: 200, y: 60, w: 100, h: 80 });
     const old = selectionBounds(s, ['a']);
     if (!old) throw new Error('bounds');
     const next = { x: 20, y: 40, w: 200, h: 100 };

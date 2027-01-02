@@ -3,7 +3,7 @@ import type { Block, BlockType, Page } from '../../core/types';
 import { createBlock } from '../../core/blocks';
 import { createSketch } from '../../core/sketch';
 import { createColumnsModel, serializeColumns } from '../../core/columns';
-import { createDatabase, serializeDatabase } from '../../core/db2ui';
+import { createDatabase, serializeDatabase } from '../../core/dbUi';
 import { renderSnippet, type Snippet } from '../../core/snippets';
 import {
   KNOWN_BLOCK_TYPES,

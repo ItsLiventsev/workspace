@@ -37,18 +37,18 @@ Preact + TypeScript + esbuild, без внешних CDN и зависимост
 
 ## Статус
 
-Проект разработан по ТЗ ([docs/TZ.md](docs/TZ.md)); роудмап и оставшиеся пункты — в [docs/ROADMAP.md](docs/ROADMAP.md), анализ референсов и идеи развития — в [docs/IDEAS.md](docs/IDEAS.md).
+Проект разработан по ТЗ ([docs/TZ.md](docs/TZ.md)); роудмап и оставшиеся пункты — в [docs/ROADMAP.md](docs/ROADMAP.md), анализ референсов и идеи развития — в [docs/IDEAS.md](docs/IDEAS.md), конвенции именования — в [docs/NAMING.md](docs/NAMING.md).
 
 - **WP1–WP9** ✅ — скелет, блочный редактор, канвас S-Pen, стор `.md`, поиск/навигация, экспорт/история, WebDAV, Electron, Capacitor Android.
 - **v0.3–v0.7** ✅ — редактор v2, таблицы, свойства, поиск, комментарии, правая панель, связи, таблицы v2, шаблоны, настройки в две колонки, PWA, канвас v2.
-- **v0.8–v0.10** — ядро готово ✅ (БД v2, живые блоки, merge3, приватность, платформы, ИИ-правки, плагины 2.0, канвас-ядро); UI-подключение частично.
+- **v0.8–v0.10** — ядро готово ✅ (БД v2, живые блоки, threeWayMerge, приватность, платформы, ИИ-правки, плагины 2.0, канвас-ядро); UI-подключение частично.
 - **Блок тегов и раздел «Теги»** ✅, **Доски и канвас v3** ✅, **Анимации v2 (motion)** ✅.
 - **P0–P2 (качество, доступность, релиз)** ✅ — общий `Modal` с focus-trap и возвратом фокуса, FLIP/`usePresence`/View Transitions, анимации через `transform`/`opacity`/`clip-path`, container queries и touch-правила (44px, safe-area), WCAG 2.2/`prefers-contrast`/`forced-colors`, полный i18n RU/EN + псевдолокаль, токены и `docs/DESIGN_SYSTEM.md`, диалог «Инструменты» (корзина, быстрый захват, импорт/экспорт, напоминания, шифрование заметки, презентации), Playwright + axe smoke, CI и release workflow.
 - **P3 (i18n и чистая тема)** ✅ — все строки компонентов вынесены через `tr()` в `AUTO_EN` (1334 строки, английский без кириллицы, псевдолокаль, `npm run i18n:check --max=0` — 0 находок); светлая палитра переведена на нейтральные `#ffffff`/`#f7f7f7`/`#f2f2f2` с синим акцентом, белыми меню и серым сайдбаром в духе Notion/Offidia.
 - **P4 (производительность, качество, UX)** ✅ — виртуализация длинных таблиц (`virtual.ts`, >80 строк) + `content-visibility` для блоков/БД/таблиц; Web Worker поиска (`searchWorker.ts`) и Worker подсветки кода (`highlightWorker.ts`) с fallback; строки ядра `src/core/*` вынесены в `tr()`/`AUTO_EN` (всего 2433 строки, языковые данные — стоп-слова, окончания, ё-нормализация, операторы фильтров — помечены `i18n-keep` и не переводятся); ленивые тяжёлые диалоги (`Lazy.tsx`: настройки, инструменты, поиск, история); бенчмарки (`npm run bench`, `docs/PERFORMANCE.md`) включая 12 000 страниц и рендер markdown из 120 разделов; visual regression (`e2e/visual.e2e.ts`, `VISUAL_REGRESSION=1`); чек-лист WCAG 2.2 (`docs/WCAG_2_2_CHECKLIST.md`); кнопка «Домой» к «Сегодня» без дубля логотипа, переключатель вкладок в настройках, «Фильтры»-кнопка в сайдбаре, эмодзи/иконки в контекстном меню, единые панели инструментов Mermaid/метрик/таблиц/БД/кода/канваса и общие анимации меню.
 - **P5 (безопасность, данные, UX)** ✅ — Electron IPC ограничены корнем vault, атомарная запись `.md`/JSON, CSP с хешем inline-скрипта, асинхронный `safeStorage` и статус backend, SW-кэш по хешу сборки; браузерное хранилище переведено на IndexedDB с миграцией из localStorage; вложения выносятся в `assets/`; «Сегодня» упрощена и переведена на CSS-классы с touch-целями 44px, сайдбар получил панель сортировки/вида и сворачиваемые теги, топбар сгруппирован, кнопки/радиусы/тёмные границы/типографика заголовков приведены к единой системе; подключены карточки SM-2.
 - **Тесты:** 2529 тестов в 114 файлах (vitest); `tsc --noEmit` — чисто; E2E: 8 тестов проходят (smoke + axe + UI/WCAG + быстрый захват/карточки), 2 visual-теста проходят при `VISUAL_REGRESSION=1`; сборка `dist/itsnotes.html` ≈ 1,78 МБ (1 824.2 КБ).
-- **Интеграции:** DatabaseBlock на `db2` с кросс-базовыми lookup, 3-way merge и диалог конфликтов, блоки кода v2 с подсветкой, ИИ-чат с SSE и ревью правок, плагины 2.0, коннекторы канваса, онбординг приватности (app-lock, PIN, panic, шифрованный бэкап), Electron watcher/меню/safeStorage, Android share/lifecycle/FLAG_SECURE, панель «Сегодня», сниппеты в `/`-меню с редактором библиотеки, встраивания `.base` и переменные `$key`, автономный HTML-сайт и пагинация печати, Electron-пакет `out/itsnotes-electron-win-x64`.
+- **Интеграции:** DatabaseBlock на `dbModel` с кросс-базовыми lookup, 3-way merge и диалог конфликтов, блоки кода v2 с подсветкой, ИИ-чат с SSE и ревью правок, плагины 2.0, коннекторы канваса, онбординг приватности (app-lock, PIN, panic, шифрованный бэкап), Electron watcher/меню/safeStorage, Android share/lifecycle/FLAG_SECURE, панель «Сегодня», сниппеты в `/`-меню с редактором библиотеки, встраивания `.base` и переменные `$key`, автономный HTML-сайт и пагинация печати, Electron-пакет `out/itsnotes-electron-win-x64`.
 
 Что осталось: ручные проверки WCAG (скринридеры, drag-альтернативы, reflow), виртуализация произвольных блоков редактора (сейчас `content-visibility` + виртуализация таблиц), импорт из Samsung Notes, проверка S-Pen на реальном устройстве, живая проверка WebDAV/Яндекс.Диска, Electron/Android на устройстве, Android SAF-мост, сквозной watcher-сценарий, а также пункты из `docs/ROADMAP.md` и идеи из `docs/IDEAS.md`. Первый релиз [v0.1.0](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован (itsnotes.html, PWA-архив, переносной Electron win-x64, debug APK).
 
@@ -120,6 +120,7 @@ capacitor.config.json   — appId ru.itsliventsev.itsnotes, webDir dist
 docs/TZ.md              — техническое задание
 docs/ROADMAP.md         — роудмап и оставшиеся пункты
 docs/IDEAS.md           — анализ референсов и идеи развития
+docs/NAMING.md          — конвенции именования файлов, типов и функций
 src/
   index.html            — HTML-шаблон (маркеры /*__CSS__*/, /*__JS__*/, <!--FAVICON-->, <!--CSP-->)
   main.tsx              — точка входа (Preact render)
@@ -128,10 +129,10 @@ src/
   favicon.svg           — иконка «its» надстрочным + «n»
   core/                 — ядро без DOM-привязок: blocks, md, render, store, idbStore, idbLocalStore,
                           assetStore, fsstore, quickCapture,
-                          board, sketch, canvas2, table, db, db2, live, columns, comments, props,
+                          board, sketch, canvasCore, table, db, dbModel, dbUi, live, columns, comments, props,
                           ranking, search, wiki, tags (tagSync/tagColor), templates, history,
-                          snapshots, sync, webdav, export, zip, ai, aiEdit, plugins, plugins2,
-                          merge3, privacy, platform, settings, settingsSearch, menu, appearance,
+                          snapshots, sync, webdav, export, zip, ai, aiEdit, plugins, pluginHost,
+                          threeWayMerge, privacy, platform, settings, settingsSearch, menu, appearance,
                           findreplace, diff, math, mermaid, toasts, pages, recent, theme, ids, types,
                           i18n, i18nAuto, highlight, highlightWorker, searchWorker, virtual
   components/           — Preact-компоненты: BlockEditor, BoardPage, SketchCanvas, TableBlock,
@@ -145,7 +146,7 @@ src/
 ## Тесты и сборка
 
 - `npm run typecheck` — `tsc --noEmit`, без ошибок.
-- `npm test` — **2529 тестов в 114 файлах** (vitest): блоки, markdown-roundtrip, рендер, таблицы, БД/БД v2, живые блоки, merge3, приватность, платформы, ИИ-правки, плагины, канвас/канвас-ядро, доски, теги, поиск, свойства, снапшоты, подсветка кода, worker подсветки, эвристики, сниппеты, `.base`-встраивания и кросс-базовые lookup, motion, токены, i18n, виртуализация, worker поиска, инструменты, безопасность Electron, IndexedDB-хранилище, ассеты вложений, карточки SM-2 и др.
+- `npm test` — **2529 тестов в 114 файлах** (vitest): блоки, markdown-roundtrip, рендер, таблицы, БД/БД v2, живые блоки, threeWayMerge, приватность, платформы, ИИ-правки, плагины, канвас/канвас-ядро, доски, теги, поиск, свойства, снапшоты, подсветка кода, worker подсветки, эвристики, сниппеты, `.base`-встраивания и кросс-базовые lookup, motion, токены, i18n, виртуализация, worker поиска, инструменты, безопасность Electron, IndexedDB-хранилище, ассеты вложений, карточки SM-2 и др.
 - `node build.mjs` — `dist/itsnotes.html` ≈ 1,78 МБ (1 824.2 КБ; один файл, офлайн; CSP-хеш, theme-color и версия SW-кэша вычисляются при сборке).
 - `npm run e2e` — Playwright: smoke + axe WCAG 2.2 и `e2e/ui-quality.e2e.ts` (8 тестов проходят, 2 visual-теста проходят при `VISUAL_REGRESSION=1`).
 - `npm run bench` — бенчмарки поиска/виртуализации, 12 000 страниц и рендера markdown (120 разделов); результаты и ограничения — в [docs/PERFORMANCE.md](docs/PERFORMANCE.md).

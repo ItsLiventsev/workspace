@@ -10,8 +10,8 @@ import { buildQuickCapture } from '../core/quickCapture';
 import { isAiConfigured, type AiSettings } from '../core/ai';
 import { loadSettings } from '../core/settings';
 import { recognizeImage, type OcrMode } from '../core/ocr';
-import { answerFromNotes } from '../core/askNotes';
-import { generateCardsFromNotes } from '../core/cardsFromNotes';
+import { answerFromPages } from '../core/askNotes';
+import { generateCardsFromPage } from '../core/cardsFromNotes';
 import { createCard, type Card } from '../core/flashcards';
 import {
   addCardToDeck,
@@ -270,7 +270,7 @@ export function ToolsDialog({
     setCardAiBusy(true);
     setCardError(null);
     try {
-      const res = await generateCardsFromNotes(source, ai);
+      const res = await generateCardsFromPage(source, ai);
       if (!res.ok) {
         setCardError(res.error ?? tr("Не удалось сгенерировать карточки"));
         return;
@@ -293,7 +293,7 @@ export function ToolsDialog({
     setAskAnswer('');
     try {
       const settings = loadSettings();
-      const res = await answerFromNotes(q, pages, settings.ai);
+      const res = await answerFromPages(q, pages, settings.ai);
       setAskAnswer(res.answer);
       setAskHits(res.hits);
       setAskUsedAi(res.usedAi);

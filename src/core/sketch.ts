@@ -7,7 +7,7 @@ import {
   removeConnector,
   routeConnector,
   updateConnector,
-} from './canvas2';
+} from './canvasCore';
 import type {
   Connector,
   ConnectorEnd,
@@ -15,9 +15,9 @@ import type {
   ConnectorSide,
   ConnectorStyle,
   Point,
-} from './canvas2';
+} from './canvasCore';
 
-export type { Connector, ConnectorEnd, ConnectorSide, ConnectorStyle } from './canvas2';
+export type { Connector, ConnectorEnd, ConnectorSide, ConnectorStyle } from './canvasCore';
 
 export type SketchTool =
   | 'select'
@@ -75,7 +75,7 @@ export interface ImageItem {
 }
 
 /** Заметка-стикер на холсте: пастельная карточка с текстом (идея из markboard — markdown-карточки на доске). */
-export interface NoteItem {
+export interface StickyNoteItem {
   kind: 'note';
   id?: string;
   x: number;
@@ -87,7 +87,7 @@ export interface NoteItem {
   color: string;
 }
 
-export type SketchItem = Stroke | Shape | TextItem | ImageItem | NoteItem;
+export type SketchItem = Stroke | Shape | TextItem | ImageItem | StickyNoteItem;
 
 export interface SketchLayer {
   id: string;
@@ -124,7 +124,7 @@ export const SKETCH_LAYERS = 3;
 export const SKETCH_GRID = 24;
 
 /** Пастельные цвета заметок-стикеров в стилистике приложения. */
-export const NOTE_COLORS: readonly string[] = [
+export const STICKY_NOTE_COLORS: readonly string[] = [
   '#fde68a',
   '#bfdbfe',
   '#bbf7d0',
@@ -133,8 +133,8 @@ export const NOTE_COLORS: readonly string[] = [
   '#fed7aa',
 ];
 
-export const NOTE_DEFAULT_W = 220;
-export const NOTE_DEFAULT_H = 140;
+export const STICKY_NOTE_DEFAULT_W = 220;
+export const STICKY_NOTE_DEFAULT_H = 140;
 
 /** Оформление коннекторов (холст, SVG-оверлей и экспорт). */
 export const CONNECTOR_COLOR = '#3b6cf6';
@@ -159,12 +159,12 @@ export function layerOpacity(layer: SketchLayer): number {
 }
 
 /** Заблокирован ли слой, по умолчанию false. */
-export function layerLocked(layer: SketchLayer): boolean {
+export function isLayerLocked(layer: SketchLayer): boolean {
   return layer.locked === true;
 }
 
 /** Видим ли слой, по умолчанию true. */
-export function layerVisible(layer: SketchLayer): boolean {
+export function isLayerVisible(layer: SketchLayer): boolean {
   return layer.visible !== false;
 }
 
@@ -199,14 +199,14 @@ export function createSketch(width = 1200, height = 800): Sketch {
 }
 
 /** Создаёт заметку-стикер с центром в точке (cx, cy). */
-export function createNote(
+export function createStickyNote(
   cx: number,
   cy: number,
-  color: string = NOTE_COLORS[0],
+  color: string = STICKY_NOTE_COLORS[0],
   text = '',
-): NoteItem {
-  const w = NOTE_DEFAULT_W;
-  const h = NOTE_DEFAULT_H;
+): StickyNoteItem {
+  const w = STICKY_NOTE_DEFAULT_W;
+  const h = STICKY_NOTE_DEFAULT_H;
   return {
     kind: 'note',
     x: Math.round(cx - w / 2),
@@ -214,7 +214,7 @@ export function createNote(
     w,
     h,
     text,
-    color: color || NOTE_COLORS[0],
+    color: color || STICKY_NOTE_COLORS[0],
   };
 }
 
@@ -222,7 +222,7 @@ export function createNote(
  * Переносит текст заметки по словам под заданную ширину (приблизительная метрика шрифта —
  * одинаково работает для canvas и SVG). Длинные слова режутся по символам.
  */
-export function noteTextLines(text: string, maxWidth: number, fontSize = 15): string[] {
+export function stickyNoteTextLines(text: string, maxWidth: number, fontSize = 15): string[] {
   const charW = fontSize * 0.55;
   const maxChars = Math.max(4, Math.floor(Math.max(20, maxWidth) / charW));
   const out: string[] = [];
@@ -311,7 +311,7 @@ export function toggleLayerVisible(sketch: Sketch, index: number): Sketch {
   return {
     ...sketch,
     layers: sketch.layers.map((layer, i) =>
-      i === index ? { ...layer, visible: !layerVisible(layer) } : layer,
+      i === index ? { ...layer, visible: !isLayerVisible(layer) } : layer,
     ),
   };
 }
@@ -497,7 +497,7 @@ export function resolveConnector(sketch: Sketch, connector: Connector): Resolved
   const from = findItemById(sketch, fromId);
   const to = findItemById(sketch, toId);
   if (!from || !to) return null;
-  if (!layerVisible(from.layer) || !layerVisible(to.layer)) return null;
+  if (!isLayerVisible(from.layer) || !isLayerVisible(to.layer)) return null;
   const opacity = Math.min(layerOpacity(from.layer), layerOpacity(to.layer));
   if (opacity <= 0) return null;
   const route = routeConnector(itemBounds(from.item), itemBounds(to.item), {
@@ -559,12 +559,12 @@ export function previewConnector(
   input: ConnectorPreviewInput,
 ): ConnectorPreviewResult | null {
   const from = findItemById(sketch, input.fromId);
-  if (!from || !layerVisible(from.layer)) return null;
+  if (!from || !isLayerVisible(from.layer)) return null;
   const fromRect = itemBounds(from.item);
   let to: ItemLocation | null = null;
   if (input.toId && input.toId !== input.fromId) {
     const found = findItemById(sketch, input.toId);
-    if (found && layerVisible(found.layer)) to = found;
+    if (found && isLayerVisible(found.layer)) to = found;
   }
   if (to) {
     const route = routeConnector(fromRect, itemBounds(to.item), {
@@ -595,7 +595,7 @@ function distToSegment(px: number, py: number, x1: number, y1: number, x2: numbe
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
-export function hitItem(item: SketchItem, x: number, y: number, r = 10): boolean {
+export function isItemHit(item: SketchItem, x: number, y: number, r = 10): boolean {
   if (item.kind === 'stroke') {
     const pts = item.points;
     const pad = r + item.size / 2;
@@ -639,7 +639,7 @@ export function eraseAt(sketch: Sketch, points: [number, number][], radius = 12)
     ...sketch,
     layers: sketch.layers.map((layer, i) => {
       if (i !== sketch.activeLayer) return layer;
-      const items = layer.items.filter((it) => !points.some(([x, y]) => hitItem(it, x, y, radius)));
+      const items = layer.items.filter((it) => !points.some(([x, y]) => isItemHit(it, x, y, radius)));
       return items.length === layer.items.length ? layer : { ...layer, items };
     }),
   };
@@ -700,7 +700,7 @@ export function selectItems(sketch: Sketch, rect: SketchRect): string[] {
   const ry2 = Math.max(rect.y, rect.y + rect.h);
   const ids: string[] = [];
   sketch.layers.forEach((layer) => {
-    if (!layerVisible(layer) || layerLocked(layer)) return;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) return;
     layer.items.forEach((item, itemIndex) => {
       if (item.kind === 'stroke' && item.points.length === 0) return;
       const b = itemBounds(item);
@@ -728,7 +728,7 @@ export function selectionBounds(sketch: Sketch, ids: string[]): SketchRect | nul
   let maxY = -Infinity;
   let found = false;
   for (const layer of sketch.layers) {
-    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) continue;
     layer.items.forEach((item, itemIndex) => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return;
       if (item.kind === 'stroke' && item.points.length === 0) return;
@@ -750,7 +750,7 @@ export function moveItems(sketch: Sketch, ids: string[], dx: number, dy: number)
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, itemIndex): SketchItem => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
@@ -827,7 +827,7 @@ export function selectItemsLasso(sketch: Sketch, polygon: { x: number; y: number
   if (!polygon || polygon.length < 3) return [];
   const ids: string[] = [];
   for (const layer of sketch.layers) {
-    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) continue;
     layer.items.forEach((item, itemIndex) => {
       if (item.kind === 'stroke' && item.points.length === 0) return;
       const b = itemBounds(item);
@@ -889,12 +889,12 @@ function cloneItemsInternal(
     Math.min(sketch.layers.length - 1, Math.trunc(Number.isFinite(requested) ? requested : 0)),
   );
   const active = sketch.layers[activeIndex];
-  if (!active || layerLocked(active)) return { sketch, ids: [] };
+  if (!active || isLayerLocked(active)) return { sketch, ids: [] };
   const wanted = new Set(ids);
   const clones: SketchItem[] = [];
   const newIds: string[] = [];
   for (const layer of sketch.layers) {
-    if (layerLocked(layer)) continue;
+    if (isLayerLocked(layer)) continue;
     layer.items.forEach((item, itemIndex) => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return;
       const id = newId('i');
@@ -933,7 +933,7 @@ function reorderItems(sketch: Sketch, ids: string[], toFront: boolean): Sketch {
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     const matched: SketchItem[] = [];
     const rest: SketchItem[] = [];
     layer.items.forEach((item, itemIndex) => {
@@ -992,7 +992,7 @@ export function alignItems(sketch: Sketch, ids: string[], mode: AlignMode): Sket
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, itemIndex) => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
@@ -1028,7 +1028,7 @@ export function distributeItems(sketch: Sketch, ids: string[], axis: 'h' | 'v'):
   type Entry = { layer: SketchLayer; index: number; item: SketchItem; key: string; b: SketchRect };
   const entries: Entry[] = [];
   for (const layer of sketch.layers) {
-    if (layerLocked(layer)) continue;
+    if (isLayerLocked(layer)) continue;
     layer.items.forEach((item, index) => {
       const key = itemKey(layer, item, index);
       if (!wanted.has(key)) return;
@@ -1055,7 +1055,7 @@ export function distributeItems(sketch: Sketch, ids: string[], axis: 'h' | 'v'):
   if (!offsets.size) return sketch;
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, index) => {
       const key = itemKey(layer, item, index);
@@ -1077,7 +1077,7 @@ export function paintSelection(sketch: Sketch, ids: string[], color: string): Sk
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, itemIndex) => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
@@ -1098,7 +1098,7 @@ export function updateItemText(sketch: Sketch, id: string, text: string): Sketch
   if (!id) return sketch;
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, itemIndex) => {
       if (itemKey(layer, item, itemIndex) !== id) return item;
@@ -1115,7 +1115,7 @@ export function updateItemText(sketch: Sketch, id: string, text: string): Sketch
 }
 
 /** Можно ли изменять размер элемента маркерами (фигуры, картинки, заметки). */
-export function isResizableItem(item: SketchItem): item is Shape | ImageItem | NoteItem {
+export function isResizableItem(item: SketchItem): item is Shape | ImageItem | StickyNoteItem {
   return item.kind === 'shape' || item.kind === 'image' || item.kind === 'note';
 }
 
@@ -1150,7 +1150,7 @@ export function resizeItems(
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     let layerChanged = false;
     const items = layer.items.map((item, itemIndex) => {
       if (!wanted.has(itemKey(layer, item, itemIndex))) return item;
@@ -1173,7 +1173,7 @@ export function deleteItems(sketch: Sketch, ids: string[]): Sketch {
   const wanted = new Set(ids);
   let changed = false;
   const layers = sketch.layers.map((layer) => {
-    if (layerLocked(layer)) return layer;
+    if (isLayerLocked(layer)) return layer;
     const items = layer.items.filter((item, itemIndex) => !wanted.has(itemKey(layer, item, itemIndex)));
     if (items.length === layer.items.length) return layer;
     changed = true;
@@ -1273,7 +1273,7 @@ function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
     roundRectPath(ctx, it.x + 1.5, it.y + 2.5, w, h, r);
     ctx.fill();
     // карточка
-    ctx.fillStyle = it.color || NOTE_COLORS[0];
+    ctx.fillStyle = it.color || STICKY_NOTE_COLORS[0];
     roundRectPath(ctx, it.x, it.y, w, h, r);
     ctx.fill();
     ctx.strokeStyle = 'rgba(22, 22, 22, 0.12)';
@@ -1283,7 +1283,7 @@ function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
     const fontSize = 15;
     const pad = 14;
     const hasText = it.text.trim().length > 0;
-    const lines = noteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
+    const lines = stickyNoteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
     const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
     ctx.fillStyle = hasText ? '#1f2328' : 'rgba(22, 22, 22, 0.42)';
     ctx.font = `${fontSize}px "Golos Text", sans-serif`;
@@ -1528,7 +1528,7 @@ export function drawSketch(
   }
   drawBackgroundPattern(ctx, sketch.width, sketch.height, getBackground(sketch));
   for (const layer of sketch.layers) {
-    if (!layerVisible(layer)) continue;
+    if (!isLayerVisible(layer)) continue;
     const alpha = layerOpacity(layer);
     if (alpha <= 0) continue;
     ctx.save();
@@ -1548,7 +1548,7 @@ export function drawSelection(ctx: CanvasRenderingContext2D, sketch: Sketch, ids
   if (!ids.length) return;
   const wanted = new Set(ids);
   for (const layer of sketch.layers) {
-    if (!layerVisible(layer) || layerLocked(layer)) continue;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) continue;
     const alpha = layerOpacity(layer);
     if (alpha <= 0) continue;
     ctx.save();
@@ -1609,7 +1609,7 @@ export function itemToSVG(it: SketchItem): string {
     const pad = 14;
     const fontSize = 15;
     const hasText = it.text.trim().length > 0;
-    const lines = noteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
+    const lines = stickyNoteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
     const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
     const shown = lines.slice(0, maxLines);
     const tspans = shown
@@ -1621,7 +1621,7 @@ export function itemToSVG(it: SketchItem): string {
     return (
       `<g${idAttr}>` +
       `<rect x="${it.x + 1.5}" y="${it.y + 2.5}" width="${w}" height="${h}" rx="${r}" fill="rgba(22, 22, 22, 0.10)"/>` +
-      `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" rx="${r}" fill="${esc(it.color || NOTE_COLORS[0])}" stroke="rgba(22, 22, 22, 0.12)"/>` +
+      `<rect x="${it.x}" y="${it.y}" width="${w}" height="${h}" rx="${r}" fill="${esc(it.color || STICKY_NOTE_COLORS[0])}" stroke="rgba(22, 22, 22, 0.12)"/>` +
       `<text x="${it.x + pad}" y="${it.y + pad}" fill="${hasText ? '#1f2328' : 'rgba(22, 22, 22, 0.42)'}" font-size="${fontSize}" font-family="Golos Text, sans-serif" dominant-baseline="hanging">${tspans}</text>` +
       `</g>`
     );
@@ -1676,7 +1676,7 @@ export function toSVG(sketch: Sketch): string {
   const bg = svgBackground(getBackground(sketch), sketch.width, sketch.height);
   const groups: string[] = [];
   sketch.layers.forEach((layer, i) => {
-    if (!layerVisible(layer)) return;
+    if (!isLayerVisible(layer)) return;
     const alpha = layerOpacity(layer);
     const opacityAttr = alpha < 1 ? ` opacity="${alpha}"` : '';
     groups.push(`<g data-layer="${esc(layerName(layer, i))}"${opacityAttr}>`);
@@ -1714,7 +1714,7 @@ export function exportSelectionSvg(
   const wanted = new Set(ids);
   const groups: string[] = [];
   sketch.layers.forEach((layer, i) => {
-    if (!layerVisible(layer) || layerLocked(layer)) return;
+    if (!isLayerVisible(layer) || isLayerLocked(layer)) return;
     const alpha = layerOpacity(layer);
     const opacityAttr = alpha < 1 ? ` opacity="${alpha}"` : '';
     const parts: string[] = [];

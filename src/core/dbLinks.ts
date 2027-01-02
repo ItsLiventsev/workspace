@@ -1,4 +1,4 @@
-import { dbToUi, parseDatabase, type Database, type Db2RelatedTable } from './db2ui';
+import { dbToUi, parseDatabase, type Database, type Db2RelatedTable } from './dbUi';
 import type { Page } from './types';
 
 /** Все базы данных (`db`-блоки) со всех страниц в порядке обхода. */
