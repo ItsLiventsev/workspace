@@ -1,17 +1,21 @@
 import { tr } from './i18n';
-import { parseDatabase, type Database } from './db';
-import { parseBaseEmbed, parseBaseFile, type BaseEmbed, type BaseFileData } from './db2';
 import {
   currentView,
   dbToUi,
   effectiveCellValue,
   formatCellValue,
+  parseBaseEmbed,
+  parseBaseFile,
+  parseDatabase,
   rowsForView,
   visibleColumns,
+  type BaseEmbed,
+  type BaseFileData,
+  type Database,
   type Db2UiModel,
   type Db2RelatedTable,
+  type DbViewConfig,
 } from './db2ui';
-import type { DbViewConfig } from './db2';
 import { collectRelatedTables } from './dbLinks';
 import type { Page } from './types';
 

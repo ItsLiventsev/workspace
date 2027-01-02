@@ -55,8 +55,12 @@ import {
   type ResolvedBlockRef,
 } from '../core/blockRefs';
 import { BlockRefPicker, type BlockRefPickerMode } from './BlockRefPicker';
-import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
-import { parseBaseEmbed } from '../core/db2';
+import {
+  createDatabase,
+  parseBaseEmbed,
+  parseDatabase,
+  serializeDatabase,
+} from '../core/db2ui';
 import { renderBaseEmbedHtml } from '../core/baseEmbed';
 import { collectRelatedTables } from '../core/dbLinks';
 import { DatabaseBlock } from './DatabaseBlock';

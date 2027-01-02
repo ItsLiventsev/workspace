@@ -1735,8 +1735,23 @@ export function importCsvToModel(
 }
 
 /* ------------------------------------------------------------------ */
-/* Ре-экспорт помощников db2 для компонента                            */
+/* Фасад слоя БД: единая публичная поверхность для потребителей         */
 /* ------------------------------------------------------------------ */
+
+// Legacy-слой db (обёртки без коллизий с обёртками этого файла).
+export { createDatabase, parseDatabase, serializeDatabase } from './db';
+export type { Database } from './db';
+
+// Из db2 нужны потребителям; db2ui уже экспортирует DbViewConfig и другие
+// типы/обёртки выше, поэтому здесь — только недостающее.
+export {
+  DB_PROP_TYPES,
+  DB2_VIEW_TYPES,
+  parseBaseEmbed,
+  parseBaseFile,
+  serializeBaseFile,
+} from './db2';
+export type { BaseEmbed, BaseFileData, FormField } from './db2';
 
 export {
   DB2_VIEW_LABELS,

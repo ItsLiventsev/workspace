@@ -1,7 +1,6 @@
 import { tr } from './i18n';
 import type { Block, Page } from './types';
-import { parseDatabase } from './db';
-import { parseBaseEmbed } from './db2';
+import { parseBaseEmbed, parseDatabase } from './db2ui';
 import { renderBaseEmbedHtml } from './baseEmbed';
 import { renderMermaidSvg } from './mermaid';
 import { EMBED_FULL_RE, EMBED_MAX_DEPTH, findPageByTitle } from './wiki';

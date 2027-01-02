@@ -3,8 +3,13 @@ import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { rovingIndexForKey } from '../core/a11y';
 import { ConfirmDialog } from './ConfirmDialog';
-import type { Database } from '../core/db';
-import { DB2_VIEW_LABELS, buildFormFields, feedItems } from '../core/db2ui';
+import {
+  DB2_VIEW_LABELS,
+  DB_PROP_TYPES,
+  DB2_VIEW_TYPES,
+  buildFormFields,
+  feedItems,
+} from '../core/db2ui';
 import {
   FILTER_OPS,
   STAT_OPTIONS,
@@ -38,6 +43,7 @@ import {
   visibleColumns,
 } from '../core/db2ui';
 import type {
+  Database,
   Db2CellValue,
   Db2Column,
   Db2FilterCond,
@@ -47,9 +53,8 @@ import type {
   Db2UiModel,
   Db2ViewType,
   DbViewConfig,
+  FormField,
 } from '../core/db2ui';
-import { DB_PROP_TYPES, DB2_VIEW_TYPES } from '../core/db2';
-import type { FormField } from '../core/db2';
 
 export interface DatabaseBlockProps {
   db: Database;
