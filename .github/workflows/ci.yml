@@ -44,6 +44,10 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      # Быстрые проверки до тяжёлого e2e (Playwright): без них e2e не даст пользы,
+      # но каждый прогон придётся переделывать после зелёной статики.
+      - run: npm run typecheck
+      - run: node scripts/check-i18n.mjs --max=0
       - name: Install Chromium for Playwright
         run: npx playwright install --with-deps chromium
       - run: npm run build
