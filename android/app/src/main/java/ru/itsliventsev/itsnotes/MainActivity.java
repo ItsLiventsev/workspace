@@ -67,14 +67,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onPause() {
+    public void onPause() {
         backgroundedAt = System.currentTimeMillis();
         dispatchLifecycle("pause", backgroundedAt, 0L);
         super.onPause();
     }
 
     @Override
-    protected void onResume() {
+    public void onResume() {
         super.onResume();
         applySecureFlag();
         long now = System.currentTimeMillis();
