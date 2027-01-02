@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { isThemeMode, resolveTheme, type ThemeMode } from './core/theme';
 import { createPage } from './core/blocks';
 import { createBoardPage } from './core/board';
@@ -32,6 +32,8 @@ import { SettingsDialog } from './components/SettingsDialog';
 import { Resizer } from './components/Resizer';
 import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
+import { TabsBar } from './components/TabsBar';
+import { GraphView } from './components/GraphView';
 import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
 import { WhatsNewDialog } from './components/WhatsNewDialog';
@@ -72,6 +74,32 @@ import {
 import { compareVersions, loadAppVersion } from './core/updater';
 import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
+import { renderPageHtml } from './core/render';
+import {
+  activateTab,
+  canNavBack,
+  canNavForward,
+  clearSplit,
+  closeTab,
+  createNavHistory,
+  getTab,
+  loadTabsState,
+  navBack,
+  navForward,
+  navPush,
+  navigateTab,
+  openTab,
+  reconcileTabs,
+  renameTabKey,
+  reorderTabs,
+  saveTabsState,
+  tabIndex,
+  togglePinTab,
+  toggleSplit,
+  updateTab,
+  type NavHistoryState,
+  type TabsState,
+} from './core/tabs';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
 import { backlinksOf, findPageByTitle } from './core/wiki';
 import { findCommentPage, parseCommentHash, reanchorComments } from './core/comments';
@@ -122,6 +150,15 @@ const SIDEBAR_KEY = 'itsnotes.sidebar';
 const DOCK_KEY = 'itsnotes.dock';
 const DOCK_TAB_KEY = 'itsnotes.docktab';
 const PLUGINS_KEY = 'itsnotes.plugins';
+const TABS_VISIBLE_KEY = 'itsnotes.tabsvisible';
+
+function loadTabsVisible(): boolean {
+  try {
+    return localStorage.getItem(TABS_VISIBLE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
 
 function loadPluginState(): Record<string, boolean> {
   try {
@@ -259,6 +296,11 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiBlockText, setAiBlockText] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [tabsState, setTabsState] = useState<TabsState>(loadTabsState);
+  const [tabsVisible, setTabsVisible] = useState<boolean>(loadTabsVisible);
+  const [zenMode, setZenMode] = useState(false);
+  const [graphOpen, setGraphOpen] = useState(false);
+  const [navHistory, setNavHistory] = useState<NavHistoryState>(() => createNavHistory());
   const [helpOpen, setHelpOpen] = useState(false);
   const [whatsNew, setWhatsNew] = useState<{ version: string; notes?: string } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -285,6 +327,26 @@ export function App() {
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const appRef = useRef<HTMLDivElement | null>(null);
+  const mainRef = useRef<HTMLElement | null>(null);
+  const tabsStateRef = useRef<TabsState>(tabsState);
+  tabsStateRef.current = tabsState;
+  const navHistoryRef = useRef<NavHistoryState>(navHistory);
+  navHistoryRef.current = navHistory;
+  const pagesRef = useRef<Page[]>(pages);
+  pagesRef.current = pages;
+  const zenRef = useRef(zenMode);
+  zenRef.current = zenMode;
+  const graphOpenRef = useRef(graphOpen);
+  graphOpenRef.current = graphOpen;
+  const ctrlClickRef = useRef(false);
+  const restoredTabsRef = useRef(false);
+  const tabActionsRef = useRef<{
+    closeActive: () => void;
+    nav: (dir: 'back' | 'forward') => void;
+  }>({
+    closeActive: () => {},
+    nav: () => {},
+  });
   const memorySecretStoreRef = useRef<SecretStoreLike | null>(null);
   if (!memorySecretStoreRef.current) memorySecretStoreRef.current = createMemorySecretStore();
   const getSecretStore = (): SecretStoreLike =>
@@ -347,6 +409,35 @@ export function App() {
 
   const menuActionRef = useRef<(action: string, payload?: unknown) => void>(() => {});
   const vaultChangedRef = useRef<(ev: VaultChangeEvent) => void>(() => {});
+
+  /** Применяет новое состояние вкладок и сохраняет его в localStorage. */
+  const applyTabs = (next: TabsState) => {
+    const prev = tabsStateRef.current;
+    if (next === prev) return;
+    tabsStateRef.current = next;
+    setTabsState(next);
+    saveTabsState(next);
+  };
+
+  /** Запоминает позицию прокрутки активной вкладки перед переключением. */
+  const rememberScroll = () => {
+    const prev = tabsStateRef.current;
+    if (!prev.active) return prev;
+    const sc = mainRef.current?.scrollTop ?? 0;
+    return updateTab(prev, prev.active, { scroll: sc });
+  };
+
+  useEffect(() => {
+    saveTabsState(tabsState);
+  }, [tabsState]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TABS_VISIBLE_KEY, tabsVisible ? '1' : '0');
+    } catch {
+      /* игнорируем */
+    }
+  }, [tabsVisible]);
   const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
 
   const registryRef = useRef<PluginRegistry | null>(null);
@@ -732,16 +823,52 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      // Alt+← / Alt+→ — история переходов (в полях ввода не перехватываем).
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing) {
+          e.preventDefault();
+          tabActionsRef.current.nav(e.key === 'ArrowLeft' ? 'back' : 'forward');
+          return;
+        }
+      }
+
+      if (e.key === 'Escape') {
+        if (graphOpenRef.current) {
+          e.preventDefault();
+          setGraphOpen(false);
+          return;
+        }
+        if (
+          zenRef.current &&
+          !paletteOpen &&
+          !searchOpen &&
+          !settingsOpen &&
+          !helpOpen &&
+          dialogState === null
+        ) {
+          setZenMode(false);
+          return;
+        }
+      }
+
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
       const k = e.key.toLowerCase();
-      if (k === 'p') {
+      if (k === 'p' && !e.shiftKey) {
         e.preventDefault();
         setSearchTag(undefined);
         setSearchOpen(true);
         return;
       }
-      if (k === 'k') {
+      if (k === 'k' && !e.shiftKey) {
         e.preventDefault();
         setPaletteOpen(true);
         return;
@@ -756,6 +883,28 @@ export function App() {
         setDockOpen((v) => !v);
         return;
       }
+      if (k === 't' && e.shiftKey) {
+        e.preventDefault();
+        setTabsVisible((v) => !v);
+        return;
+      }
+      if (k === 'f' && e.shiftKey) {
+        e.preventDefault();
+        setZenMode((v) => !v);
+        return;
+      }
+      if (k === 'g' && e.shiftKey) {
+        e.preventDefault();
+        setGraphOpen((v) => !v);
+        return;
+      }
+      if (k === 'w' && !e.shiftKey && !e.altKey) {
+        if (view === 'editor' && tabsStateRef.current.active) {
+          e.preventDefault();
+          tabActionsRef.current.closeActive();
+        }
+        return;
+      }
       if (view !== 'editor') return;
       if (k === 'z') {
         e.preventDefault();
@@ -768,7 +917,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [view]);
+  }, [view, paletteOpen, searchOpen, settingsOpen, helpOpen, dialogState]);
 
   const applyTheme = (m: ThemeMode) => {
     setMode(m);
@@ -803,12 +952,17 @@ export function App() {
       if (saved.fileName) {
         maybeSnapshot(saved.fileName, serializePage({ ...p, fileName: saved.fileName }));
       }
+      // У только что созданной страницы появляется fileName — обновляем ключ вкладки.
+      if (keyOf(saved) !== keyOf(p)) {
+        applyTabs(renameTabKey(tabsStateRef.current, keyOf(p), keyOf(saved)));
+      }
       setDoc((s) => {
         if (s.page.id !== p.id || !saved.fileName) return s;
         if (s.page.fileName === saved.fileName) return s;
         return { ...s, page: { ...s.page, fileName: saved.fileName } };
       });
       await reloadPages();
+      applyTabs(updateTab(tabsStateRef.current, keyOf(saved), { dirty: false }));
       setSaveState('saved');
     } catch {
       setSaveState('error');
@@ -822,6 +976,10 @@ export function App() {
     // выполняется один раз при открытии страницы (openPage).
     const fixed = reanchorComments(next, { approximate: false });
     const stamped: Page = { ...fixed, edited: new Date().toISOString() };
+    const key = keyOf(stamped);
+    if (tabIndex(tabsStateRef.current, key) >= 0) {
+      applyTabs(updateTab(tabsStateRef.current, key, { dirty: true }));
+    }
     setDoc((s) => ({ page: stamped, history: pushHistory(s.history, stamped) }));
     void persist(stamped);
   };
@@ -854,16 +1012,34 @@ export function App() {
     }
   };
 
-  const openPage = (p: Page, opts?: { commentId?: string | null }) => {
-    // Приближённое переякоривание комментариев — один раз при открытии страницы,
-    // когда текст стабилен (при вводе в редакторе оно отключено).
+  /**
+   * Открывает страницу в редакторе и синхронизирует вкладки.
+   * opts.newTab — открыть в новой вкладке (или Ctrl+Click по странице);
+   * opts.split — открыть рядом со второй панелью;
+   * opts.keepTabs — вкладки уже переключены (активация вкладки/история);
+   * opts.skipHistory — не добавлять переход в историю (шаги назад/вперёд).
+   */
+  const openPage = (
+    p: Page,
+    opts?: {
+      commentId?: string | null;
+      newTab?: boolean;
+      split?: boolean;
+      keepTabs?: boolean;
+      skipHistory?: boolean;
+    },
+  ) => {
     const page = reanchorComments(p);
+    const pkey = keyOf(page);
+    const ctrlNewTab = ctrlClickRef.current;
+    ctrlClickRef.current = false;
+    const wantNewTab = opts?.newTab ?? (opts?.keepTabs ? false : ctrlNewTab);
     withViewTransition(() => {
       setDoc({ page, history: createHistory(page) });
       setView('editor');
       closeSidebarOnMobile();
-      setRecent(pushRecent(keyOf(page)));
-      setFrecency(recordVisit(keyOf(page)));
+      setRecent(pushRecent(pkey));
+      setFrecency(recordVisit(pkey));
       const cid = opts?.commentId ?? null;
       setActiveCommentId(cid);
       if (cid) {
@@ -871,7 +1047,76 @@ export function App() {
         setDockOpen(true);
       }
       setAiBlockText(null);
+      if (!opts?.keepTabs) {
+        const prev = tabsStateRef.current;
+        let next = wantNewTab
+          ? openTab(prev, { key: pkey, title: page.title })
+          : navigateTab(prev, { key: pkey, title: page.title });
+        if (opts?.split && next.active === pkey) {
+          const other = prev.active && prev.active !== pkey ? prev.active : null;
+          if (other) next = { ...next, splitKey: other };
+        }
+        applyTabs(next);
+      }
+      if (!opts?.skipHistory) {
+        const h = navPush(navHistoryRef.current, pkey);
+        navHistoryRef.current = h;
+        setNavHistory(h);
+      }
     });
+  };
+
+  /** Активирует существующую вкладку и показывает её страницу. */
+  const activateTabByKey = (key: string, opts?: { skipHistory?: boolean }) => {
+    const page = pagesRef.current.find((p) => keyOf(p) === key || p.id === key);
+    if (!page) return;
+    let next = rememberScroll();
+    next = activateTab(next, key);
+    applyTabs(next);
+    openPage(page, { keepTabs: true, skipHistory: opts?.skipHistory });
+    const scroll = getTab(next, key)?.scroll ?? 0;
+    window.setTimeout(() => {
+      if (mainRef.current) mainRef.current.scrollTop = scroll;
+    }, 0);
+  };
+
+  /** Закрывает вкладку; при закрытии активной показывает соседнюю страницу. */
+  const handleCloseTab = (key: string) => {
+    const prev = tabsStateRef.current;
+    const next = closeTab(prev, key);
+    if (next === prev) return;
+    applyTabs(next);
+    if (next.active === null) {
+      withViewTransition(() => setView('start'));
+      return;
+    }
+    if (next.active !== prev.active) {
+      const page = pagesRef.current.find(
+        (p) => keyOf(p) === next.active || p.id === next.active,
+      );
+      if (page) openPage(page, { keepTabs: true });
+      else withViewTransition(() => setView('start'));
+    }
+  };
+
+
+  /** Переход назад/вперёд по истории (Alt+←/Alt+→, кнопки TabsBar). */
+  const goHistory = (dir: 'back' | 'forward') => {
+    const cur = navHistoryRef.current;
+    const move = dir === 'back' ? navBack(cur) : navForward(cur);
+    if (!move) return;
+    navHistoryRef.current = move.state;
+    setNavHistory(move.state);
+    const tab = tabIndex(tabsStateRef.current, move.key);
+    if (tab >= 0) {
+      activateTabByKey(move.key, { skipHistory: true });
+      return;
+    }
+    const page = pagesRef.current.find(
+      (p) => keyOf(p) === move.key || p.id === move.key,
+    );
+    if (page) openPage(page, { skipHistory: true });
+    else notify('Страница не найдена');
   };
 
   const openNew = (templateId?: string) => {
@@ -881,6 +1126,10 @@ export function App() {
       p.created = now;
       p.edited = now;
     }
+    applyTabs(openTab(rememberScroll(), { key: keyOf(p), title: p.title }));
+    const h = navPush(navHistoryRef.current, keyOf(p));
+    navHistoryRef.current = h;
+    setNavHistory(h);
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
     closeSidebarOnMobile();
@@ -894,11 +1143,23 @@ export function App() {
     const p = createBoardPage('Новая доска');
     p.created = now;
     p.edited = now;
+    applyTabs(openTab(rememberScroll(), { key: keyOf(p), title: p.title }));
+    const h = navPush(navHistoryRef.current, keyOf(p));
+    navHistoryRef.current = h;
+    setNavHistory(h);
     setDoc({ page: p, history: createHistory(p) });
     setView('editor');
     closeSidebarOnMobile();
     setActiveCommentId(null);
     setAiBlockText(null);
+  };
+
+  tabActionsRef.current = {
+    closeActive: () => {
+      const active = tabsStateRef.current.active;
+      if (active) handleCloseTab(active);
+    },
+    nav: goHistory,
   };
 
   /** Открыть правую панель (док) на нужной вкладке. */
@@ -958,6 +1219,41 @@ export function App() {
     return () => window.removeEventListener('hashchange', go);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages]);
+
+  // Восстановление вкладок после загрузки страниц: сверяем сохранённые ключи
+  // с vault и при первом запуске открываем активную вкладку.
+  useEffect(() => {
+    if (!pages.length) return;
+    const prev = tabsStateRef.current;
+    // Только что созданная страница ещё может отсутствовать в списке до сохранения —
+    // не убираем её вкладку при сверке.
+    const known =
+      view === 'editor' && !pages.some((p) => keyOf(p) === keyOf(doc.page))
+        ? [...pages, doc.page]
+        : pages;
+    const next = reconcileTabs(prev, known);
+    if (next !== prev) applyTabs(next);
+    if (!restoredTabsRef.current) {
+      restoredTabsRef.current = true;
+      if (next.active && view === 'start') {
+        const page = pages.find((p) => keyOf(p) === next.active || p.id === next.active);
+        if (page) openPage(page, { keepTabs: true });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pages]);
+
+  // Заголовок активной вкладки следует за заголовком открытой страницы.
+  useEffect(() => {
+    if (view !== 'editor') return;
+    const key = keyOf(doc.page);
+    const tab = getTab(tabsStateRef.current, key);
+    const title = (doc.page.title || '').trim() || 'Без названия';
+    if (tab && tab.title !== title) {
+      applyTabs(updateTab(tabsStateRef.current, key, { title }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, doc.page]);
 
   const openTagSearch = (tag: string) => {
     setSearchTag(tag);
@@ -1206,6 +1502,21 @@ export function App() {
     settings: () => setSettingsOpen(true),
     'toggle-sidebar': () => setSidebarOpen((v) => !v),
     'toggle-dock': () => setDockOpen((v) => !v),
+    'toggle-tabs': () => setTabsVisible((v) => !v),
+    'toggle-focus': () => setZenMode((v) => !v),
+    'open-graph': () => setGraphOpen(true),
+    'toggle-split': () => {
+      const s = tabsStateRef.current;
+      if (s.splitKey) {
+        applyTabs(clearSplit(s));
+        return;
+      }
+      const other = s.tabs.find((t) => t.key !== s.active);
+      if (other) applyTabs(toggleSplit(s, other.key));
+      else notify('Откройте ещё одну вкладку, чтобы разделить экран');
+    },
+    'nav-back': () => goHistory('back'),
+    'nav-forward': () => goHistory('forward'),
     'sidebar-width-increase': () => nudgeSidebarWidth(RESIZE_STEP),
     'sidebar-width-decrease': () => nudgeSidebarWidth(-RESIZE_STEP),
     'sidebar-width-reset': resetSidebarWidth,
@@ -1286,6 +1597,32 @@ export function App() {
       case 'toggle-dock':
         setDockOpen((v) => !v);
         break;
+      case 'toggle-tabs':
+        setTabsVisible((v) => !v);
+        break;
+      case 'toggle-focus':
+        setZenMode((v) => !v);
+        break;
+      case 'open-graph':
+        setGraphOpen(true);
+        break;
+      case 'toggle-split': {
+        const s = tabsStateRef.current;
+        if (s.splitKey) {
+          applyTabs(clearSplit(s));
+        } else {
+          const other = s.tabs.find((t) => t.key !== s.active);
+          if (other) applyTabs(toggleSplit(s, other.key));
+          else notify('Откройте ещё одну вкладку, чтобы разделить экран');
+        }
+        break;
+      }
+      case 'nav-back':
+        goHistory('back');
+        break;
+      case 'nav-forward':
+        goHistory('forward');
+        break;
       case 'help':
         setHelpOpen(true);
         break;
@@ -1357,6 +1694,19 @@ export function App() {
     })();
   };
 
+  const splitPage = (() => {
+    if (view !== 'editor' || !tabsState.splitKey) return null;
+    return (
+      pages.find(
+        (p) => keyOf(p) === tabsState.splitKey || p.id === tabsState.splitKey,
+      ) ?? null
+    );
+  })();
+  const splitHtml = useMemo(
+    () => (splitPage ? renderPageHtml(splitPage, { pages, baseFiles }) : ''),
+    [splitPage, pages, baseFiles],
+  );
+
   const locked = isLockConfigured(lockConfig) && !isUnlocked(lockState);
   if (locked) {
     return (
@@ -1395,6 +1745,19 @@ export function App() {
       data-sidebar={sidebarOpen ? 'open' : 'closed'}
       data-dock={view === 'editor' && dockOpen ? 'open' : 'closed'}
       data-sidebar-compact={isCompactSidebarWidth(sidebarWidth) ? 'true' : 'false'}
+      data-zen={zenMode ? 'true' : 'false'}
+      data-tabs-hidden={tabsVisible ? 'false' : 'true'}
+      onClickCapture={(e) => {
+        // Ctrl+Click по странице (сайдбар, ссылка, результат поиска) — в новой вкладке.
+        if (e.ctrlKey || e.metaKey) {
+          ctrlClickRef.current = true;
+          window.setTimeout(() => {
+            ctrlClickRef.current = false;
+          }, 0);
+        } else {
+          ctrlClickRef.current = false;
+        }
+      }}
     >
       <header class="topbar">
         <button
@@ -1544,7 +1907,27 @@ export function App() {
           />
         )}
 
-        <main class="workspace__main">
+        <main class="workspace__main" ref={mainRef}>
+          {tabsVisible && (tabsState.tabs.length > 0 || view === 'editor') && (
+            <TabsBar
+              tabs={tabsState.tabs}
+              active={tabsState.active}
+              splitKey={tabsState.splitKey}
+              canGoBack={canNavBack(navHistory)}
+              canGoForward={canNavForward(navHistory)}
+              onBack={() => goHistory('back')}
+              onForward={() => goHistory('forward')}
+              onActivate={(key) => activateTabByKey(key)}
+              onClose={(key) => handleCloseTab(key)}
+              onNew={() => openNew()}
+              onSplit={(key) => applyTabs(toggleSplit(tabsStateRef.current, key))}
+              onCloseSplit={() => applyTabs(clearSplit(tabsStateRef.current))}
+              onTogglePin={(key) => applyTabs(togglePinTab(tabsStateRef.current, key))}
+              onReorder={(fromKey, toKey) =>
+                applyTabs(reorderTabs(tabsStateRef.current, fromKey, toKey))
+              }
+            />
+          )}
           {view === 'start' ? (
             <div class="start">
               <h1 class="start__title">
@@ -1607,44 +1990,79 @@ export function App() {
                 }}
               />
             </div>
-          ) : doc.page.kind === 'board' ? (
-            <BoardPage
-              page={doc.page}
-              onChange={applyPage}
-              onBack={() => withViewTransition(() => setView('start'))}
-              onToggleDock={() => setDockOpen((v) => !v)}
-              dockOpen={dockOpen}
-            />
           ) : (
-            <BlockEditor
-              page={doc.page}
-              pages={pages}
-              baseFiles={baseFiles}
-              onChange={applyPage}
-              onBack={() => withViewTransition(() => setView('start'))}
-              onHistory={() => setHistoryOpen(true)}
-              onExportZip={() => void exportZip()}
-              backlinks={backlinksOf(pages, doc.page)}
-              onOpenPage={openPage}
-              onWikiClick={(t) => void openWiki(t)}
-              onTagClick={openTagSearch}
-              onAiBlock={(text) => {
-                setAiBlockText(text);
-                openDock('ai');
-              }}
-              onToast={notify}
-              pluginSlashItems={plugin2LoaderRef.current?.slashItems() ?? []}
-              snippets={snippetLibrary}
-              onSnippetsChange={(next) => {
-                setSnippetLibrary(next);
-                saveSnippetLibrary(next);
-              }}
-              onToggleDock={() => setDockOpen((v) => !v)}
-              dockOpen={dockOpen}
-              activeCommentId={activeCommentId}
-              onSelectComment={selectComment}
-              breadcrumbs={breadcrumbs}
-            />
+            <div class={splitPage ? 'split-view' : 'split-view split-view--single'}>
+              <div class="split-pane">
+                {doc.page.kind === 'board' ? (
+                  <BoardPage
+                    page={doc.page}
+                    onChange={applyPage}
+                    onBack={() => withViewTransition(() => setView('start'))}
+                    onToggleDock={() => setDockOpen((v) => !v)}
+                    dockOpen={dockOpen}
+                  />
+                ) : (
+                  <BlockEditor
+                    page={doc.page}
+                    pages={pages}
+                    baseFiles={baseFiles}
+                    onChange={applyPage}
+                    onBack={() => withViewTransition(() => setView('start'))}
+                    onHistory={() => setHistoryOpen(true)}
+                    onExportZip={() => void exportZip()}
+                    backlinks={backlinksOf(pages, doc.page)}
+                    onOpenPage={openPage}
+                    onWikiClick={(t) => void openWiki(t)}
+                    onTagClick={openTagSearch}
+                    onAiBlock={(text) => {
+                      setAiBlockText(text);
+                      openDock('ai');
+                    }}
+                    onToast={notify}
+                    pluginSlashItems={plugin2LoaderRef.current?.slashItems() ?? []}
+                    snippets={snippetLibrary}
+                    onSnippetsChange={(next) => {
+                      setSnippetLibrary(next);
+                      saveSnippetLibrary(next);
+                    }}
+                    onToggleDock={() => setDockOpen((v) => !v)}
+                    dockOpen={dockOpen}
+                    activeCommentId={activeCommentId}
+                    onSelectComment={selectComment}
+                    breadcrumbs={breadcrumbs}
+                  />
+                )}
+              </div>
+              {splitPage && (
+                <aside class="split-pane split-pane--secondary" aria-label="Вторая панель">
+                  <div class="split-pane__head">
+                    <span class="split-pane__title">
+                      {splitPage.title || 'Без названия'}
+                    </span>
+                    <button
+                      type="button"
+                      class="editor__link"
+                      onClick={() => activateTabByKey(keyOf(splitPage))}
+                    >
+                      Перейти
+                    </button>
+                    <button
+                      type="button"
+                      class="editor__link"
+                      aria-label="Закрыть вторую панель"
+                      title="Закрыть разделение экрана"
+                      onClick={() => applyTabs(clearSplit(tabsStateRef.current))}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div
+                    class="preview split-pane__preview"
+                    dangerouslySetInnerHTML={{ __html: splitHtml }}
+                  />
+                </aside>
+              )}
+            </div>
           )}
         </main>
 
@@ -1853,6 +2271,28 @@ export function App() {
           pending?.resolve('local');
         }}
       />
+
+      {graphOpen && (
+        <div
+          class="graph-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Граф связей"
+          onMouseDown={() => setGraphOpen(false)}
+        >
+          <div class="graph-overlay__panel" onMouseDown={(e) => e.stopPropagation()}>
+            <GraphView
+              pages={pages}
+              currentId={view === 'editor' ? keyOf(doc.page) : undefined}
+              onOpen={(p) => {
+                setGraphOpen(false);
+                openPage(p);
+              }}
+              onClose={() => setGraphOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <Toasts store={toastStoreRef.current} />
 

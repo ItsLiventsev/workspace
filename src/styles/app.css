@@ -8671,3 +8671,311 @@ select:focus {
     display: none;
   }
 }
+
+/* ===== Wave 1: вкладки (P1-02), история (P1-03), фокус (P1-13), граф (P1-22) ===== */
+.tabsbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--hn-line);
+  background: var(--hn-panel);
+  min-height: 40px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tabsbar__history {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.tabsbar__list {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabsbar__list::-webkit-scrollbar {
+  display: none;
+}
+
+.tabsbar__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 6px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--hn-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.tabsbar__tab:hover {
+  background: var(--hn-sunk);
+  color: var(--hn-ink);
+}
+
+.tabsbar__tab.is-active {
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  border-color: var(--hn-line);
+  border-bottom-color: var(--ws-accent, #3b6ef5);
+  font-weight: 600;
+}
+
+.tabsbar__tab.is-split {
+  border-bottom-color: var(--ws-accent, #3b6ef5);
+  border-bottom-style: dashed;
+}
+
+.tabsbar__tab.is-drop-target {
+  outline: 2px dashed var(--ws-accent, #3b6ef5);
+  outline-offset: -2px;
+}
+
+.tabsbar__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.tabsbar__pin {
+  font-size: 9px;
+  color: var(--ws-accent, #3b6ef5);
+  flex: none;
+}
+
+.tabsbar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ws-accent, #3b6ef5);
+  flex: none;
+}
+
+.tabsbar__btn,
+.tabsbar__action,
+.tabsbar__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--hn-muted);
+  border-radius: 6px;
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  line-height: 1;
+}
+
+.tabsbar__btn {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+.tabsbar__nav:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tabsbar__action,
+.tabsbar__close {
+  width: 18px;
+  height: 18px;
+  font-size: 12px;
+  opacity: 0.6;
+}
+
+.tabsbar__action:hover,
+.tabsbar__close:hover,
+.tabsbar__btn:not(:disabled):hover {
+  background: var(--hn-sunk);
+  color: var(--hn-ink);
+  opacity: 1;
+}
+
+.tabsbar__new {
+  font-size: 17px;
+  border: 1px solid var(--hn-line);
+  background: var(--hn-surface);
+}
+
+.tabsbar__split-off {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11.5px;
+  white-space: nowrap;
+  border: 1px solid var(--hn-line);
+  background: var(--hn-surface);
+}
+
+/* Split-просмотр: две панели рядом (вторая — read-only предпросмотр) */
+.split-view {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.split-view--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.split-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.split-pane--secondary {
+  border-left: 1px solid var(--hn-line);
+  background: var(--hn-bg);
+  padding: 12px 20px 60px;
+}
+
+.split-pane__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px dashed var(--hn-line);
+  flex: none;
+}
+
+.split-pane__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.split-pane__preview {
+  padding: 0;
+  max-width: none;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+@media (max-width: 760px) {
+  .tabsbar {
+    padding: 4px 6px;
+  }
+
+  .tabsbar__tab {
+    max-width: 150px;
+  }
+}
+
+@media (max-width: 900px) {
+  .split-view:not(.split-view--single) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .split-pane--secondary {
+    border-left: 0;
+    border-top: 1px solid var(--hn-line);
+  }
+}
+
+/* Режим фокуса / zen (P1-13): скрываем topbar, сайдбар, док и вкладки */
+.app[data-zen='true'] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.app[data-zen='true'] .topbar,
+.app[data-zen='true'] .sidebar-wrap,
+.app[data-zen='true'] .sidebar-resizer,
+.app[data-zen='true'] .dock,
+.app[data-zen='true'] .dock-resizer,
+.app[data-zen='true'] .tabsbar {
+  display: none;
+}
+
+.app[data-zen='true'] .workspace__main {
+  grid-column: 1;
+  grid-row: 1;
+  overflow: auto;
+}
+
+.app[data-zen='true'] .split-view--single .editor,
+.app[data-zen='true'] .split-view--single .blocks {
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.app[data-zen='true'] .split-view--single .editor {
+  padding-top: 48px;
+}
+
+.app[data-zen='true'] .workspace__main > .start {
+  padding-top: 48px;
+}
+
+/* Оверлей графа связей (P1-22) */
+.graph-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 18, 25, 0.45);
+  backdrop-filter: blur(2px);
+  animation: fade-in 140ms ease-out;
+}
+
+.graph-overlay__panel {
+  width: min(1100px, 94vw);
+  height: min(780px, 90vh);
+  min-height: 320px;
+  display: flex;
+  box-shadow: var(--hn-shadow-2, 0 18px 48px rgba(0, 0, 0, 0.28));
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .graph-overlay {
+    padding: 8px;
+  }
+
+  .graph-overlay__panel {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+}

@@ -71,6 +71,53 @@ export const MENU_MODEL: MenuNode[] = [
         keywords: 'док панель',
       },
       {
+        id: 'view.tabs',
+        title: 'Показать/скрыть вкладки',
+        keys: 'Ctrl+Shift+T',
+        command: 'toggle-tabs',
+        keywords: 'вкладки табы tabs полоса панель',
+      },
+      {
+        id: 'view.focus',
+        title: 'Режим фокуса',
+        keys: 'Ctrl+Shift+F',
+        command: 'toggle-focus',
+        keywords: 'фокус zen дзен концентрация скрыть панели',
+      },
+      {
+        id: 'view.graph',
+        title: 'Граф связей',
+        keys: 'Ctrl+Shift+G',
+        command: 'open-graph',
+        keywords: 'граф связей знаний graph узлы связи',
+      },
+      {
+        id: 'view.split',
+        title: 'Разделить экран',
+        command: 'toggle-split',
+        keywords: 'split разделение две панели рядом side-by-side',
+      },
+      {
+        id: 'view.nav',
+        title: 'История переходов',
+        children: [
+          {
+            id: 'view.nav.back',
+            title: 'Назад',
+            keys: 'Alt+←',
+            command: 'nav-back',
+            keywords: 'история назад переход',
+          },
+          {
+            id: 'view.nav.forward',
+            title: 'Вперёд',
+            keys: 'Alt+→',
+            command: 'nav-forward',
+            keywords: 'история вперёд переход',
+          },
+        ],
+      },
+      {
         id: 'view.width',
         title: 'Ширина панелей',
         children: [
