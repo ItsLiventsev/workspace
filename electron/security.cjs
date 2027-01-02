@@ -78,12 +78,18 @@ function resolveInsideRoot(root, target) {
   if (!trimmed) return null;
   if (hasForbiddenChars(trimmed)) return null;
   if (isUncPath(trimmed)) return null;
+  // Абсолютный путь Windows-диска вне Windows недопустим (D:\evil.md на POSIX).
+  if (!IS_WIN && /^[A-Za-z]:[\\/]/.test(trimmed)) return null;
   if (isDriveRelative(trimmed)) return null;
   if (hasParentSegment(trimmed)) return null;
 
+  // Разделители '\\' и '/' взаимозаменяемы: на POSIX path.resolve не понимает '\\'
+  // и считает его обычным символом имени, поэтому приводим оба вида к '/'.
+  const normalizedTarget = trimmed.replace(/\\/g, '/');
+
   let full;
   try {
-    full = path.resolve(normRoot, trimmed);
+    full = path.resolve(normRoot, normalizedTarget);
   } catch {
     return null;
   }
