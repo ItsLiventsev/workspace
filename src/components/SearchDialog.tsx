@@ -1,13 +1,24 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
-import { allTags, searchGroups, type SearchGroup, type SearchMatch } from '../core/search';
+import {
+  allTags,
+  searchGroups,
+  type SearchGroup,
+  type SearchMatch,
+} from '../core/search';
 import {
   frecencyScore,
   rankPages,
   searchHeadings,
   type FrecencyEntry,
 } from '../core/ranking';
+import {
+  DEFAULT_SEARCH_UI_STATE,
+  runSearchView,
+  type SearchScopeFilter,
+  type SearchUiState,
+} from '../core/searchUi';
 
 export interface SearchDialogProps {
   pages: Page[];
@@ -23,6 +34,12 @@ export interface SearchDialogProps {
   onCreate?: (title: string) => void;
   /** Перейти к палитре команд (режим `>`). */
   onOpenPalette?: () => void;
+  /** Начальные расширенные опции поиска (регистр/regex/область/свойства). */
+  defaultSearchUi?: Partial<SearchUiState>;
+  /** Показать переключатели расширенного поиска (по умолчанию true). */
+  showAdvanced?: boolean;
+  /** Открыть диалог глобальной замены (необязательная кнопка в подвале). */
+  onOpenReplace?: () => void;
 }
 
 const keyOf = (p: Page): string => p.fileName ?? p.id;
@@ -43,7 +60,30 @@ function matchLabel(m: SearchMatch): string {
 
 type Row =
   | { kind: 'create'; title: string }
-  | { kind: 'page'; page: Page; match: SearchMatch };
+  | { kind: 'page'; page: Page; match: SearchMatch; segments?: { text: string; match: boolean }[] };
+
+/** Подсвеченный сниппет: сегменты-совпадения оборачиваются в <mark>. */
+function Segments({ segments }: { segments: { text: string; match: boolean }[] }) {
+  return (
+    <>
+      {segments.map((s, i) =>
+        s.match ? (
+          <mark key={i} class="search__mark">
+            {s.text}
+          </mark>
+        ) : (
+          <span key={i}>{s.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+const SCOPE_OPTIONS: { id: SearchScopeFilter; label: string }[] = [
+  { id: 'all', label: 'Везде' },
+  { id: 'pages', label: 'Страницы' },
+  { id: 'blocks', label: 'Блоки' },
+];
 
 export function SearchDialog({
   pages,
@@ -54,10 +94,17 @@ export function SearchDialog({
   onOpen,
   onCreate,
   onOpenPalette,
+  defaultSearchUi,
+  showAdvanced = true,
+  onOpenReplace,
 }: SearchDialogProps) {
   const [q, setQ] = useState('');
   const [tag, setTag] = useState('');
   const [active, setActive] = useState(0);
+  const [ui, setUi] = useState<SearchUiState>({
+    ...DEFAULT_SEARCH_UI_STATE,
+    ...(defaultSearchUi ?? {}),
+  });
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -65,8 +112,10 @@ export function SearchDialog({
       setQ('');
       setTag(initialTag ?? '');
       setActive(0);
+      setUi({ ...DEFAULT_SEARCH_UI_STATE, ...(defaultSearchUi ?? {}) });
       setTimeout(() => inputRef.current?.focus(), 20);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTag]);
 
   if (!open) return null;
@@ -79,10 +128,30 @@ export function SearchDialog({
 
   const tags = allTags(pages);
 
-  // ——— Обычный режим: полнотекстовый поиск + ранжирование по заголовку/frecency ———
-  const groupsRaw = mode === 'normal' ? searchGroups(pages, modeQuery, tag ? { tag } : undefined) : { groups: [] as SearchGroup[], total: 0 };
-  let groups = groupsRaw.groups;
-  if (mode === 'normal') {
+  // ——— Обычный режим: расширенный поиск v2 + ранжирование ———
+  const view =
+    mode === 'normal'
+      ? runSearchView(pages, raw, ui, tag ? { tag } : {})
+      : { groups: [], total: 0, regexError: null, usedSubstringFallback: false };
+  let groups: SearchGroup[] = view.groups.map((g) => ({
+    page: g.page,
+    matches: g.items.map(
+      (it): SearchMatch => ({
+        where: it.where,
+        snippet: it.snippet,
+        ...(it.blockId !== undefined ? { blockId: it.blockId } : {}),
+      }),
+    ),
+  }));
+  // Сегменты подсветки в порядке групп/совпадений (совпадает с rows после create).
+  const segmentByHit = new Map<string, { text: string; match: boolean }[]>();
+  for (const g of view.groups) {
+    g.items.forEach((it, idx) => {
+      segmentByHit.set(`${keyOf(g.page)}:${idx}`, it.segments);
+    });
+  }
+
+  if (mode === 'normal' && !ui.regex) {
     if (modeQuery === '') {
       groups = [...groups].sort(
         (a, b) =>
@@ -97,7 +166,7 @@ export function SearchDialog({
       );
     }
   }
-  const total = groupsRaw.total;
+  const total = view.total;
 
   const showCreate =
     mode === 'normal' &&
@@ -110,7 +179,10 @@ export function SearchDialog({
   const groupStarts: { group: SearchGroup; start: number }[] = [];
   for (const g of groups) {
     groupStarts.push({ group: g, start: rows.length });
-    for (const m of g.matches) rows.push({ kind: 'page', page: g.page, match: m });
+    g.matches.forEach((m, mi) => {
+      const key = `${keyOf(g.page)}:${mi}`;
+      rows.push({ kind: 'page', page: g.page, match: m, segments: segmentByHit.get(key) });
+    });
   }
 
   // ——— Режим `#`: поиск по заголовкам h1–h3 ———
@@ -138,7 +210,7 @@ export function SearchDialog({
       onCreate?.(r.title);
       onClose();
     } else {
-      onOpen(r.page);
+      onOpen(r.page, r.match.blockId);
       onClose();
     }
   };
@@ -157,6 +229,11 @@ export function SearchDialog({
       e.preventDefault();
       pick(active);
     }
+  };
+
+  const toggle = (key: 'caseSensitive' | 'word' | 'regex') => {
+    setUi((prev) => ({ ...prev, [key]: !prev[key] }));
+    setActive(0);
   };
 
   return (
@@ -182,6 +259,61 @@ export function SearchDialog({
           </div>
         )}
 
+        {mode === 'normal' && showAdvanced && (
+          <div class="search__options" role="group" aria-label="Опции поиска">
+            <label class="search__option">
+              <input
+                type="checkbox"
+                checked={ui.caseSensitive}
+                onChange={() => toggle('caseSensitive')}
+              />
+              <span>Регистр</span>
+            </label>
+            <label class="search__option">
+              <input type="checkbox" checked={ui.word} onChange={() => toggle('word')} />
+              <span>Слово целиком</span>
+            </label>
+            <label class="search__option">
+              <input type="checkbox" checked={ui.regex} onChange={() => toggle('regex')} />
+              <span>Regex</span>
+            </label>
+            <span class="search__scope" role="group" aria-label="Область поиска">
+              {SCOPE_OPTIONS.map((opt) => (
+                <button
+                  type="button"
+                  key={opt.id}
+                  class={ui.only === opt.id ? 'search__scope-btn is-active' : 'search__scope-btn'}
+                  aria-pressed={ui.only === opt.id}
+                  onClick={() => {
+                    setUi((prev) => ({ ...prev, only: opt.id }));
+                    setActive(0);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </span>
+            <input
+              type="text"
+              class="search__props-input"
+              placeholder="Свойства: ключ=значение, ключ!=значение"
+              aria-label="Фильтр по свойствам"
+              value={ui.properties}
+              onInput={(e) => {
+                setUi((prev) => ({ ...prev, properties: e.currentTarget.value }));
+                setActive(0);
+              }}
+            />
+          </div>
+        )}
+
+        {mode === 'normal' && view.regexError && (
+          <div class="search__error" role="alert">
+            {view.regexError}
+            {view.usedSubstringFallback && ' — поиск выполнен как подстрока.'}
+          </div>
+        )}
+
         {mode === 'normal' && tags.length > 0 && (
           <div class="search__tags" role="group" aria-label="Фильтр по тегам">
             {tags.map((t) => (
@@ -201,7 +333,7 @@ export function SearchDialog({
           </div>
         )}
 
-        {mode === 'normal' && modeQuery !== '' && (
+        {mode === 'normal' && (modeQuery !== '' || ui.only !== 'all' || ui.properties.trim() !== '') && (
           <div class="search__meta">
             {total === 0
               ? 'Ничего не найдено'
@@ -282,6 +414,8 @@ export function SearchDialog({
                 <ul class="search__matches">
                   {group.matches.map((m, mi) => {
                     const i = start + mi;
+                    const seg = segmentByHit.get(`${keyOf(group.page)}:${mi}`);
+                    const showBlockBadge = ui.only === 'all' && m.where === 'text' && !!m.blockId;
                     return (
                       <li key={`${keyOf(group.page)}:${mi}`}>
                         <button
@@ -290,7 +424,14 @@ export function SearchDialog({
                           onMouseEnter={() => setActive(i)}
                           onClick={() => pick(i)}
                         >
-                          <span class="search__hit-snip">{matchLabel(m)}</span>
+                          {m.where === 'text' && seg ? (
+                            <span class="search__hit-snip">
+                              <Segments segments={seg} />
+                            </span>
+                          ) : (
+                            <span class="search__hit-snip">{matchLabel(m)}</span>
+                          )}
+                          {showBlockBadge && <span class="search__hit-badge">блок</span>}
                         </button>
                       </li>
                     );
@@ -299,6 +440,21 @@ export function SearchDialog({
               </li>
             ))}
           </ul>
+        )}
+
+        {mode === 'normal' && onOpenReplace && (
+          <div class="search__footer">
+            <button
+              type="button"
+              class="editor__link"
+              onClick={() => {
+                onOpenReplace();
+                onClose();
+              }}
+            >
+              Заменить по всем страницам…
+            </button>
+          </div>
         )}
       </div>
     </div>
