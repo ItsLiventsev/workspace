@@ -50,8 +50,7 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
       e.preventDefault();
       const active = document.activeElement as HTMLElement | null;
       const current = itemRefs.current.findIndex((el) => el === active);
-      const currentEnabled = enabledIndices.indexOf(current);
-      const next = moveFocusIndex(enabledIndices, currentEnabled, action, { loop: true });
+      const next = moveFocusIndex(enabledIndices, current, action, { loop: true });
       if (next >= 0) focusAt(next);
     };
 
