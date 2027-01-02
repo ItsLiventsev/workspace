@@ -5,6 +5,14 @@ import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
 import { collectTagIndex } from '../core/tagSync';
 import { tagColorClass } from '../core/tagColor';
+import {
+  EMPTY_SIDEBAR_FILTER,
+  filterSidebarPages,
+  isSidebarFilterActive,
+  normalizeSidebarFilter,
+  type SidebarFilterState,
+} from '../core/sidebarFilter';
+import { SidebarFilterBar } from './SidebarFilterBar';
 import { Icon } from './Icon';
 import { PageIconView } from './PageIcon';
 
@@ -26,6 +34,12 @@ export interface SidebarProps {
   onTagClick?: (tag: string) => void;
   /** Создать доску — страницу только с канвасом на всю страницу. */
   onNewBoard?: () => void;
+  /** Текущее состояние фильтров (необязательно; без него Sidebar ведёт своё). */
+  filter?: SidebarFilterState;
+  /** Изменение фильтров (тег, папка, избранное). */
+  onFilterChange?: (next: SidebarFilterState) => void;
+  /** Полный сброс фильтров. */
+  onFilterReset?: () => void;
 }
 
 const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
@@ -45,16 +59,35 @@ export function Sidebar({
   onNewFromTemplate,
   onTagClick,
   onNewBoard,
+  filter,
+  onFilterChange,
+  onFilterReset,
 }: SidebarProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
+  const [localFilter, setLocalFilter] = useState<SidebarFilterState>(EMPTY_SIDEBAR_FILTER);
 
-  const allSorted = sortPages(pages, sortMode);
+  const filterState = normalizeSidebarFilter(filter ?? localFilter, pages);
+  const filterActive = isSidebarFilterActive(filterState);
+  const filteredPages = filterSidebarPages(pages, filterState);
+
+  const applyFilter = (next: SidebarFilterState) => {
+    if (onFilterChange) onFilterChange(next);
+    else setLocalFilter(next);
+  };
+  const resetFilter = () => {
+    if (onFilterReset) onFilterReset();
+    else applyFilter(EMPTY_SIDEBAR_FILTER);
+  };
+
+  const allSorted = sortPages(filteredPages, sortMode);
   const pinned = allSorted.filter((p) => p.pinned);
   const unpinned = allSorted.filter((p) => !p.pinned);
 
-  const keys = new Set(pages.map(keyOf));
+  // Ключи — по отфильтрованному списку: если родитель скрыт фильтром, совпавший
+  // потомок становится корнем, а не пропадает из дерева.
+  const keys = new Set(filteredPages.map(keyOf));
   const roots = unpinned.filter((p) => !p.parent || !keys.has(p.parent));
   const tags = collectTagIndex(pages);
 
@@ -273,6 +306,15 @@ export function Sidebar({
             </span>
           </div>
 
+          {pages.length > 0 && (
+            <SidebarFilterBar
+              pages={pages}
+              filter={filterState}
+              onChange={applyFilter}
+              onReset={resetFilter}
+            />
+          )}
+
           {pages.length === 0 ? (
             <div class="sidebar__empty-state">
               <p class="sidebar__empty-text">
@@ -306,9 +348,16 @@ export function Sidebar({
                 </div>
               )}
             </div>
+          ) : filteredPages.length === 0 && filterActive ? (
+            <div class="sidebar__filter-empty" role="status">
+              <p class="sidebar__empty">Ничего не найдено по выбранным фильтрам</p>
+              <button type="button" class="sidebar__filter-reset" onClick={resetFilter}>
+                Сбросить фильтры
+              </button>
+            </div>
           ) : unpinned.length === 0 && pinned.length > 0 ? (
-            <p class="sidebar__empty">Других страниц нет</p>
-          ) : mode === 'tree' ? (
+            filterActive ? null : <p class="sidebar__empty">Других страниц нет</p>
+          ) : unpinned.length === 0 && filterActive ? null : mode === 'tree' ? (
             <ul
               class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
               onDragOver={
@@ -364,6 +413,11 @@ export function Sidebar({
         {tags.length > 0 && onTagClick && (
           <section class="sidebar__section sidebar__section--tags">
             <h3 class="sidebar__h">Теги</h3>
+            {filterActive && (
+              <p class="sidebar__filter-hint">
+                Фильтры активны — используйте «Сбросить» в разделе «Страницы».
+              </p>
+            )}
             <div class="sidebar__tags" role="group" aria-label="Теги страниц">
               {tags.map((t) => (
                 <button

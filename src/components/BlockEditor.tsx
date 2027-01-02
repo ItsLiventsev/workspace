@@ -36,6 +36,15 @@ import {
   type BlockOpResult,
   type SelectionState,
 } from '../core/blockselection';
+import {
+  blockExcerpt,
+  buildTransclusionTree,
+  parseBlockRefs,
+  resolveBlockRef,
+  transclusionText,
+  type ResolvedBlockRef,
+} from '../core/blockRefs';
+import { BlockRefPicker, type BlockRefPickerMode } from './BlockRefPicker';
 import { createDatabase, parseDatabase, serializeDatabase } from '../core/db';
 import { parseBaseEmbed } from '../core/db2';
 import { renderBaseEmbedHtml } from '../core/baseEmbed';
@@ -1299,6 +1308,13 @@ export function BlockEditor({
   const [findIndex, setFindIndex] = useState(0);
   const [blockSel, setBlockSel] = useState<SelectionState>(EMPTY_SELECTION);
   const [clipBlocks, setClipBlocks] = useState<Block[]>([]);
+  /** Zoom блока: показываем только выбранный блок (P1-04). */
+  const [zoomId, setZoomId] = useState<string | null>(null);
+  /** Выбор блока для вставки ((id)) / !((id)). */
+  const [refPicker, setRefPicker] = useState<{
+    blockId: string;
+    mode: BlockRefPickerMode;
+  } | null>(null);
   const [blockMenu, setBlockMenu] = useState<{ x: number; y: number; blockId: string } | null>(
     null,
   );
@@ -1352,6 +1368,10 @@ export function BlockEditor({
   const openCount = openComments(page).length;
   // Актуальное состояние мультивыбора (без устаревших id после удаления/перестановки блоков).
   const blockSelection = normalizeSelection(blocks, blockSel);
+  // Страницы для резолва ссылок на блоки и трансклюзий.
+  const refPages = pages && pages.length > 0 ? pages : [page];
+  const zoomedId = zoomId && blocks.some((b) => b.id === zoomId) ? zoomId : null;
+  const zoomBlock = zoomedId ? blocks.find((b) => b.id === zoomedId) ?? null : null;
   // Синхронизация тегов: все существующие теги (свойства + инлайн #теги) по всем страницам.
   const tagIndex = collectTagIndex([
     page,
@@ -1395,6 +1415,8 @@ export function BlockEditor({
     setTagOpen(false);
     setTagActive(0);
     setBlockSel(EMPTY_SELECTION);
+    setZoomId(null);
+    setRefPicker(null);
   }, [page.id]);
 
   const doReplaceOne = () => {
@@ -1544,6 +1566,75 @@ export function BlockEditor({
   const deleteBlockSelection = () => {
     const res = deleteSelected(blocks, blockSelection);
     applyBlockOp(res, true);
+  };
+
+  /** Копирование одного блока в буфер (тип и все поля сохраняются). */
+  const copySingleBlock = (block: Block) => {
+    const copied: Block[] = [{ ...block }];
+    setClipBlocks(copied);
+    writeBlocksToClipboard(copied);
+    onToast?.('Блок скопирован', 'success');
+  };
+
+  /** Вырезание одного блока в буфер. */
+  const cutSingleBlock = (block: Block) => {
+    const copied: Block[] = [{ ...block }];
+    setClipBlocks(copied);
+    writeBlocksToClipboard(copied);
+    const rest = blocks.filter((x) => x.id !== block.id);
+    setBlocks(rest.length ? rest : [createBlock('p')]);
+    setBlockSel(EMPTY_SELECTION);
+    onToast?.('Блок вырезан', 'success');
+  };
+
+  /** Вставка буфера сразу после указанного блока. */
+  const pasteBlocksAfter = (block: Block) => {
+    if (!clipBlocks.length) return;
+    const res = pasteBlocks(blocks, clipBlocks, { afterId: block.id, select: true });
+    setBlocks(res.blocks);
+    setBlockSel(res.selection);
+    if (res.caret) {
+      setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
+    }
+  };
+
+  /** Вставляет ссылку ((id)) или трансклюзию !((id)) в блок/после него. */
+  const insertBlockRef = (target: { page: Page; block: Block }, mode: BlockRefPickerMode) => {
+    const picker = refPicker;
+    if (!picker) return;
+    const source = blocks.find((b) => b.id === picker.blockId);
+    const samePage = keyOf(target.page) === keyOf(page);
+    const refId = samePage ? target.block.id : `${keyOf(target.page)}#${target.block.id}`;
+    const marker = `${mode === 'transclusion' ? '!' : ''}((${refId}))`;
+    setRefPicker(null);
+    const inlineTypes: ReadonlySet<BlockType> = new Set<BlockType>([
+      'p',
+      'h1',
+      'h2',
+      'h3',
+      'bullets',
+      'ordered',
+      'todo',
+      'quote',
+      'callout',
+      'toggle',
+    ]);
+    if (source && inlineTypes.has(source.type)) {
+      const cur = source.text ?? '';
+      const nextText = cur ? `${cur} ${marker}` : marker;
+      updateBlock(source.id, { text: nextText });
+      setPending({ id: source.id, at: 'end', offset: nextText.length });
+    } else {
+      const fresh = createBlock('p', marker);
+      const idx = source ? blocks.findIndex((b) => b.id === source.id) : blocks.length - 1;
+      const at = idx < 0 ? blocks.length : idx + 1;
+      setBlocks([...blocks.slice(0, at), fresh, ...blocks.slice(at)]);
+      setPending({ id: fresh.id, at: 'end', offset: marker.length });
+    }
+    onToast?.(
+      mode === 'transclusion' ? 'Трансклюзия вставлена' : 'Ссылка на блок вставлена',
+      'success',
+    );
   };
 
   const moveBlockSelection = (dir: 'up' | 'down') => {
@@ -2123,7 +2214,7 @@ export function BlockEditor({
       }
       if (mod && key === 'a' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setBlockSel(selectAllBlocks(blocks));
+        setBlockSel(zoomedId ? selectSingle(blocks, zoomedId) : selectAllBlocks(blocks));
         return;
       }
       if (mod && key === 'v' && e.shiftKey) {
@@ -2165,7 +2256,20 @@ export function BlockEditor({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [blockSelection, blocks, clipBlocks, page]);
+  }, [blockSelection, blocks, clipBlocks, page, zoomedId]);
+
+  // Выход из zoom блока по Escape (если не открыт попап и не идёт выделение блоков).
+  useEffect(() => {
+    if (!zoomedId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (menu || suggest || blockMenu || refPicker || blockSelection.ids.length > 0) return;
+      setZoomId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomedId, menu, suggest, blockMenu, refPicker, blockSelection.ids.length]);
 
   const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
     const files = Array.from(e.dataTransfer?.files ?? []);
@@ -2200,6 +2304,21 @@ export function BlockEditor({
       `.blocks [data-block-id="${id}"], .preview [data-block-id="${id}"]`,
     );
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  /** Клик по ссылке ((id)) в блоке: переход к блоку на странице или открытие страницы. */
+  const handleRefClick = (r: ResolvedBlockRef) => {
+    if (!r.resolved || !r.block || !r.page) {
+      onToast?.(`Блок не найден: ${r.ref.id}`, 'info');
+      return;
+    }
+    if (keyOf(r.page) === keyOf(page)) {
+      if (zoomedId && zoomedId !== r.block.id) setZoomId(r.block.id);
+      setBlockSel(selectSingle(blocks, r.block.id));
+      scrollToBlock(r.block.id);
+    } else {
+      onOpenPage?.(r.page);
+    }
   };
 
   /** Клик по wiki-ссылке, инлайн-тегу или по подсвеченной цитате комментария. */
@@ -2454,6 +2573,28 @@ export function BlockEditor({
 
     const items: CtxItem[] = [
       {
+        label: 'Копировать блок',
+        onClick: () => {
+          copySingleBlock(b);
+          close();
+        },
+      },
+      {
+        label: 'Вырезать блок',
+        onClick: () => {
+          cutSingleBlock(b);
+          close();
+        },
+      },
+      {
+        label: 'Вставить после блока',
+        disabled: !clipBlocks.length,
+        onClick: () => {
+          pasteBlocksAfter(b);
+          close();
+        },
+      },
+      {
         label: 'Сохранить как сниппет…',
         onClick: () => {
           openSnippets([b]);
@@ -2500,6 +2641,28 @@ export function BlockEditor({
           const next = [...blocks];
           [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
           setBlocks(next);
+          close();
+        },
+      },
+      {
+        label: 'Вставить ссылку на блок…',
+        onClick: () => {
+          setRefPicker({ blockId: b.id, mode: 'link' });
+          close();
+        },
+      },
+      {
+        label: 'Вставить трансклюзию блока…',
+        onClick: () => {
+          setRefPicker({ blockId: b.id, mode: 'transclusion' });
+          close();
+        },
+      },
+      {
+        label: 'Сфокусироваться на блоке',
+        onClick: () => {
+          setBlockSel(selectSingle(blocks, b.id));
+          setZoomId(b.id);
           close();
         },
       },
@@ -2586,9 +2749,10 @@ export function BlockEditor({
   const onBlocksDblClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement | null;
     if (
+      zoomedId ||
       !t ||
       t.closest(
-        '.block__text, input, textarea, button, a, .sketch, .table-block, .db, .mention-menu, .slash-menu, .block__embed',
+        '.block__text, input, textarea, button, a, .sketch, .table-block, .db, .mention-menu, .slash-menu, .block__embed, .block__refs, .block__transclusion',
       )
     ) {
       return;
@@ -3037,6 +3201,36 @@ export function BlockEditor({
         </div>
       )}
 
+      {!preview && zoomedId && zoomBlock && (
+        <nav class="zoom-bar" aria-label="Фокус на блоке">
+          <button
+            type="button"
+            class="zoom-bar__back"
+            title="Выйти из фокуса (Esc)"
+            onClick={() => setZoomId(null)}
+          >
+            ← Вся страница
+          </button>
+          <span class="zoom-bar__sep" aria-hidden="true">
+            /
+          </span>
+          <button
+            type="button"
+            class="zoom-bar__crumb"
+            title="Показать всю страницу"
+            onClick={() => setZoomId(null)}
+          >
+            {page.title || 'Без названия'}
+          </button>
+          <span class="zoom-bar__sep" aria-hidden="true">
+            /
+          </span>
+          <span class="zoom-bar__current" title={blockExcerpt(zoomBlock, 160)}>
+            {blockExcerpt(zoomBlock, 60)}
+          </span>
+        </nav>
+      )}
+
       {preview ? (
         <div
           ref={previewRef}
@@ -3056,7 +3250,8 @@ export function BlockEditor({
           }}
         >
           {blocks.map((block, index) => {
-            if (hiddenIds.has(block.id)) return null;
+            if (zoomedId && block.id !== zoomedId) return null;
+            if (hiddenIds.has(block.id) && block.id !== zoomedId) return null;
             const isThin = THIN_BLOCKS.includes(block.type);
             const selected = blockSelection.ids.includes(block.id);
             const isCollapsedHere = collapsed.has(block.id) && headingLevel(block.type) === 0;
@@ -3093,6 +3288,10 @@ export function BlockEditor({
                   blockId: block.id,
                 })
               : '';
+            const resolvedRefs =
+              block.type !== 'code' && block.type !== 'canvas'
+                ? parseBlockRefs(block.text ?? '').map((r) => resolveBlockRef(r, refPages))
+                : [];
 
             return (
               <div
@@ -3361,6 +3560,73 @@ export function BlockEditor({
                     dangerouslySetInnerHTML={{ __html: baseEmbedHtml }}
                   />
                 )}
+
+                {resolvedRefs.length > 0 && (
+                  <div class="block__refs" aria-label="Ссылки на блоки">
+                    {resolvedRefs.map((r, i) => {
+                      const ref = r.ref;
+                      if (ref.embed) {
+                        const tree = buildTransclusionTree(ref.id, refPages, {
+                          ancestors: [block.id],
+                        });
+                        return (
+                          <div
+                            key={`${ref.id}-${i}`}
+                            class="block__transclusion"
+                            data-block-ref={ref.id}
+                          >
+                            <div class="block__transclusion-head">
+                              <Icon name="link" size={13} />
+                              <span class="block__transclusion-title">
+                                Трансклюзия:{' '}
+                                {r.resolved && r.page
+                                  ? r.page.title || 'Без названия'
+                                  : `блок не найден: ${ref.id}`}
+                              </span>
+                              {r.resolved && (
+                                <button
+                                  type="button"
+                                  class="block__ref-open"
+                                  title="Перейти к блоку"
+                                  onClick={() => handleRefClick(r)}
+                                >
+                                  Перейти
+                                </button>
+                              )}
+                            </div>
+                            <pre class="block__transclusion-text">{transclusionText(tree)}</pre>
+                          </div>
+                        );
+                      }
+                      const label =
+                        ref.alias ||
+                        (r.resolved && r.block
+                          ? blockExcerpt(r.block, 60)
+                          : `блок не найден: ${ref.id}`);
+                      const crossPage =
+                        r.resolved && r.page && keyOf(r.page) !== keyOf(page)
+                          ? r.page.title || 'Без названия'
+                          : '';
+                      return (
+                        <button
+                          type="button"
+                          key={`${ref.id}-${i}`}
+                          class={r.resolved ? 'block__ref' : 'block__ref is-missing'}
+                          title={
+                            r.resolved && r.page
+                              ? `${r.page.title || 'Без названия'} — ${blockExcerpt(r.block, 120)}`
+                              : `Блок не найден: ${ref.id}`
+                          }
+                          onClick={() => handleRefClick(r)}
+                        >
+                          <Icon name="link" size={12} />
+                          <span class="block__ref-label">{label}</span>
+                          {crossPage && <span class="block__ref-page">{crossPage}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                   </>
                 )}
 
@@ -3567,6 +3833,16 @@ export function BlockEditor({
           y={blockMenu.y}
           items={blockMenuItems()}
           onClose={() => setBlockMenu(null)}
+        />
+      )}
+
+      {refPicker && (
+        <BlockRefPicker
+          pages={refPages}
+          currentPage={page}
+          mode={refPicker.mode}
+          onPick={(target) => insertBlockRef(target, refPicker.mode)}
+          onClose={() => setRefPicker(null)}
         />
       )}
 

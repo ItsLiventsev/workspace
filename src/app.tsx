@@ -74,6 +74,11 @@ import {
 import { compareVersions, loadAppVersion } from './core/updater';
 import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
+import {
+  EMPTY_SIDEBAR_FILTER,
+  normalizeSidebarFilter,
+  type SidebarFilterState,
+} from './core/sidebarFilter';
 import { renderPageHtml } from './core/render';
 import {
   activateTab,
@@ -278,6 +283,8 @@ export function App() {
   const [frecency, setFrecency] = useState<Record<string, FrecencyEntry>>(loadFrecency);
   const [navMode, setNavMode] = useState<'tree' | 'library'>(loadNavMode);
   const [sortMode, setSortMode] = useState<SortMode>(loadSort);
+  const [sidebarFilter, setSidebarFilter] = useState<SidebarFilterState>(EMPTY_SIDEBAR_FILTER);
+  const resetSidebarFilter = () => setSidebarFilter(EMPTY_SIDEBAR_FILTER);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [dockOpen, setDockOpen] = useState<boolean>(loadDockOpen);
@@ -1874,6 +1881,9 @@ export function App() {
             onModeChange={setNavMode}
             sortMode={sortMode}
             onSortChange={setSortMode}
+            filter={normalizeSidebarFilter(sidebarFilter, pages)}
+            onFilterChange={setSidebarFilter}
+            onFilterReset={resetSidebarFilter}
             onOpen={openPage}
             onNew={() => openNew()}
             onNewBoard={openNewBoard}
