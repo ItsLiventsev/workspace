@@ -64,6 +64,7 @@ import { MermaidBlock } from './MermaidBlock';
 import { TableBlock } from './TableBlock';
 import { newId } from '../core/ids';
 import { ContextMenu, type CtxItem } from './ContextMenu';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
 import { addComment, commentAtOffset, openComments } from '../core/comments';
 import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
@@ -1390,6 +1391,11 @@ export function BlockEditor({
   const [findIndex, setFindIndex] = useState(0);
   const [blockSel, setBlockSel] = useState<SelectionState>(EMPTY_SELECTION);
   const [clipBlocks, setClipBlocks] = useState<Block[]>([]);
+  /** Подтверждение удаления выбранных блоков через общий ConfirmDialog. */
+  const [pendingBlockDelete, setPendingBlockDelete] = useState<{
+    ids: string[];
+    count: number;
+  } | null>(null);
   /** Zoom блока: показываем только выбранный блок (P1-04). */
   const [zoomId, setZoomId] = useState<string | null>(null);
   /** Выбор блока для вставки ((id)) / !((id)). */
@@ -1818,6 +1824,36 @@ export function BlockEditor({
 
   const deleteBlockSelection = () => {
     const res = deleteSelected(blocks, blockSelection);
+    applyBlockOp(res, true);
+  };
+
+  /**
+   * Запрашивает подтверждение удаления блоков (необратимо без регистрации
+   * отмены на уровне юнита). Если выбора нет или выбран пустой абзац —
+   * поведение как раньше без диалога.
+   */
+  const requestBlockDelete = (ids: string[]) => {
+    if (ids.length === 0) return;
+    const unique = Array.from(new Set(ids));
+    const selectedBlocks = blocks.filter((b) => unique.includes(b.id));
+    const trivial =
+      selectedBlocks.length === 1 &&
+      selectedBlocks[0].type === 'p' &&
+      (selectedBlocks[0].text ?? '').trim() === '';
+    if (trivial) {
+      deleteBlockSelection();
+      return;
+    }
+    setPendingBlockDelete({ ids: unique, count: selectedBlocks.length });
+  };
+
+  const confirmPendingBlockDelete = () => {
+    const pending = pendingBlockDelete;
+    setPendingBlockDelete(null);
+    if (!pending) return;
+    const sel: SelectionState = { ids: pending.ids, anchor: pending.ids[0] ?? null };
+    setBlockSel(sel);
+    const res = deleteSelected(blocks, sel);
     applyBlockOp(res, true);
   };
 
@@ -2520,7 +2556,7 @@ export function BlockEditor({
       if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) {
         if (hasTextSelection) return;
         e.preventDefault();
-        deleteBlockSelection();
+        requestBlockDelete(blockSelection.ids);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -2871,7 +2907,7 @@ export function BlockEditor({
           label: tr("Удалить выбранные ({0})", count),
           danger: true,
           onClick: () => {
-            deleteBlockSelection();
+            requestBlockDelete(blockSelection.ids);
             close();
           },
         },
@@ -2974,8 +3010,7 @@ export function BlockEditor({
         label: tr("Удалить блок"),
         danger: true,
         onClick: () => {
-          const rest = blocks.filter((x) => x.id !== b.id);
-          setBlocks(rest.length ? rest : [createBlock('p')]);
+          requestBlockDelete([b.id]);
           close();
         },
       },
@@ -3512,7 +3547,7 @@ export function BlockEditor({
             type="button"
             class="findbar__btn"
             title={tr("Удалить выбранные блоки (Delete)")}
-            onClick={deleteBlockSelection}
+            onClick={() => requestBlockDelete(blockSelection.ids)}
           >
             {tr("Удалить")} </button>
           <button
@@ -4281,6 +4316,18 @@ export function BlockEditor({
         onClose={() => setSnippetsOpen(false)}
         onChange={updateSnippets}
         onToast={onToast}
+      />
+
+      <ConfirmDialog
+        open={pendingBlockDelete !== null}
+        title={tr("Удалить блоки")}
+        message={tr(
+          "Будет удалено блоков: {0}. Действие нельзя отменить средствами редактора. Продолжить?",
+          pendingBlockDelete?.count ?? 0,
+        )}
+        confirmLabel={tr("Удалить")}
+        onConfirm={confirmPendingBlockDelete}
+        onCancel={() => setPendingBlockDelete(null)}
       />
     </div>
   );

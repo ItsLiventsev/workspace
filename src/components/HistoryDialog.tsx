@@ -1,6 +1,7 @@
 import { tr } from '../core/i18n';
 import { useEffect, useState } from 'preact/hooks';
 import { useModal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { deleteSnapshot, snapshotsFor, type Snapshot } from '../core/snapshots';
 import { diffLines, diffSummary, renderDiffHtml } from '../core/diff';
 
@@ -24,12 +25,14 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
   const [items, setItems] = useState<Snapshot[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showDiff, setShowDiff] = useState(true);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open && fileName) setItems(snapshotsFor(fileName));
     else setItems([]);
     setSelectedId(null);
     setShowDiff(true);
+    setDeleteId(null);
   }, [open, fileName]);
 
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
@@ -95,11 +98,7 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
                   <button
                     type="button"
                     class="sketch__btn"
-                    onClick={() => {
-                      deleteSnapshot(s.id);
-                      if (selectedId === s.id) setSelectedId(null);
-                      refresh();
-                    }}
+                    onClick={() => setDeleteId(s.id)}
                   >
                     {tr("Удалить")} </button>
                 </div>
@@ -132,6 +131,21 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={deleteId !== null}
+        title={tr("Удалить снапшот")}
+        message={tr("Снимок версии будет удалён без возможности восстановления. Продолжить?")}
+        confirmLabel={tr("Удалить")}
+        onConfirm={() => {
+          const id = deleteId;
+          setDeleteId(null);
+          if (!id) return;
+          deleteSnapshot(id);
+          if (selectedId === id) setSelectedId(null);
+          refresh();
+        }}
+        onCancel={() => setDeleteId(null)}
+      />
     </div>
   );
 }

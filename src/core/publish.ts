@@ -909,7 +909,7 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
     for (const p of result) {
       if (isPrivatePage(p)) {
         warnings.push(
-          tr("Страница «{0}» исключена: приватная или черновик", cleanInline(p.title) || 'Без названия'),
+          tr("Страница «{0}» исключена: приватная или черновик", cleanInline(p.title) || tr("Без названия")),
         );
         continue;
       }

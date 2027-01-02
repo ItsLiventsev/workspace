@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren, JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AppSettings } from '../core/settings';
 import { webdavCheck } from '../core/webdav';
 import {
@@ -46,7 +46,13 @@ import { PluginsManager } from './PluginsManager';
 import { StorageSettings } from './StorageSettings';
 import { createI18n, SUPPORTED_LOCALES, tr } from '../core/i18n';
 import type { FileChangeEvent } from '../core/watcher';
-import { prefersReducedMotion, tabAria, tablistAria } from '../core/a11y';
+import {
+  prefersReducedMotion,
+  rovingIndexForKey,
+  rovingTabIndex,
+  tabAria,
+  tablistAria,
+} from '../core/a11y';
 import { useModal } from './Modal';
 
 type SectionId =
@@ -165,6 +171,7 @@ export function SettingsDialog({
   const [tab, setTab] = useState<SectionId>('sync');
   const [search, setSearch] = useState('');
   const [hit, setHit] = useState<string | null>(null);
+  const navRef = useRef<HTMLElement | null>(null);
   // Пока UI показывает только 5 базовых разделов, результаты поиска из
   // ещё не подключённых разделов (реестр шире) отфильтровываем, чтобы
   // клик не переключал на пустую вкладку. Подключение — в WP-0.6.
@@ -231,6 +238,19 @@ export function SettingsDialog({
   }, [open, hit, tab]);
 
   if (!open) return null;
+
+  const activeSection = SECTIONS.findIndex((s) => s.id === tab);
+  const onNavKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
+    const next = rovingIndexForKey(e.key, activeSection, SECTIONS.length, {
+      orientation: 'vertical',
+      loop: true,
+    });
+    if (next < 0 || next >= SECTIONS.length) return;
+    e.preventDefault();
+    setTab(SECTIONS[next].id);
+    const buttons = navRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    buttons?.[next]?.focus();
+  };
 
   const isDav = draft.syncMode === 'webdav';
   const secureSecrets = !!secretStoreApi();
@@ -429,15 +449,18 @@ export function SettingsDialog({
             )}
           </div>
           <nav
+            ref={navRef}
             class="settings-nav"
             {...(tablistAria({ label: tr("Разделы настроек"), orientation: 'vertical' }) as unknown as Record<string, unknown>)}
+            onKeyDown={onNavKeyDown}
           >
-            {SECTIONS.map((s) => (
+            {SECTIONS.map((s, i) => (
               <button
                 type="button"
                 key={s.id}
                 {...(tabAria({ selected: tab === s.id }) as unknown as Record<string, unknown>)}
                 class={tab === s.id ? 'settings-nav__item is-active' : 'settings-nav__item'}
+                tabIndex={rovingTabIndex(i, activeSection)}
                 onClick={() => setTab(s.id)}
               >
                 <Icon name={s.icon} size={16} />

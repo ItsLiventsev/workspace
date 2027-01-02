@@ -732,6 +732,26 @@ export function rovingTabIndex(index: number, activeIndex: number): 0 | -1 {
   return i === active ? 0 : -1;
 }
 
+/**
+ * Следующий индекс roving-группы (вкладки, пункты меню, опции списка) по
+ * клавише: стрелки с учётом ориентации, Home/End, с необязательным циклом.
+ * Возвращает -1, если клавиша не относится к навигации или группа пуста.
+ */
+export function rovingIndexForKey(
+  key: unknown,
+  current: number,
+  count: number,
+  options?: FocusTrapOptions | null,
+): number {
+  if (typeof count !== 'number' || !Number.isFinite(count) || count <= 0) return -1;
+  const total = Math.min(MAX_ROVING_COUNT, Math.trunc(count));
+  const action = focusActionForKey(key, options);
+  if (!action) return -1;
+  const indices: number[] = [];
+  for (let i = 0; i < total; i++) indices.push(i);
+  return moveFocusIndex(indices, current, action, { loop: options?.loop });
+}
+
 /** Максимальное число элементов для rovingTabIndexes (защита от огромных значений). */
 export const MAX_ROVING_COUNT = 100000;
 

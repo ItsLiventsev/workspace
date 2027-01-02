@@ -28,6 +28,7 @@ import {
   parseColor,
   prefersReducedMotion,
   relativeLuminance,
+  rovingIndexForKey,
   rovingTabIndex,
   rovingTabIndexes,
   scaledFontSize,
@@ -863,6 +864,21 @@ describe('roving tabindex', () => {
     expect(trapFocusKey('ArrowRight', 2, indices, { orientation: 'horizontal' })).toBe(0);
     expect(trapFocusKey('ArrowLeft', 0, indices, { orientation: 'horizontal' })).toBe(2);
     expect(trapFocusKey('End', 0, indices, { orientation: 'horizontal' })).toBe(2);
+  });
+
+  it('rovingIndexForKey двигает индекс по клавишам и замыкает цикл', () => {
+    expect(rovingIndexForKey('ArrowRight', 0, 3, { orientation: 'horizontal' })).toBe(1);
+    expect(rovingIndexForKey('ArrowLeft', 0, 3, { orientation: 'horizontal' })).toBe(2);
+    expect(rovingIndexForKey('ArrowDown', 2, 5, { orientation: 'vertical' })).toBe(3);
+    expect(rovingIndexForKey('ArrowUp', 0, 5, { orientation: 'vertical' })).toBe(4);
+    expect(rovingIndexForKey('Home', 2, 5)).toBe(0);
+    expect(rovingIndexForKey('End', 0, 5)).toBe(4);
+    expect(rovingIndexForKey('ArrowDown', 1, 4, { loop: false })).toBe(2);
+    expect(rovingIndexForKey('ArrowDown', 3, 4, { loop: false })).toBe(3);
+    expect(rovingIndexForKey('ArrowDown', 0, 4, { orientation: 'horizontal' })).toBe(-1);
+    expect(rovingIndexForKey('Enter', 0, 4)).toBe(-1);
+    expect(rovingIndexForKey('ArrowRight', 0, 0)).toBe(-1);
+    expect(rovingIndexForKey('ArrowRight', 0, Number.NaN)).toBe(-1);
   });
 });
 
