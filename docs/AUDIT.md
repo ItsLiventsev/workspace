@@ -209,3 +209,20 @@
 - **P2-8** — lazy-загрузка eager-компонентов (одно-IIFE split).
 - **P3-3** — глобальный нейминг (`X2/Xui`, page/note/doc).
 - **Документация** — дописать половинные шаги шкалы (`0.5/1.5/2.5`) в `docs/DESIGN_SYSTEM.md`.
+
+---
+
+## 9. Волна 6: P1-1, декомпозиция шаг 2, lazy-загрузка, нейминг (2027-01-02)
+
+| Блок | Находка | Что сделано |
+|---|---|---|
+| P1-1 | мёртвые подсистемы | Удалены `skills.ts`, `assistantChecks.ts`, `automationRules.ts` и их тесты (−82 теста, ~2 600 строк) — grep по `src`, `e2e`, `scripts`, `electron` подтвердил: импортировались только собственными тестами |
+| L — декомпозиция, шаг 2 | P1-9 | `app.tsx` 2250 → 1430 (−36.4%), `BlockEditor.tsx` 2593 → 1842 (−29.0%), суммарно −32.4%. Новые модули: `src/components/app/{plugins,navigation,pageActions,layout,handlers,sync,effects}.ts`; `src/components/editor/{paste,blockKeys,BlockRow,contentHandlers}`. Поведение 1:1 |
+| M — lazy-загрузка | P2-8 | `Lazy.tsx`: фабрика `createLazyLoader` + `lazyWhen(predicate)`; ленивыми стали `BoardPage`, `Dock`, `AiPanel`, `GraphView`, `SketchCanvas`, `DatabaseBlock`, `TableBlock`, `MermaidBlock` (в single-IIFE модуль инициализируется при первом показе); +5 тестов `Lazy.test.ts` |
+| N — нейминг | P3-3, P2-2 | Файлы: `canvas2 → canvasCore`, `merge3 → threeWayMerge`, `plugins2 → pluginHost`, `db2 → dbModel`, `db2ui → dbUi` (+тесты). Типы/функции: `PageHit`, `RankedPageHit`, `PageHitItem`, `CliPageRecord`, `StickyNoteItem`, `createStickyNote`, `encryptPage`/`decryptPage`, `answerFromPages`, `dailyPageTitle`/`dailyPageTemplate`/`weekPageTitle`, булевы `is*`/`has*`. Добавлен `docs/NAMING.md` (ссылка в README). Внешние контракты не менялись: MCP-имена, `.md`-формат, ключи storage, CSS-классы |
+
+**Верификация после всех блоков:** `tsc --noEmit` exit 0; `check-i18n --max=0` — 0; `vitest run` — **135 файлов / 2688 passed / 1 skipped**; `build.mjs` exit 0 (`dist/itsnotes.html` ≈ 1939.4 КБ).
+
+**Коммиты:** `886abd6` (P1-1), `c1024bb` (L), `2822a1e` (M), `523af3e` (N).
+
+**Остаётся:** компонентные тесты (нужен jsdom/testing-library), шаг 3 декомпозиции (оставшиеся обработчики App/BlockEditor), `docs/DESIGN_SYSTEM.md` — половинные шаги шкалы, ручная проверка UI после декомпозиции/lazy.
