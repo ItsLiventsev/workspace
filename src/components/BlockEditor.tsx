@@ -92,6 +92,39 @@ import {
   handleContentClick,
   type ContentClickDeps,
 } from './editor/contentHandlers';
+import {
+  useBlockSelectionKeys,
+  useCommentHighlights,
+  useEditorEscape,
+  useFindShortcut,
+  useFocusedBlockTracking,
+  usePageReset,
+  usePendingFocusEffect,
+  useResetFocusOnPreview,
+  useScrollTargetEffect,
+  useVirtualMeasure,
+  useVirtualScrollListener,
+  useZoomEscape,
+} from './editor/useEditorEffects';
+import {
+  applySuggestPick,
+  buildSuggestItems,
+  handleInputText,
+} from './editor/blockEditorInput';
+import { EditorHeader } from './editor/EditorHeader';
+import {
+  collectVirtInclude,
+  computeExtendedSelection,
+  findDblClickInsertIndex,
+  findDropAttachment,
+  isBlockSelectionTrivial,
+  isVirtualActive,
+  moveBlockOnDrop,
+  refMarkerFor,
+  INLINE_REF_TYPES,
+  virtualPadHeight,
+  virtIncludeKey as joinVirtIncludeKey,
+} from './editor/blockEditorHelpers';
 
 export interface BlockEditorProps {
   page: Page;
@@ -281,19 +314,18 @@ export function BlockEditor({
   const zoomedId = zoomId && blocks.some((b) => b.id === zoomId) ? zoomId : null;
   const zoomBlock = zoomedId ? blocks.find((b) => b.id === zoomedId) ?? null : null;
   // Виртуализация блоков: только в обычном редактировании длинной страницы.
-  const virtualActive =
-    blocks.length >= VIRTUAL_THRESHOLD && !preview && !zoomedId;
-  const virtInclude = [
-    pending?.id,
-    menu?.blockId,
-    suggest?.blockId,
-    sel?.blockId,
-    composer?.blockId,
-    blockMenu?.blockId,
+  const virtualActive = isVirtualActive(blocks, preview, zoomedId);
+  const virtInclude = collectVirtInclude(
+    pending,
+    menu,
+    suggest,
+    sel,
+    composer,
+    blockMenu,
     focusedBlockId,
     scrollTargetId,
-  ].filter((x): x is string => typeof x === 'string' && x.length > 0);
-  const virtIncludeKey = virtInclude.join('|');
+  );
+  const virtIncludeKey = joinVirtIncludeKey(virtInclude);
   const virtWindow = useMemo(
     () =>
       virtualActive
@@ -330,40 +362,29 @@ export function BlockEditor({
     findOpen && findQuery && !findError ? findInPage(page, findQuery, findOptions) : [];
   const activeMatch = matches.length ? Math.min(findIndex, matches.length - 1) : -1;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) return;
-      if (e.key.toLowerCase() === 'f') {
-        e.preventDefault();
-        setFindOpen(true);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Сброс всплывающих элементов при смене страницы.
-  useEffect(() => {
-    setMenu(null);
-    setSuggest(null);
-    setBlockMenu(null);
-    setSel(null);
-    setComposer(null);
-    setIconPicker(null);
-    setLinkOpen(false);
-    setLinkUrl('');
-    setTagInput('');
-    setTagOpen(false);
-    setTagActive(0);
-    setBlockSel(EMPTY_SELECTION);
-    setZoomId(null);
-    setRefPicker(null);
-    setFocusedBlockId(null);
-    setScrollTargetId(null);
-    measuredHeightsRef.current.clear();
-    setVirtScroll({ scrollTop: 0, viewportHeight: 0 });
-    setVirtMeasureVersion((v) => v + 1);
-  }, [page.id]);
+  useFindShortcut(setFindOpen);
+  usePageReset({
+    pageId: page.id,
+    setMenu,
+    setSuggest,
+    setBlockMenu,
+    setSel,
+    setComposer,
+    setIconPicker,
+    setLinkOpen,
+    setLinkUrl,
+    setTagInput,
+    setTagOpen,
+    setTagActive,
+    setBlockSel,
+    setZoomId,
+    setRefPicker,
+    setFocusedBlockId,
+    setScrollTargetId,
+    measuredHeightsRef,
+    setVirtScroll,
+    setVirtMeasureVersion,
+  });
 
   const doReplaceOne = () => {
     if (findError || !matches.length || activeMatch < 0) return;
@@ -384,199 +405,47 @@ export function BlockEditor({
     setFindIndex(0);
   };
 
-  useEffect(() => {
-    if (!pending) return;
-    const el =
-      findBlockElement(
-        blocksRef.current ?? document,
-        pending.id,
-        true,
-      ) ??
-      document.querySelector<HTMLElement>(`.block__text[data-block-id="${pending.id}"]`) ??
-      document.querySelector<HTMLElement>(`[data-block-id="${pending.id}"]`);
-    if (el) {
-      el.focus();
-      if (typeof pending.offset === 'number') placeCaretAtOffset(el, pending.offset);
-      else placeCaret(el, pending.at === 'end');
-      setPending(null);
-      return;
-    }
-    // Виртуализация: блок ещё вне окна рендера — окно расширено через include,
-    // дождёмся следующего рендера и не теряем намерение сфокусироваться.
-    if (virtualActive && blocks.some((b) => b.id === pending.id)) return;
-    setPending(null);
-  }, [pending, page, virtualActive, virtWindow.start, virtWindow.end]);
-
-  // Виртуализация: слушаем прокрутку ближайшего скролл-контейнера и resize.
-  useEffect(() => {
-    if (!virtualActive) return;
-    const root = blocksRef.current;
-    if (!root) return;
-    let scroller: HTMLElement | null = root.closest<HTMLElement>('.workspace__main');
-    if (!scroller) {
-      let cur: HTMLElement | null = root.parentElement;
-      while (cur && cur !== document.body) {
-        const oy = window.getComputedStyle(cur).overflowY;
-        if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
-          scroller = cur;
-          break;
-        }
-        cur = cur.parentElement;
-      }
-    }
-    const target: HTMLElement | Window = scroller ?? window;
-    let raf = 0;
-    const update = () => {
-      raf = 0;
-      const el = scroller;
-      if (el && !el.isConnected) return;
-      if (el) {
-        const rootRect = root.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        const offset = rootRect.top - elRect.top + el.scrollTop;
-        const top = Math.max(0, el.scrollTop - offset);
-        const vh = el.clientHeight || window.innerHeight || FALLBACK_VIEWPORT_HEIGHT;
-        setVirtScroll((prev) =>
-          Math.abs(prev.scrollTop - top) < 0.5 && prev.viewportHeight === vh
-            ? prev
-            : { scrollTop: top, viewportHeight: vh },
-        );
-      } else {
-        const rootRect = root.getBoundingClientRect();
-        const top = Math.max(0, -rootRect.top);
-        const vh = window.innerHeight || FALLBACK_VIEWPORT_HEIGHT;
-        setVirtScroll((prev) =>
-          Math.abs(prev.scrollTop - top) < 0.5 && prev.viewportHeight === vh
-            ? prev
-            : { scrollTop: top, viewportHeight: vh },
-        );
-      }
-    };
-    const schedule = () => {
-      if (!raf) raf = window.requestAnimationFrame(update);
-    };
-    target.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule);
-    update();
-    const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
-    if (ro) {
-      if (scroller) ro.observe(scroller);
-      ro.observe(root);
-    }
-    return () => {
-      target.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-      ro?.disconnect();
-      if (raf) window.cancelAnimationFrame(raf);
-    };
-  }, [virtualActive, page.id]);
-
-  // Виртуализация: запоминаем фактические высоты отрисованных блоков.
-  useEffect(() => {
-    if (!virtualActive) return;
-    const root = blocksRef.current;
-    if (!root) return;
-    const map = measuredHeightsRef.current;
-    let changed = false;
-    const els = root.querySelectorAll<HTMLElement>('.block[data-block-id]');
-    els.forEach((el) => {
-      const id = el.getAttribute('data-block-id');
-      if (!id) return;
-      const h = el.getBoundingClientRect().height;
-      if (!(h > 0)) return;
-      const prev = map.get(id);
-      if (prev === undefined || Math.abs(prev - h) > 1) {
-        map.set(id, h);
-        changed = true;
-      }
-    });
-    if (changed) setVirtMeasureVersion((v) => v + 1);
-  }, [virtualActive, virtWindow.start, virtWindow.end, blocks, page.id]);
-
-  // WYSIWYG: отслеживаем, какой текстовый блок сейчас в фокусе.
-  useEffect(() => {
-    if (preview) return;
-    const root = blocksRef.current;
-    if (!root) return;
-    const blockIdOf = (node: EventTarget | null): string | null => {
-      const el = node as HTMLElement | null;
-      const editable = el?.closest?.('.block__text[data-block-id]') as HTMLElement | null;
-      return editable ? editable.getAttribute('data-block-id') : null;
-    };
-    const onFocusIn = (e: FocusEvent) => {
-      setFocusedBlockId(blockIdOf(e.target));
-    };
-    const onFocusOut = (e: FocusEvent) => {
-      const cur = blockIdOf(e.target);
-      if (!cur) return;
-      const next = blockIdOf(e.relatedTarget);
-      setFocusedBlockId((prev) => (prev === cur ? next : prev));
-    };
-    root.addEventListener('focusin', onFocusIn);
-    root.addEventListener('focusout', onFocusOut);
-    return () => {
-      root.removeEventListener('focusin', onFocusIn);
-      root.removeEventListener('focusout', onFocusOut);
-    };
-  }, [preview, page.id]);
-
-  // WYSIWYG: при смене страницы/предпросмотра сбрасываем фокус.
-  useEffect(() => {
-    if (preview) setFocusedBlockId(null);
-  }, [preview]);
-
-  // Подсветка цитат комментариев (CSS Custom Highlight API) — в редакторе и просмотре.
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const registry = (
-        CSS as unknown as {
-          highlights?: { set: (name: string, h: unknown) => void; delete: (name: string) => void };
-        }
-      ).highlights;
-      const HighlightCtor = (window as unknown as { Highlight?: new (...r: Range[]) => unknown })
-        .Highlight;
-      if (!registry || typeof HighlightCtor !== 'function') return;
-      const root = preview ? previewRef.current : blocksRef.current;
-      const regular = new HighlightCtor();
-      const active = new HighlightCtor();
-      if (root) {
-        for (const c of comments) {
-          if (c.resolved) continue;
-          const blockEl = findBlockElement(root, c.blockId, !preview);
-          if (!blockEl) continue;
-          const r = quoteRangeInElement(blockEl, c.quote);
-          if (!r) continue;
-          const target = (c.id === activeCommentId ? active : regular) as unknown as {
-            add: (r: Range) => void;
-          };
-          target.add(r);
-        }
-      }
-      const sz = (h: unknown) => {
-        const o = h as { size?: number; length?: number };
-        return o.size ?? o.length ?? 0;
-      };
-      if (sz(regular) > 0) registry.set('its-comment', regular);
-      else registry.delete('its-comment');
-      if (sz(active) > 0) registry.set('its-comment-active', active);
-      else registry.delete('its-comment-active');
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [comments, page.blocks, activeCommentId, preview]);
-
-  useEffect(
-    () => () => {
-      const registry = (
-        CSS as unknown as {
-          highlights?: { delete: (name: string) => void };
-        }
-      ).highlights;
-      registry?.delete('its-comment');
-      registry?.delete('its-comment-active');
-    },
-    [],
-  );
+  usePendingFocusEffect({
+    pending,
+    setPending,
+    blocksRef,
+    blocks,
+    page,
+    virtualActive,
+    virtWindowStart: virtWindow.start,
+    virtWindowEnd: virtWindow.end,
+  });
+  useVirtualScrollListener({
+    virtualActive,
+    blocksRef,
+    setVirtScroll,
+    pageId: page.id,
+  });
+  useVirtualMeasure({
+    virtualActive,
+    blocksRef,
+    measuredHeightsRef,
+    virtWindowStart: virtWindow.start,
+    virtWindowEnd: virtWindow.end,
+    blocks,
+    setVirtMeasureVersion,
+    pageId: page.id,
+  });
+  useFocusedBlockTracking({
+    preview,
+    blocksRef,
+    pageId: page.id,
+    setFocusedBlockId,
+  });
+  useResetFocusOnPreview(preview, setFocusedBlockId);
+  useCommentHighlights({
+    comments,
+    pageBlocks: page.blocks,
+    activeCommentId: activeCommentId ?? null,
+    preview,
+    blocksRef,
+    previewRef,
+  });
 
   const setBlocks = (next: Block[]) => onChange({ ...page, blocks: next });
 
@@ -649,11 +518,7 @@ export function BlockEditor({
     if (ids.length === 0) return;
     const unique = Array.from(new Set(ids));
     const selectedBlocks = blocks.filter((b) => unique.includes(b.id));
-    const trivial =
-      selectedBlocks.length === 1 &&
-      selectedBlocks[0].type === 'p' &&
-      (selectedBlocks[0].text ?? '').trim() === '';
-    if (trivial) {
+    if (isBlockSelectionTrivial(selectedBlocks)) {
       deleteBlockSelection();
       return;
     }
@@ -711,23 +576,9 @@ export function BlockEditor({
     const picker = refPicker;
     if (!picker) return;
     const source = blocks.find((b) => b.id === picker.blockId);
-    const samePage = keyOf(target.page) === keyOf(page);
-    const refId = samePage ? target.block.id : `${keyOf(target.page)}#${target.block.id}`;
-    const marker = `${mode === 'transclusion' ? '!' : ''}((${refId}))`;
+    const marker = refMarkerFor(target, page, mode);
     setRefPicker(null);
-    const inlineTypes: ReadonlySet<BlockType> = new Set<BlockType>([
-      'p',
-      'h1',
-      'h2',
-      'h3',
-      'bullets',
-      'ordered',
-      'todo',
-      'quote',
-      'callout',
-      'toggle',
-    ]);
-    if (source && inlineTypes.has(source.type)) {
+    if (source && INLINE_REF_TYPES.has(source.type)) {
       const cur = source.text ?? '';
       const nextText = cur ? `${cur} ${marker}` : marker;
       updateBlock(source.id, { text: nextText });
@@ -763,25 +614,9 @@ export function BlockEditor({
 
   /** Shift+↑/↓ в режиме выделения: расширяет/сужает диапазон от якоря. */
   const extendBlockSelection = (dir: 1 | -1) => {
-    if (!blocks.length) return;
-    const anchorId = blockSelection.anchor ?? blockSelection.ids[0] ?? null;
-    if (!anchorId) return;
-    const anchorIdx = blocks.findIndex((b) => b.id === anchorId);
-    if (anchorIdx < 0) return;
-    const ids = blockSelection.ids;
-    let farId = anchorId;
-    if (ids.length > 1) {
-      if (ids[0] === anchorId) farId = ids[ids.length - 1];
-      else if (ids[ids.length - 1] === anchorId) farId = ids[0];
-      else farId = dir > 0 ? ids[ids.length - 1] : ids[0];
-    }
-    const farIdx = blocks.findIndex((b) => b.id === farId);
-    const nextIdx = Math.max(0, Math.min(blocks.length - 1, (farIdx < 0 ? anchorIdx : farIdx) + dir));
-    setBlockSel(selectRange(blocks, anchorId, blocks[nextIdx].id));
+    const next = computeExtendedSelection(blocks, blockSelection, dir);
+    if (next) setBlockSel(next);
   };
-
-  const isSlash = (text: string, block: Block) =>
-    block.type !== 'code' && text.startsWith('/') && !text.includes('\n');
 
   // Пункты `/`-меню из плагинов 2.0 (group «Плагины»); необязательный проп.
   const pluginMenuItems: MenuItem[] = buildPluginMenuItems(pluginSlashItems);
@@ -816,87 +651,22 @@ export function BlockEditor({
       item,
     );
 
-  const suggestItems = (s: SuggestState): SuggestItem[] => {
-    const q = s.query.trim().toLowerCase();
-    if (s.kind === 'tag') {
-      const list = [page, ...(pages ?? []).filter((p) => keyOf(p) !== keyOf(page))];
-      return suggestTags(collectTagIndex(list), s.query, [], 8).map((t) => ({
-        label: `#${t.tag}`,
-        ...(t.count > 1 ? { hint: tr("{0} стр.", t.count) } : {}),
-        value: t.tag,
-      }));
-    }
-    const list = (pages ?? []).filter((p) =>
-      (p.title || tr("Без названия")).toLowerCase().includes(q),
-    );
-    const items: SuggestItem[] = list
-      .slice(0, 8)
-      .map((p) => ({ label: p.title || tr("Без названия"), hint: tr("страница"), value: p.title || tr("Без названия") }));
-    const query = s.query.trim();
-    if (query && !list.some((p) => (p.title ?? '').trim().toLowerCase() === query.toLowerCase())) {
-      items.push({ label: tr("Создать «{0}»", query), hint: tr("новая страница"), value: query });
-    }
-    return items;
-  };
+  const suggestItems = (s: SuggestState): SuggestItem[] => buildSuggestItems({ page, pages }, s);
 
-  const pickSuggest = (block: Block, item: SuggestItem) => {
-    const s = suggest;
-    if (!s) return;
-    const text = block.text ?? '';
-    const insertion =
-      s.kind === 'tag'
-        ? `#${item.value.replace(/\s+/g, '-')} `
-        : `[[${item.value}]]${s.kind === 'page' ? ' ' : ''}`;
-    const nextText = text.slice(0, s.start) + insertion + text.slice(s.end);
-    setSuggest(null);
-    updateBlock(block.id, { text: nextText });
-    setPending({ id: block.id, at: 'end', offset: s.start + insertion.length });
-  };
+  const pickSuggest = (block: Block, item: SuggestItem) =>
+    applySuggestPick(block, item, { suggest, setSuggest, updateBlock, setPending });
 
-  const handleInput = (block: Block, text: string, caret: number) => {
-    if (isSlash(text, block)) {
-      setMenu({ blockId: block.id, query: text.slice(1).toLowerCase(), active: 0 });
-      setSuggest(null);
-      updateBlock(block.id, { text });
-      return;
-    }
-    if (menu && menu.blockId === block.id) setMenu(null);
-
-    // @ — упоминание страницы, # — тег, [[ — wiki-ссылка.
-    if (block.type !== 'code') {
-      const s = detectSuggest(text, caret);
-      if (s) {
-        setSuggest({ blockId: block.id, ...s, active: 0 });
-      } else if (suggest && suggest.blockId === block.id) {
-        setSuggest(null);
-      }
-    } else if (suggest && suggest.blockId === block.id) {
-      setSuggest(null);
-    }
-
-    if (block.type === 'p') {
-      const sc = matchMarkdownShortcut(text);
-      if (sc) {
-        if (sc.type === 'divider') {
-          const idx = blocks.findIndex((b) => b.id === block.id);
-          const after = createBlock('p');
-          setBlocks([
-            ...blocks.slice(0, idx),
-            { ...block, type: 'divider', text: '' },
-            after,
-            ...blocks.slice(idx + 1),
-          ]);
-          setPending({ id: after.id, at: 'start' });
-          return;
-        }
-        setSuggest(null);
-        updateBlock(block.id, { type: sc.type, text: sc.text });
-        return;
-      }
-    }
-
-    updateBlock(block.id, { text });
-  };
+  const handleInput = (block: Block, text: string, caret: number) =>
+    handleInputText(block, text, caret, {
+      blocks,
+      menu,
+      suggest,
+      setMenu,
+      setSuggest,
+      setBlocks,
+      updateBlock,
+      setPending,
+    });
 
   const pasteDeps: BlockPasteDeps = {
     blocks,
@@ -942,161 +712,58 @@ export function BlockEditor({
       e,
     );
 
-  // Клавиатура в режиме мультивыбора блоков (работает и когда фокус вне contenteditable).
-  useEffect(() => {
-    if (!blockSelection.ids.length) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const target = e.target as HTMLElement | null;
-      if (target && target.closest && target.closest('input, textarea, select')) return;
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-
-      if (e.key === 'Escape' && !mod) {
-        e.preventDefault();
-        setBlockSel(EMPTY_SELECTION);
-        return;
-      }
-      if (e.shiftKey && !mod && !e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault();
-        extendBlockSelection(e.key === 'ArrowDown' ? 1 : -1);
-        return;
-      }
-      if (e.altKey && !mod && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-        e.preventDefault();
-        moveBlockSelection(e.key === 'ArrowUp' ? 'up' : 'down');
-        return;
-      }
-      if (mod && key === 'a' && !e.shiftKey && !e.altKey) {
-        e.preventDefault();
-        setBlockSel(zoomedId ? selectSingle(blocks, zoomedId) : selectAllBlocks(blocks));
-        return;
-      }
-      if (mod && key === 'v' && e.shiftKey) {
-        pastePlainRef.current = true;
-        window.setTimeout(() => {
-          pastePlainRef.current = false;
-        }, 800);
-        return;
-      }
-
-      const textSel = window.getSelection();
-      const inEditable = !!target?.closest?.('.block__text');
-      const hasTextSelection =
-        !!textSel && !textSel.isCollapsed && textSel.toString().length > 0 && inEditable;
-
-      if (mod && key === 'c' && !e.shiftKey) {
-        if (hasTextSelection) return;
-        e.preventDefault();
-        copyBlockSelection();
-        return;
-      }
-      if (mod && key === 'x' && !e.shiftKey) {
-        if (hasTextSelection) return;
-        e.preventDefault();
-        cutBlockSelection();
-        return;
-      }
-      if (mod && key === 'v' && !e.shiftKey) {
-        if (!clipBlocks.length) return;
-        e.preventDefault();
-        pasteBlockClipboard();
-        return;
-      }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !mod && !e.altKey) {
-        if (hasTextSelection) return;
-        e.preventDefault();
-        requestBlockDelete(blockSelection.ids);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [blockSelection, blocks, clipBlocks, page, zoomedId]);
-
-  // Esc закрывает верхний открытый слой редактора (попапы, меню, выделение, поиск).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (linkOpen) {
-        e.preventDefault();
-        setLinkOpen(false);
-        return;
-      }
-      if (composer) {
-        e.preventDefault();
-        setComposer(null);
-        return;
-      }
-      if (findOpen) {
-        e.preventDefault();
-        setFindOpen(false);
-        return;
-      }
-      if (colorPicker) {
-        e.preventDefault();
-        setColorPicker(null);
-        return;
-      }
-      if (blockMenu) {
-        e.preventDefault();
-        setBlockMenu(null);
-        return;
-      }
-      if (refPicker) {
-        e.preventDefault();
-        setRefPicker(null);
-        return;
-      }
-      if (sel) {
-        e.preventDefault();
-        setSel(null);
-        return;
-      }
-      if (menu) {
-        e.preventDefault();
-        setMenu(null);
-        return;
-      }
-      if (suggest) {
-        e.preventDefault();
-        setSuggest(null);
-        return;
-      }
-      if (tagOpen) {
-        e.preventDefault();
-        setTagOpen(false);
-        return;
-      }
-      if (blockSelection.ids.length > 0) {
-        e.preventDefault();
-        setBlockSel(EMPTY_SELECTION);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [linkOpen, composer, findOpen, colorPicker, blockMenu, refPicker, sel, menu, suggest, tagOpen, blockSelection]);
-
-  // Выход из zoom блока по Escape (если не открыт попап и не идёт выделение блоков).
-  useEffect(() => {
-    if (!zoomedId) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (menu || suggest || blockMenu || refPicker || blockSelection.ids.length > 0) return;
-      setZoomId(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [zoomedId, menu, suggest, blockMenu, refPicker, blockSelection.ids.length]);
+  useBlockSelectionKeys({
+    blockSelection,
+    blocks,
+    clipBlocks,
+    page,
+    zoomedId,
+    pastePlainRef,
+    setBlockSel,
+    extendBlockSelection,
+    moveBlockSelection,
+    copyBlockSelection,
+    cutBlockSelection,
+    pasteBlockClipboard,
+    requestBlockDelete,
+  });
+  useEditorEscape({
+    linkOpen,
+    composer,
+    findOpen,
+    colorPicker,
+    blockMenu,
+    refPicker,
+    sel,
+    menu,
+    suggest,
+    tagOpen,
+    blockSelection,
+    setLinkOpen,
+    setComposer,
+    setFindOpen,
+    setColorPicker,
+    setBlockMenu,
+    setRefPicker,
+    setSel,
+    setMenu,
+    setSuggest,
+    setTagOpen,
+    setBlockSel,
+  });
+  useZoomEscape({
+    zoomedId,
+    menu,
+    suggest,
+    blockMenu,
+    refPicker,
+    blockSelection,
+    setZoomId,
+  });
 
   const dropOn = (targetId: string, e: JSX.TargetedDragEvent<HTMLDivElement>) => {
     const files = Array.from(e.dataTransfer?.files ?? []);
-    const attFile = files.find(
-      (f) =>
-        f.type.startsWith('image/') ||
-        f.type === 'application/pdf' ||
-        /\.pdf$/i.test(f.name || ''),
-    );
+    const attFile = findDropAttachment(files);
     if (attFile) {
       e.preventDefault();
       setDragId(null);
@@ -1107,14 +774,8 @@ export function BlockEditor({
     e.preventDefault();
     const sourceId = dragId;
     setDragId(null);
-    if (!sourceId || sourceId === targetId) return;
-    const from = blocks.findIndex((b) => b.id === sourceId);
-    const to = blocks.findIndex((b) => b.id === targetId);
-    if (from < 0 || to < 0) return;
-    const next = [...blocks];
-    const [moved] = next.splice(from, 1);
-    next.splice(to, 0, moved);
-    setBlocks(next);
+    const next = moveBlockOnDrop(blocks, sourceId, targetId);
+    if (next) setBlocks(next);
   };
 
   const scrollToBlock = (id: string) => {
@@ -1130,16 +791,12 @@ export function BlockEditor({
   };
 
   // Виртуализация: доскролл к блоку, который был вне окна рендера.
-  useEffect(() => {
-    if (!scrollTargetId) return;
-    const el = document.querySelector<HTMLElement>(
-      `.blocks [data-block-id="${scrollTargetId}"]`,
-    );
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'auto', block: 'center' });
-    const timer = window.setTimeout(() => setScrollTargetId(null), 120);
-    return () => window.clearTimeout(timer);
-  }, [scrollTargetId, virtWindow.start, virtWindow.end]);
+  useScrollTargetEffect({
+    scrollTargetId,
+    setScrollTargetId,
+    virtWindowStart: virtWindow.start,
+    virtWindowEnd: virtWindow.end,
+  });
 
   /** Клик по ссылке ((id)) в блоке: переход к блоку на странице или открытие страницы. */
   const handleRefClick = (r: ResolvedBlockRef) => {
@@ -1353,176 +1010,27 @@ export function BlockEditor({
 
   return (
     <div class="editor">
-      <div class="editor__bar">
-        <button
-          type="button"
-          class="editor__icon"
-          onClick={onBack}
-          title={tr("К старту")}
-          aria-label={tr("К старту")}
-        >
-          <Icon name="arrow-left" />
-        </button>
-        <button
-          type="button"
-          class={page.pinned ? 'editor__icon is-active' : 'editor__icon'}
-          title={page.pinned ? tr("Убрать из избранного") : tr("В избранное")}
-          aria-label={page.pinned ? tr("Убрать из избранного") : tr("В избранное")}
-          aria-pressed={!!page.pinned}
-          onClick={() => onChange({ ...page, pinned: !page.pinned })}
-        >
-          <Icon name="star" />
-        </button>
-        <span class="editor__spacer" />
-        <button
-          type="button"
-          class={preview ? 'editor__icon is-active' : 'editor__icon'}
-          title={preview ? tr("Редактировать") : tr("Просмотр (рендер markdown)")}
-          aria-label={preview ? tr("Редактировать") : tr("Просмотр")}
-          aria-pressed={preview}
-          onClick={() => setPreview((v) => !v)}
-        >
-          <Icon name={preview ? 'pencil' : 'eye'} />
-        </button>
-        <button
-          type="button"
-          class={wysiwyg ? 'editor__icon editor__icon--wysiwyg is-active' : 'editor__icon editor__icon--wysiwyg'}
-          title={
-            wysiwyg
-              ? tr("WYSIWYG: выключить форматированный вид")
-              : tr("WYSIWYG: показывать форматирование без markdown-разметки")
-          }
-          aria-label={tr("WYSIWYG (форматированный вид)")}
-          aria-pressed={wysiwyg}
-          onClick={() => {
-            setWysiwyg((v) => {
-              const next = !v;
-              writeBoolPref(WYSIWYG_STORAGE_KEY, next);
-              return next;
-            });
-          }}
-        >
-          <span class="editor__wysiwyg-label" aria-hidden="true">
-            Aa
-          </span>
-        </button>
-        <button
-          type="button"
-          class="editor__icon"
-          title={tr("Скачать страницу в Markdown")}
-          aria-label={tr("Скачать страницу в Markdown")}
-          onClick={() => downloadPageMd(page)}
-        >
-          <Icon name="download" />
-        </button>
-        <button
-          type="button"
-          class="editor__icon"
-          title={tr("Печать / PDF")}
-          aria-label={tr("Печать или PDF")}
-          onClick={() => printPage(page)}
-        >
-          <Icon name="printer" />
-        </button>
-        <button
-          type="button"
-          class="editor__icon"
-          title={tr("Скачать весь vault в ZIP")}
-          aria-label={tr("Скачать весь vault в ZIP")}
-          onClick={onExportZip}
-        >
-          <Icon name="archive" />
-        </button>
-        <button
-          type="button"
-          class="editor__icon"
-          title={tr("Сниппеты: создать/редактировать библиотеку")}
-          aria-label={tr("Сниппеты")}
-          onClick={() => openSnippets()}
-        >
-          <Icon name="list" />
-        </button>
-        <button
-          type="button"
-          class="editor__icon"
-          title={tr("История версий")}
-          aria-label={tr("История версий")}
-          onClick={onHistory}
-        >
-          <Icon name="history" />
-        </button>
-        {onToggleDock && (
-          <button
-            type="button"
-            class={dockOpen ? 'editor__icon is-active' : 'editor__icon'}
-            title={tr("Правая панель: комментарии, оглавление, связи, ИИ (Ctrl+Shift+D)")}
-            aria-label={tr("Правая панель")}
-            aria-pressed={!!dockOpen}
-            onClick={onToggleDock}
-          >
-            <Icon name="panel-right" />
-            {openCount > 0 && <span class="editor__badge">{openCount}</span>}
-          </button>
-        )}
-      </div>
-
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav class="crumbs" aria-label={tr("Путь страницы")}>
-          {breadcrumbs.flatMap((p) => [
-            <button
-              type="button"
-              key={`c-${keyOf(p)}`}
-              class="crumbs__item"
-              onClick={() => onOpenPage?.(p)}
-            >
-              {p.icon ? <PageIconView icon={p.icon} color={p.iconColor} size={14} /> : null}
-              {p.title || tr("Без названия")}
-            </button>,
-            <span key={`s-${keyOf(p)}`} class="crumbs__sep" aria-hidden="true">
-              →
-            </span>,
-          ])}
-          <span class="crumbs__current">{page.title || tr("Без названия")}</span>
-        </nav>
-      )}
-
-      <div class="title-row">
-        <button
-          type="button"
-          ref={iconBtnRef}
-          class={page.icon ? 'title-icon is-set' : 'title-icon'}
-          title={tr("Иконка и цвет страницы")}
-          aria-label={tr("Иконка страницы")}
-          onClick={openIconPicker}
-        >
-          {page.icon ? (
-            <PageIconView icon={page.icon} color={page.iconColor} size={22} />
-          ) : (
-            <Icon name="plus" size={16} />
-          )}
-        </button>
-        <input
-          class="editor__title"
-          value={page.title}
-          placeholder={tr("Без названия")}
-          onInput={(e) => onChange({ ...page, title: e.currentTarget.value })}
-        />
-      </div>
-
-      {iconPicker && (
-        <PageIconPicker
-          x={iconPicker.x}
-          y={iconPicker.y}
-          icon={page.icon}
-          color={page.iconColor}
-          onClose={() => setIconPicker(null)}
-          onPick={(icon, color) => {
-            const patch: Partial<Page> = { icon };
-            if (color !== undefined) patch.iconColor = color;
-            onChange({ ...page, ...patch });
-          }}
-        />
-      )}
+      <EditorHeader
+        page={page}
+        preview={preview}
+        wysiwyg={wysiwyg}
+        onBack={onBack}
+        onChange={onChange}
+        setPreview={setPreview}
+        setWysiwyg={setWysiwyg}
+        onExportZip={onExportZip}
+        openSnippets={() => openSnippets()}
+        onHistory={onHistory}
+        onToggleDock={onToggleDock}
+        dockOpen={dockOpen}
+        openCount={openCount}
+        breadcrumbs={breadcrumbs}
+        onOpenPage={onOpenPage}
+        iconBtnRef={iconBtnRef}
+        openIconPicker={openIconPicker}
+        iconPicker={iconPicker}
+        setIconPicker={setIconPicker}
+      />
 
       <div class="tags">
         {page.tags.map((t) => (
