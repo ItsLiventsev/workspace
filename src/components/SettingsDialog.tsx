@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { ComponentChildren, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { AppSettings } from '../core/settings';
 import { webdavCheck } from '../core/webdav';
@@ -43,8 +43,21 @@ import {
 } from '../core/settingsSearch';
 import { Icon, type IconName } from './Icon';
 import { PluginsManager } from './PluginsManager';
+import { StorageSettings } from './StorageSettings';
+import { createI18n, SUPPORTED_LOCALES } from '../core/i18n';
+import type { FileChangeEvent } from '../core/watcher';
+import {
+  dialogAria,
+  prefersReducedMotion,
+  tabAria,
+  tablistAria,
+  trapFocusKey,
+} from '../core/a11y';
+import { useRef } from 'preact/hooks';
 
 type SectionId =
+  | 'general'
+  | 'storage'
   | 'sync'
   | 'appearance'
   | 'ai'
@@ -54,6 +67,8 @@ type SectionId =
   | 'about';
 
 const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
+  { id: 'general', label: 'Основные', icon: 'sliders' },
+  { id: 'storage', label: 'Хранилище', icon: 'file' },
   { id: 'sync', label: 'Синхронизация', icon: 'cloud' },
   { id: 'appearance', label: 'Внешний вид', icon: 'palette' },
   { id: 'ai', label: 'ИИ-помощник', icon: 'sparkles' },
@@ -104,6 +119,8 @@ export interface SettingsDialogProps {
   plugins2Busy?: boolean;
   /** Содержимое раздела «Приватность» (LockScreen/PrivacySettings из app.tsx). */
   privacyPanel?: ComponentChildren;
+  /** Последние события watcher для панели «Хранилище». */
+  watchLog?: FileChangeEvent[];
 }
 
 export function SettingsDialog({
@@ -121,8 +138,22 @@ export function SettingsDialog({
   onRemovePlugin2,
   plugins2Busy,
   privacyPanel,
+  watchLog = [],
 }: SettingsDialogProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
+  const i18n = createI18n(draft.general.language);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(() => {
+    try {
+      const saved = localStorage.getItem('itsnotes.reduceMotion');
+      if (saved === '1') return true;
+      if (saved === '0') return false;
+      const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      return prefersReducedMotion(mq);
+    } catch {
+      return false;
+    }
+  });
   const [check, setCheck] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -341,19 +372,48 @@ export function SettingsDialog({
     setAiCheck(null);
   };
 
-  const activeLabel = SECTIONS.find((s) => s.id === tab)?.label ?? 'Настройки';
+  const activeLabel = SECTIONS.find((s) => s.id === tab)?.label ?? i18n.t('settings.title');
+
+  const setReduceMotionPref = (on: boolean) => {
+    setReduceMotion(on);
+    try {
+      localStorage.setItem('itsnotes.reduceMotion', on ? '1' : '0');
+      document.documentElement.dataset.reduceMotion = on ? 'true' : 'false';
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onModalKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const root = modalRef.current;
+    if (!root) return;
+    const nodes = Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((el) => el.offsetParent !== null);
+    if (!nodes.length) return;
+    const indices = nodes.map((_, i) => i);
+    const current = Math.max(0, nodes.indexOf(document.activeElement as HTMLElement));
+    const next = trapFocusKey(e.key, current, indices, { shift: e.shiftKey, loop: true });
+    if (next >= 0) {
+      e.preventDefault();
+      nodes[next]?.focus();
+    }
+  };
 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={modalRef}
         class="settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Настройки"
+        {...(dialogAria({ label: i18n.t('settings.title') }) as unknown as Record<string, unknown>)}
+        onKeyDown={onModalKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="settings-modal__side">
-          <div class="settings-modal__brand">Настройки</div>
+          <div class="settings-modal__brand">{i18n.t('settings.title')}</div>
           <div class="settings-search">
             <input
               class="settings-search__input"
@@ -389,13 +449,15 @@ export function SettingsDialog({
               </ul>
             )}
           </div>
-          <nav class="settings-nav" role="tablist" aria-label="Разделы настроек">
+          <nav
+            class="settings-nav"
+            {...(tablistAria({ label: 'Разделы настроек', orientation: 'vertical' }) as unknown as Record<string, unknown>)}
+          >
             {SECTIONS.map((s) => (
               <button
                 type="button"
                 key={s.id}
-                role="tab"
-                aria-selected={tab === s.id}
+                {...(tabAria({ selected: tab === s.id }) as unknown as Record<string, unknown>)}
                 class={tab === s.id ? 'settings-nav__item is-active' : 'settings-nav__item'}
                 onClick={() => setTab(s.id)}
               >
@@ -421,6 +483,50 @@ export function SettingsDialog({
           </div>
 
           <div class="settings-modal__body">
+        {tab === 'general' && (
+          <>
+            <div class="settings__group">
+              <div class="settings__label">{i18n.t('settings.general')}</div>
+              <label class="settings__field">
+                <span>{i18n.t('settings.language')}</span>
+                <select
+                  value={draft.general.language}
+                  onChange={(e) =>
+                    patchGeneral({ language: e.currentTarget.value === 'en' ? 'en' : 'ru' })
+                  }
+                >
+                  {SUPPORTED_LOCALES.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {i18n.t(`settings.language.${loc}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p class="search__hint">
+                Язык применяется к основным подписям интерфейса, настройкам и новым инструментам;
+                часть старых экранов может оставаться на русском.
+              </p>
+            </div>
+            <div class="settings__group">
+              <div class="settings__label">{i18n.t('settings.accessibility')}</div>
+              <label class="settings__radio">
+                <input
+                  type="checkbox"
+                  checked={reduceMotion}
+                  onChange={(e) => setReduceMotionPref(e.currentTarget.checked)}
+                />
+                {i18n.t('settings.reduceMotion')}
+              </label>
+              <p class="search__hint">
+                Отключает плавные переходы и анимации; системная настройка «уменьшить движение»
+                учитывается по умолчанию.
+              </p>
+            </div>
+          </>
+        )}
+
+        {tab === 'storage' && <StorageSettings watchLog={watchLog} />}
+
         {tab === 'sync' && (
         <>
         <div class="settings__group">

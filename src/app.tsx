@@ -146,6 +146,12 @@ import {
   parseNativeShare,
 } from './core/platform';
 import { loadSnippetLibrary, saveSnippetLibrary } from './core/snippets';
+import { WebClipDialog } from './components/WebClipDialog';
+import { PublishDialog } from './components/PublishDialog';
+import { GitExportDialog } from './components/GitExportDialog';
+import { createI18n } from './core/i18n';
+import { prefersReducedMotion } from './core/a11y';
+import { normalizeEvent, type FileChangeEvent } from './core/watcher';
 
 const THEME_KEY = 'itsnotes.theme';
 const PLUGINS2_KEY = 'itsnotes.plugins2';
@@ -262,7 +268,7 @@ function withViewTransition(fn: () => void): void {
   };
   const reduce =
     typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    prefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)'));
   if (typeof doc.startViewTransition === 'function' && !reduce) {
     doc.startViewTransition(async () => {
       fn();
@@ -286,6 +292,7 @@ export function App() {
   const [sidebarFilter, setSidebarFilter] = useState<SidebarFilterState>(EMPTY_SIDEBAR_FILTER);
   const resetSidebarFilter = () => setSidebarFilter(EMPTY_SIDEBAR_FILTER);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const i18n = useMemo(() => createI18n(settings.general.language), [settings.general.language]);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [dockOpen, setDockOpen] = useState<boolean>(loadDockOpen);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
@@ -309,6 +316,10 @@ export function App() {
   const [graphOpen, setGraphOpen] = useState(false);
   const [navHistory, setNavHistory] = useState<NavHistoryState>(() => createNavHistory());
   const [helpOpen, setHelpOpen] = useState(false);
+  const [webClipOpen, setWebClipOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [gitExportOpen, setGitExportOpen] = useState(false);
+  const [watchLog, setWatchLog] = useState<FileChangeEvent[]>([]);
   const [whatsNew, setWhatsNew] = useState<{ version: string; notes?: string } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
   const [cloudState, setCloudState] = useState<'idle' | 'syncing' | 'ok' | 'error'>('idle');
@@ -1126,6 +1137,26 @@ export function App() {
     else notify('Страница не найдена');
   };
 
+  useEffect(() => {
+    document.documentElement.lang = i18n.locale;
+  }, [i18n.locale]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('itsnotes.reduceMotion');
+      const reduce =
+        saved === '1'
+          ? true
+          : saved === '0'
+            ? false
+            : typeof window.matchMedia === 'function' &&
+              prefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)'));
+      document.documentElement.dataset.reduceMotion = reduce ? 'true' : 'false';
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
   const openNew = (templateId?: string) => {
     const now = new Date().toISOString();
     const p = templateId ? createPageFromTemplate(templateId, now) : createPage();
@@ -1425,6 +1456,19 @@ export function App() {
     notify('HTML-сайт сохранён', 'success');
   };
 
+  const importClippedPage = async (page: Page) => {
+    const now = new Date().toISOString();
+    const next: Page = { ...page, created: page.created ?? now, edited: now };
+    try {
+      const saved = await storeRef.current!.savePage(next);
+      await reloadPages();
+      openPage(saved);
+      notify('Страница из веб-клипера создана', 'success');
+    } catch (e) {
+      notify(`Не удалось сохранить страницу: ${e instanceof Error ? e.message : String(e)}`, 'error');
+    }
+  };
+
   const runSync = async (s: AppSettings): Promise<string> => {
     const store = storeRef.current!;
     setCloudState('syncing');
@@ -1538,6 +1582,9 @@ export function App() {
     'theme-light': () => applyTheme('light'),
     'theme-dark': () => applyTheme('dark'),
     'theme-system': () => applyTheme('system'),
+    'web-clip': () => setWebClipOpen(true),
+    'publish-site': () => setPublishOpen(true),
+    'git-export': () => setGitExportOpen(true),
     'sync-now': () => {
       void runSync(settings).then((msg) =>
         notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
@@ -1667,6 +1714,18 @@ export function App() {
   };
 
   vaultChangedRef.current = (ev) => {
+    const at = Number.isFinite(ev.at) ? ev.at : Date.now();
+    const normalized = ev.files
+      .map((f) =>
+        normalizeEvent({ path: f, type: 'changed', at }, { defaultType: 'changed', now: at }),
+      )
+      .filter((x): x is FileChangeEvent => x !== null);
+    if (normalized.length) {
+      setWatchLog((prev) => [...normalized, ...prev].slice(0, 12));
+    } else if (ev.unknown) {
+      const fallback: FileChangeEvent = { path: '*', type: 'changed', at };
+      setWatchLog((prev) => [fallback, ...prev].slice(0, 12));
+    }
     if (
       ev.unknown ||
       ev.files.some(
@@ -1792,10 +1851,10 @@ export function App() {
           <span class="save-status__dot" aria-hidden="true" />
           <span class="save-status__text">
             {saveState === 'saving'
-              ? 'Сохранение…'
+              ? i18n.t('common.saving')
               : saveState === 'error'
-                ? 'Ошибка сохранения'
-                : 'Сохранено'}
+                ? i18n.t('save.failed')
+                : i18n.t('common.saved')}
           </span>
         </div>
 
@@ -1864,8 +1923,8 @@ export function App() {
         <button
           type="button"
           class="topbar__icon"
-          aria-label="Настройки"
-          title="Настройки: синхронизация, ИИ, внешний вид, плагины"
+          aria-label={i18n.t('settings.title')}
+          title={i18n.t('settings.title')}
           onClick={() => setSettingsOpen(true)}
         >
           <Icon name="sliders" />
@@ -2198,6 +2257,7 @@ export function App() {
         onReloadPlugins2={() => void loadPlugins2()}
         onRemovePlugin2={removePlugin2}
         plugins2Busy={plugins2Busy}
+        watchLog={watchLog}
         privacyPanel={
           <PrivacySettings
             config={lockConfig}
@@ -2257,6 +2317,21 @@ export function App() {
         onClose={() => setPaletteOpen(false)}
       />
 
+      <WebClipDialog
+        open={webClipOpen}
+        onClose={() => setWebClipOpen(false)}
+        onImport={importClippedPage}
+      />
+      <PublishDialog
+        open={publishOpen}
+        pages={pages}
+        onClose={() => setPublishOpen(false)}
+      />
+      <GitExportDialog
+        open={gitExportOpen}
+        pages={pages}
+        onClose={() => setGitExportOpen(false)}
+      />
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <WhatsNewDialog
         open={!!whatsNew}

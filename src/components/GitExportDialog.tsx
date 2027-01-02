@@ -1,0 +1,101 @@
+import type { JSX } from 'preact';
+import { useMemo, useState } from 'preact/hooks';
+import type { Page } from '../core/types';
+import { pagesToGitFiles } from '../core/gitBackend';
+import { downloadText, downloadVaultZip } from '../core/export';
+import { dialogAria } from '../core/a11y';
+
+export interface GitExportDialogProps {
+  open: boolean;
+  pages: Page[];
+  onClose: () => void;
+}
+
+/** Диалог Git-экспорта: Markdown с frontmatter и manifest для синхронизации с репозиторием. */
+export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps): JSX.Element | null {
+  const [folder, setFolder] = useState('pages');
+
+  const result = useMemo(() => {
+    if (!open) return null;
+    try {
+      return pagesToGitFiles(pages, { folder: folder.trim() || undefined });
+    } catch {
+      return null;
+    }
+  }, [open, pages, folder]);
+
+  if (!open) return null;
+
+  const downloadZip = () => {
+    if (!result) return;
+    const files: Record<string, string> = {};
+    for (const f of result.files) files[f.path] = f.content;
+    downloadVaultZip(files, 'itsnotes-git.zip');
+  };
+
+  const downloadManifest = () => {
+    if (!result) return;
+    downloadText(
+      JSON.stringify(result.manifest, null, 2),
+      'git-manifest.json',
+      'application/json;charset=utf-8',
+    );
+  };
+
+  return (
+    <div class="search-backdrop" onMouseDown={onClose}>
+      <div
+        class="search dialog"
+        {...(dialogAria({ label: 'Git-экспорт' }) as unknown as Record<string, unknown>)}
+        style={{ width: 'min(720px, 96vw)' }}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div class="history__head">
+          <strong>Git-экспорт</strong>
+          <button type="button" class="editor__link" aria-label="Закрыть" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <p class="search__hint">
+          Страницы выгружаются в Markdown с YAML-frontmatter и стабильными хэшами — архив можно
+          положить в Git-репозиторий и использовать для синхронизации.
+        </p>
+        <label class="settings__field">
+          <span>Папка в репозитории</span>
+          <input
+            type="text"
+            placeholder="pages"
+            value={folder}
+            onInput={(e) => setFolder(e.currentTarget.value)}
+          />
+        </label>
+        {result && (
+          <>
+            <p class="search__hint">
+              Файлов: <strong>{result.files.length}</strong>
+            </p>
+            <ul class="search__hint" style={{ maxHeight: '160px', overflow: 'auto', paddingLeft: '18px' }}>
+              {result.files.slice(0, 30).map((f) => (
+                <li key={f.path}>
+                  <code>{f.path}</code> · {f.size} Б
+                </li>
+              ))}
+              {result.files.length > 30 && <li>… и ещё {result.files.length - 30}</li>}
+            </ul>
+          </>
+        )}
+        <div class="settings__row">
+          <button type="button" class="btn" onClick={onClose}>
+            Закрыть
+          </button>
+          <button type="button" class="btn" disabled={!result} onClick={downloadManifest}>
+            manifest.json
+          </button>
+          <button type="button" class="btn btn--primary" disabled={!result} onClick={downloadZip}>
+            Скачать Git-архив (ZIP)
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

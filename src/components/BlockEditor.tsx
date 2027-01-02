@@ -278,6 +278,11 @@ function detectSuggest(
 }
 
 function placeCaret(el: HTMLElement, atEnd: boolean): void {
+  if (el instanceof HTMLTextAreaElement) {
+    const pos = atEnd ? el.value.length : 0;
+    el.setSelectionRange(pos, pos);
+    return;
+  }
   const sel = window.getSelection();
   if (!sel) return;
   const range = document.createRange();
@@ -288,6 +293,11 @@ function placeCaret(el: HTMLElement, atEnd: boolean): void {
 }
 
 function placeCaretAtOffset(el: HTMLElement, offset: number): void {
+  if (el instanceof HTMLTextAreaElement) {
+    const pos = Math.max(0, Math.min(Math.round(offset), el.value.length));
+    el.setSelectionRange(pos, pos);
+    return;
+  }
   const sel = window.getSelection();
   if (!sel) return;
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -320,6 +330,9 @@ function placeCaretAtOffset(el: HTMLElement, offset: number): void {
 }
 
 function caretOffset(el: HTMLElement): number {
+  if (el instanceof HTMLTextAreaElement) {
+    return el.selectionEnd ?? el.value.length;
+  }
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return (el.textContent ?? '').length;
   const range = sel.getRangeAt(0);
@@ -332,6 +345,12 @@ function caretOffset(el: HTMLElement): number {
 
 /** Начало и конец выделения в символах текста contenteditable (по его текстовым узлам). */
 function selectionOffsets(el: HTMLElement): { start: number; end: number } {
+  if (el instanceof HTMLTextAreaElement) {
+    const len = el.value.length;
+    const start = el.selectionStart ?? len;
+    const end = el.selectionEnd ?? start;
+    return { start: Math.min(start, len), end: Math.min(Math.max(end, start), len) };
+  }
   const len = (el.textContent ?? '').length;
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return { start: len, end: len };
@@ -1246,13 +1265,27 @@ function CodeBlock({
               ))}
             </div>
           )}
-          <EditableBlock
-            block={block}
-            className="code-block__editor"
+          <textarea
+            class="block__text code-block__editor"
+            data-block-id={block.id}
+            value={text}
+            rows={Math.max(1, lineCount)}
+            wrap={wrap ? 'soft' : 'off'}
+            spellcheck={false}
+            autocomplete="off"
+            autocapitalize="off"
+            aria-label="Редактор блока кода"
             placeholder="Код…  Tab — отступ, Enter — новая строка"
-            onInput={onInput}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
+            onInput={(e) => {
+              const el = e.currentTarget;
+              onInput(el.value, el.selectionStart ?? el.value.length);
+            }}
+            onKeyDown={(e) =>
+              onKeyDown(e as unknown as JSX.TargetedKeyboardEvent<HTMLDivElement>)
+            }
+            onPaste={(e) =>
+              onPaste(e as unknown as JSX.TargetedClipboardEvent<HTMLDivElement>)
+            }
           />
         </div>
       )}

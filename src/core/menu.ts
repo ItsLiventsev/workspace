@@ -50,6 +50,24 @@ export const MENU_MODEL: MenuNode[] = [
         keywords: 'найти поиск страницы',
       },
       { id: 'file.settings', title: 'Настройки', command: 'settings', keywords: 'параметры' },
+      {
+        id: 'file.webclip',
+        title: 'Веб-клипер…',
+        command: 'web-clip',
+        keywords: 'веб клипер импорт статья html clip из интернета',
+      },
+      {
+        id: 'file.publish',
+        title: 'Опубликовать сайт…',
+        command: 'publish-site',
+        keywords: 'публикация сайт статический html zip экспорт',
+      },
+      {
+        id: 'file.git',
+        title: 'Git-экспорт…',
+        command: 'git-export',
+        keywords: 'git markdown репозиторий экспорт синхронизация',
+      },
     ],
   },
   {

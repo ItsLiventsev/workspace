@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { dialogAria, overlayKeyAction, trapFocusKey } from '../core/a11y';
 
 export interface DialogInput {
   label?: string;
@@ -44,6 +45,7 @@ function actionClass(kind: DialogAction['kind']): string {
 export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | null {
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   // Сбрасываем текст поля при открытии и при смене options; поле получает фокус и выделяется.
   useEffect(() => {
@@ -56,16 +58,40 @@ export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | n
       }, 20);
       return () => clearTimeout(timer);
     }
+    const prev = document.activeElement as HTMLElement | null;
+    const timer = setTimeout(() => dialogRef.current?.focus(), 20);
+    return () => {
+      clearTimeout(timer);
+      if (prev && typeof prev.focus === 'function') prev.focus();
+    };
   }, [open, options]);
 
-  // Esc в любом месте окна — отмена.
+  // Esc в любом месте окна — отмена; Tab удерживает фокус внутри диалога.
   useEffect(() => {
     if (!open || !options) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      const action = overlayKeyAction(e.key, { shift: e.shiftKey });
+      if (action === 'close') {
         e.preventDefault();
         if (options.input) onClose(null, value);
         else onClose(null);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const nodes = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null);
+      if (!nodes.length) return;
+      const indices = nodes.map((_, i) => i);
+      const current = Math.max(0, nodes.indexOf(document.activeElement as HTMLElement));
+      const next = trapFocusKey(e.key, current, indices, { shift: e.shiftKey, loop: true });
+      if (next >= 0) {
+        e.preventDefault();
+        nodes[next]?.focus();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -96,10 +122,10 @@ export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | n
   return (
     <div class="search-backdrop" onMouseDown={cancel}>
       <div
+        ref={dialogRef}
         class="search dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={options.title}
+        tabIndex={-1}
+        {...(dialogAria({ label: options.title }) as unknown as Record<string, unknown>)}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
