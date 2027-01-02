@@ -1,5 +1,6 @@
 import { tr } from './i18n';
 import { parsePage, serializePage, slugifyTitle, uniqueFileName } from './md';
+import { hydrateAssetBlocks, isAssetRef } from './assetStore';
 import type { Store } from './store';
 import type { Page } from './types';
 
@@ -160,6 +161,15 @@ export class FolderStore implements Store {
           }
         }
       }
+      // Ассеты изображений/PDF/медиа читаем из assets/ и подставляем в src для показа.
+      const assetFiles: Record<string, string> = {};
+      for (const b of page.blocks) {
+        const ref = b.srcAsset ?? (isAssetRef(b.src) ? b.src.trim() : '');
+        if (!ref || assetFiles[ref] !== undefined) continue;
+        const raw = await this.api.readFile(`${this.root}/${ref}`);
+        if (typeof raw === 'string') assetFiles[ref] = raw;
+      }
+      page.blocks = hydrateAssetBlocks(page.blocks, assetFiles);
       out.push(page);
     }
     return out;
@@ -195,7 +205,24 @@ export class FolderStore implements Store {
 
     const md = serializePage({ ...page, title, blocks });
     await this.api.writeFile(`${this.pagesDir()}/${fileName}`, md);
-    return { ...parsePage(md, page.id), fileName };
+    const saved = parsePage(md, page.id);
+    const hydrated = saved.blocks.map((pb) => {
+      if (!isAssetRef(pb.src)) return pb;
+      const ref = pb.src;
+      const orig = page.blocks.find(
+        (ob) =>
+          ob.srcAsset === ref ||
+          (ob.type === pb.type &&
+            ob.caption === pb.caption &&
+            typeof ob.src === 'string' &&
+            /^data:/i.test(ob.src)),
+      );
+      if (orig && typeof orig.src === 'string' && /^data:/i.test(orig.src)) {
+        return { ...pb, src: orig.src, srcAsset: ref };
+      }
+      return { ...pb, srcAsset: ref };
+    });
+    return { ...saved, fileName, blocks: hydrated };
   }
 
   async deletePage(page: Page): Promise<void> {
@@ -215,6 +242,17 @@ export class FolderStore implements Store {
       if (e.isDir) continue;
       const raw = await this.api.readFile(`${this.root}/sketches/${e.name}`);
       if (raw != null) out[`sketches/${e.name}`] = raw;
+    }
+    // Ассеты вложений (data URL-содержимое, вынесенное из .md).
+    try {
+      const assets = await this.api.listDir(`${this.root}/assets`);
+      for (const e of assets) {
+        if (e.isDir) continue;
+        const raw = await this.api.readFile(`${this.root}/assets/${e.name}`);
+        if (raw != null) out[`assets/${e.name}`] = raw;
+      }
+    } catch {
+      /* папки assets/ может не быть */
     }
     // Sidecar-файлы `.base`: в корне vault и в папке bases/.
     try {

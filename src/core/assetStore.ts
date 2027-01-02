@@ -365,3 +365,65 @@ export async function extractDataUriAssets(
 
   return { assets, pages: pagesOut, blocks: blocksOut, skipped };
 }
+
+/** Ссылка на ассет в vault: `assets/<hash>.<ext>`. */
+export const ASSET_REF_RE = /^assets\/[A-Za-z0-9_-]{1,128}\.[a-z0-9]{1,10}$/i;
+
+/** Похоже ли значение на путь ассета в vault. */
+export function isAssetRef(value: unknown): value is string {
+  return typeof value === 'string' && ASSET_REF_RE.test(value.trim());
+}
+
+/**
+ * Подставляет data URL из файлов vault в блоки изображений/PDF/медиа.
+ * В блоке остаётся `srcAsset` (что записывается в `.md`), а `src` получает
+ * содержимое ассета для отображения. Неизвестные/битые ассеты не ломают страницу.
+ */
+export function hydrateAssetBlocks(blocks: Block[], files: Record<string, string>): Block[] {
+  if (!blocks || blocks.length === 0) return blocks;
+  return blocks.map((b) => {
+    if (
+      b.type !== 'image' &&
+      b.type !== 'pdf' &&
+      b.type !== 'audio' &&
+      b.type !== 'video'
+    ) {
+      return b;
+    }
+    const ref = b.srcAsset ?? (isAssetRef(b.src) ? b.src.trim() : '');
+    if (!ref) return b;
+    const raw = files[ref];
+    if (typeof raw === 'string' && /^data:/i.test(raw)) {
+      return { ...b, src: raw, srcAsset: ref };
+    }
+    return { ...b, srcAsset: ref };
+  });
+}
+
+/**
+ * Сохраняет data URL как ассет `assets/<hash>.<ext>` через переданную функцию
+ * записи строки (Electron/IndexedDB/localStorage). Возвращает путь ассета или
+ * null, если MIME недопустим, файл слишком велик или data URL повреждён.
+ */
+export async function saveAssetDataUrl(
+  dataUrl: string,
+  writeFile: (fileName: string, content: string) => Promise<void> | void,
+  opts: { maxBytes?: number; hash?: (bytes: Uint8Array) => Promise<string> | string } = {},
+): Promise<string | null> {
+  if (typeof dataUrl !== 'string' || !/^data:/i.test(dataUrl.trim())) return null;
+  try {
+    const raw = dataUrl.trim();
+    const parsed = parseDataUrl(raw);
+    if (!isSafeAssetMime(parsed.mime)) return null;
+    const limit = Number.isFinite(opts.maxBytes)
+      ? Math.max(0, Number(opts.maxBytes))
+      : DEFAULT_MAX_ASSET_BYTES;
+    if (parsed.bytes.length > limit) return null;
+    const hash = String(await (opts.hash ?? hashBytes)(parsed.bytes)).trim();
+    const fileName = assetFileName(hash, normalizeAssetExt(parsed.mime));
+    await writeFile(fileName, raw);
+    return fileName;
+  } catch {
+    return null;
+  }
+}

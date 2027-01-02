@@ -84,6 +84,7 @@ export function Sidebar({
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
   const [localFilter, setLocalFilter] = useState<SidebarFilterState>(EMPTY_SIDEBAR_FILTER);
+  const [tagsOpen, setTagsOpen] = useState(true);
 
   const filterState = normalizeSidebarFilter(filter ?? localFilter, pages);
   const filterActive = isSidebarFilterActive(filterState);
@@ -246,6 +247,7 @@ export function Sidebar({
             class="sidebar__action sidebar__action--primary"
             onClick={onNew}
             title={t('menu.file.new')}
+            aria-label={t('menu.file.new')}
           >
             <Icon name="plus" size={16} />
             <span class="sidebar__action-label">{t('menu.file.new')}</span>
@@ -256,6 +258,7 @@ export function Sidebar({
               class="sidebar__action sidebar__action--board"
               onClick={onNewBoard}
               title={t('sidebar.newBoardHint')}
+              aria-label={t('sidebar.newBoard')}
             >
               <Icon name="board" size={16} />
               <span class="sidebar__action-label">{t('sidebar.newBoard')}</span>
@@ -265,13 +268,19 @@ export function Sidebar({
 
         {pinned.length > 0 && (
           <section class="sidebar__section">
-            <h3 class="sidebar__h">{t('sidebar.pinned')}</h3>
+            <div class="sidebar__section-head">
+              <h3 class="sidebar__h">{t('sidebar.pinned')}</h3>
+              <span class="sidebar__count" title={t('sidebar.pinned')}>
+                {pinned.length}
+              </span>
+            </div>
             <ul class="side__list">
               {pinned.map((p) => (
                 <li key={keyOf(p)} class="side__item">
                   <button
                     type="button"
                     class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
+                    title={p.title || t('tabs.untitled')}
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
@@ -293,34 +302,36 @@ export function Sidebar({
         <section class="sidebar__section">
           <div class="sidebar__section-head">
             <h3 class="sidebar__h">{t('sidebar.pages')}</h3>
-            <span class="sidebar__section-actions">
-              {mode === 'library' && (
-                <select
-                  class="sidebar__sort-select"
-                  title={t('sidebar.sort')}
-                  aria-label={t('sidebar.sort')}
-                  value={sortMode}
-                  onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
-                >
-                  <option value="title">{t('sidebar.sort.title')}</option>
-                  <option value="edited">{t('sidebar.sort.edited')}</option>
-                  <option value="created">{t('sidebar.sort.created')}</option>
-                </select>
-              )}
-              <button
-                type="button"
-                class="sidebar__viewbtn"
-                title={
-                  mode === 'tree'
-                    ? t('sidebar.view.treeToList')
-                    : t('sidebar.view.listToTree')
-                }
-                aria-label={t('sidebar.view.toggle')}
-                onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
-              >
-                <Icon name={mode === 'tree' ? 'tree' : 'list'} size={16} />
-              </button>
+            <span class="sidebar__count" title={t('sidebar.pages')}>
+              {filteredPages.length}
             </span>
+          </div>
+
+          <div class="sidebar__toolbar" role="group" aria-label={t('sidebar.pages')}>
+            <select
+              class="sidebar__sort-select"
+              title={t('sidebar.sort')}
+              aria-label={t('sidebar.sort')}
+              value={sortMode}
+              onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
+            >
+              <option value="title">{t('sidebar.sort.title')}</option>
+              <option value="edited">{t('sidebar.sort.edited')}</option>
+              <option value="created">{t('sidebar.sort.created')}</option>
+            </select>
+            <button
+              type="button"
+              class="sidebar__viewbtn"
+              title={
+                mode === 'tree'
+                  ? t('sidebar.view.treeToList')
+                  : t('sidebar.view.listToTree')
+              }
+              aria-label={t('sidebar.view.toggle')}
+              onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
+            >
+              <Icon name={mode === 'tree' ? 'tree' : 'list'} size={16} />
+            </button>
           </div>
 
           {pages.length > 0 && (
@@ -337,17 +348,6 @@ export function Sidebar({
               <p class="sidebar__empty-text">{t('sidebar.empty')}</p>
               {onNewFromTemplate && (
                 <div class="sidebar__templates">
-                  {onNewBoard && (
-                    <button
-                      type="button"
-                      class="sidebar__template-card"
-                      title={t('sidebar.newBoardEmptyHint')}
-                      onClick={onNewBoard}
-                    >
-                      <Icon name="board" size={16} />
-                      <span>{t('sidebar.board')}</span>
-                    </button>
-                  )}
                   {SIDE_TEMPLATES.map((tpl) => (
                     <button
                       type="button"
@@ -406,6 +406,7 @@ export function Sidebar({
                   <button
                     type="button"
                     class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
+                    title={p.title || t('tabs.untitled')}
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
@@ -427,24 +428,50 @@ export function Sidebar({
 
         {tags.length > 0 && onTagClick && (
           <section class="sidebar__section sidebar__section--tags">
-            <h3 class="sidebar__h">{t('sidebar.tags')}</h3>
-            {filterActive && (
-              <p class="sidebar__filter-hint">{t('sidebar.filterHint')}</p>
-            )}
-            <div class="sidebar__tags" role="group" aria-label={t('sidebar.tagsLabel')}>
-              {tags.map((tag) => (
+            <div class="sidebar__section-head">
+              <h3 class="sidebar__h">{t('sidebar.tags')}</h3>
+              <span class="sidebar__section-actions">
+                <span class="sidebar__count" title={t('sidebar.tagsLabel')}>
+                  {tags.length}
+                </span>
                 <button
                   type="button"
-                  key={tag.tag}
-                  class={`tag-chip tag-chip--clickable ${tagColorClass(tag.tag)}`}
-                  title={t('sidebar.tagHint', { tag: tag.tag, count: tag.count })}
-                  onClick={() => onTagClick(tag.tag)}
+                  class="sidebar__tags-toggle"
+                  aria-expanded={tagsOpen}
+                  aria-controls="sidebar-tags-panel"
+                  aria-label={t('sidebar.tagsLabel')}
+                  title={t('sidebar.tagsLabel')}
+                  onClick={() => setTagsOpen((v) => !v)}
                 >
-                  <span class="tag-chip__name">#{tag.tag}</span>
-                  <span class="tag-chip__count">{tag.count}</span>
+                  <Icon
+                    name="chevron-down"
+                    size={14}
+                    class={tagsOpen ? 'sidebar__tags-chev is-open' : 'sidebar__tags-chev'}
+                  />
                 </button>
-              ))}
+              </span>
             </div>
+            {tagsOpen && (
+              <div id="sidebar-tags-panel" class="sidebar__tags-panel">
+                {filterActive && (
+                  <p class="sidebar__filter-hint">{t('sidebar.filterHint')}</p>
+                )}
+                <div class="sidebar__tags" role="group" aria-label={t('sidebar.tagsLabel')}>
+                  {tags.map((tag) => (
+                    <button
+                      type="button"
+                      key={tag.tag}
+                      class={`tag-chip tag-chip--clickable ${tagColorClass(tag.tag)}`}
+                      title={t('sidebar.tagHint', { tag: tag.tag, count: tag.count })}
+                      onClick={() => onTagClick(tag.tag)}
+                    >
+                      <span class="tag-chip__name">#{tag.tag}</span>
+                      <span class="tag-chip__count">{tag.count}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </section>
         )}
       </div>

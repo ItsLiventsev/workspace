@@ -39,8 +39,10 @@ export interface Block {
   sketch?: Sketch;
   /** Канвас: путь к JSON-файлу скетча в сторежке. */
   sketchFile?: string;
-  /** Изображение / PDF: путь к файлу. */
+  /** Изображение / PDF / медиа: путь к файлу или data URL для отображения. */
   src?: string;
+  /** Ассет в vault (`assets/<hash>.<ext>`); в `.md` пишется он, а `src` хранит data URL для показа. */
+  srcAsset?: string;
   caption?: string;
   /** Блок кода: язык (нормализованный id: js, ts, python, json, …); нет — без языка. */
   language?: string;

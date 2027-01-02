@@ -5,7 +5,9 @@ import { createBoardPage } from './core/board';
 import { newId } from './core/ids';
 import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
 import type { Page } from './core/types';
-import { createLocalStore, makeDemoPage, type Store } from './core/store';
+import { makeDemoPage, type Store } from './core/store';
+import { createIdbLocalStore } from './core/idbLocalStore';
+import { saveAssetDataUrl } from './core/assetStore';
 import {
   FolderStore,
   desktopApi,
@@ -31,7 +33,7 @@ import { lazyNamedWhenOpen } from './components/Lazy';
 import type { SearchDialogProps } from './components/SearchDialog';
 import type { HistoryDialogProps } from './components/HistoryDialog';
 import type { SettingsDialogProps } from './components/SettingsDialog';
-import type { ToolsDialogProps } from './components/ToolsDialog';
+import type { ToolsDialogProps, ToolsTab } from './components/ToolsDialog';
 
 const SearchDialog = lazyNamedWhenOpen<SearchDialogProps>(
   () => import('./components/SearchDialog'),
@@ -182,6 +184,7 @@ import {
 import { createI18n, setRuntimeLocale, tr } from './core/i18n';
 import { prefersReducedMotion } from './core/a11y';
 import { normalizeEvent, type FileChangeEvent } from './core/watcher';
+import { QUICK_CAPTURE_COMMAND, QUICK_CAPTURE_HINT } from './core/quickCapture';
 
 const THEME_KEY = 'itsnotes.theme';
 const PLUGINS2_KEY = 'itsnotes.plugins2';
@@ -351,6 +354,7 @@ export function App() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [gitExportOpen, setGitExportOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [toolsInitialTab, setToolsInitialTab] = useState<ToolsTab | undefined>(undefined);
   const [trashEntries, setTrashEntries] = useState<TrashEntry[]>(() =>
     loadTrashEntries(getBrowserStorage()),
   );
@@ -385,7 +389,7 @@ export function App() {
   });
 
   const storeRef = useRef<Store | null>(null);
-  if (!storeRef.current) storeRef.current = createLocalStore();
+  if (!storeRef.current) storeRef.current = createIdbLocalStore();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const tabsVisibleRef = useRef(tabsVisible);
@@ -956,6 +960,12 @@ export function App() {
       if (k === 'k' && !e.shiftKey) {
         e.preventDefault();
         setPaletteOpen(true);
+        return;
+      }
+      if (k === ' ' && e.shiftKey) {
+        e.preventDefault();
+        setToolsInitialTab('capture');
+        setToolsOpen(true);
         return;
       }
       if (k === 'b' && e.shiftKey) {
@@ -1771,6 +1781,18 @@ export function App() {
       run: exportStandaloneSite,
     },
     {
+      id: QUICK_CAPTURE_COMMAND.id,
+      title: QUICK_CAPTURE_COMMAND.title,
+      hint: QUICK_CAPTURE_HINT,
+      group: tr("Файл"),
+      path: tr("Файл"),
+      keywords: 'quick capture',
+      run: () => {
+        setToolsInitialTab('capture');
+        setToolsOpen(true);
+      },
+    },
+    {
       id: 'tools',
       title: tr("Инструменты…"),
       hint: tr("Корзина, быстрый захват, импорт/экспорт, напоминания, шифрование, презентация"),
@@ -1778,7 +1800,10 @@ export function App() {
       path: tr("Файл"),
       keywords:
         tr("инструменты корзина восстановить удалённые импорт экспорт напоминания шифрование презентация быстрый захват"),
-      run: () => setToolsOpen(true),
+      run: () => {
+        setToolsInitialTab(undefined);
+        setToolsOpen(true);
+      },
     },
     ...pluginCommands,
     ...plugin2Commands,
@@ -1799,6 +1824,10 @@ export function App() {
         break;
       case 'palette':
         setPaletteOpen(true);
+        break;
+      case 'quick-capture':
+        setToolsInitialTab('capture');
+        setToolsOpen(true);
         break;
       case 'toggle-sidebar':
         setSidebarOpen((v) => !v);
@@ -1981,127 +2010,141 @@ export function App() {
       }}
     >
       <header class="topbar">
-        <button
-          type="button"
-          class="topbar__menu"
-          aria-label={tr("Показать/скрыть навигацию")}
-          title={tr("Показать/скрыть панель (Ctrl+Shift+B)")}
-          onClick={() => setSidebarOpen((v) => !v)}
-        >
-          <Icon name="panel" />
-        </button>
-        <button
-          type="button"
-          class="topbar__icon topbar__home"
-          aria-label={tr("Домой — Сегодня")}
-          title={tr("Домой — Сегодня")}
-          onClick={goHome}
-        >
-          <Icon name="home" />
-        </button>
-        <span class="topbar__spacer" />
-
-        <div
-          class="save-status"
-          data-state={saveState}
-          role="status"
-          aria-live="polite"
-          title={
-            saveState === 'error'
-              ? tr("Не удалось сохранить изменения")
-              : tr("Изменения сохраняются автоматически")
-          }
-        >
-          <span class="save-status__dot" aria-hidden="true" />
-          <span class="save-status__text">
-            {saveState === 'saving'
-              ? i18n.t('common.saving')
-              : saveState === 'error'
-                ? i18n.t('save.failed')
-                : i18n.t('common.saved')}
-          </span>
-        </div>
-
-        {cloudEnabled && (
+        <div class="topbar__left">
           <button
             type="button"
-            class={`cloud-btn cloud-btn--${cloudState}`}
-            disabled={cloudState === 'syncing'}
-            onClick={() => void runSync(settings)}
+            class="topbar__menu"
+            aria-label={tr("Показать/скрыть навигацию")}
+            title={tr("Показать/скрыть панель (Ctrl+Shift+B)")}
+            onClick={() => setSidebarOpen((v) => !v)}
+          >
+            <Icon name="panel" />
+          </button>
+          <button
+            type="button"
+            class="topbar__icon topbar__home"
+            aria-label={tr("Домой — Сегодня")}
+            title={tr("Домой — Сегодня")}
+            onClick={goHome}
+          >
+            <Icon name="home" />
+          </button>
+        </div>
+        <span class="topbar__spacer" />
+
+        <div class="topbar__right">
+          <div
+            class="save-status"
+            data-state={saveState}
+            role="status"
+            aria-live="polite"
             title={
-              cloudState === 'ok' && lastSync
-                ? tr("Синхронизировано в {0} — нажмите, чтобы синхронизировать снова", new Date(lastSync).toLocaleTimeString('ru-RU', {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  }))
-                : tr("Синхронизация с облаком (WebDAV)")
+              saveState === 'error'
+                ? tr("Не удалось сохранить изменения")
+                : tr("Изменения сохраняются автоматически")
             }
           >
-            <Icon name="cloud" size={16} />
-            <span>
-              {cloudState === 'syncing'
-                ? tr("Синхронизация…")
-                : cloudState === 'ok'
-                  ? tr("В облаке")
-                  : cloudState === 'error'
-                    ? tr("Ошибка облака")
-                    : tr("В облако")}
+            <span class="save-status__dot" aria-hidden="true" />
+            <span class="save-status__text">
+              {saveState === 'saving'
+                ? i18n.t('common.saving')
+                : saveState === 'error'
+                  ? i18n.t('save.failed')
+                  : i18n.t('common.saved')}
             </span>
-          </button>
-        )}
+          </div>
 
-        <button
-          type="button"
-          class="topbar__icon"
-          aria-label={tr("Инструменты")}
-          title={tr("Инструменты: корзина, захват, импорт и экспорт, напоминания")}
-          onClick={() => setToolsOpen(true)}
-        >
-          <Icon name="archive" />
-        </button>
-        <button
-          type="button"
-          class="topbar__icon"
-          aria-label={tr("Справка и горячие клавиши")}
-          title={tr("Справка и горячие клавиши")}
-          onClick={() => setHelpOpen(true)}
-        >
-          <Icon name="help" />
-        </button>
-        <button
-          type="button"
-          class="topbar__icon"
-          aria-label={tr("Поиск")}
-          title={tr("Поиск (Ctrl+P)")}
-          onClick={() => openSearch()}
-        >
-          <Icon name="search" />
-        </button>
-        <div class="theme-switch" role="group" aria-label={tr("Оформление")} data-mode={mode}>
-          <span class="theme-switch__thumb" aria-hidden="true" />
-          {MODES.map((m) => (
+          {cloudEnabled && (
             <button
               type="button"
-              key={m}
-              class={mode === m ? 'theme-switch__btn is-active' : 'theme-switch__btn'}
-              aria-pressed={mode === m}
-              aria-label={LABELS[m]}
-              title={LABELS[m]}
-              onClick={() => applyTheme(m)}
+              class={`cloud-btn cloud-btn--${cloudState}`}
+              disabled={cloudState === 'syncing'}
+              onClick={() => void runSync(settings)}
+              title={
+                cloudState === 'ok' && lastSync
+                  ? tr("Синхронизировано в {0} — нажмите, чтобы синхронизировать снова", new Date(lastSync).toLocaleTimeString('ru-RU', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    }))
+                  : tr("Синхронизация с облаком (WebDAV)")
+              }
             >
-              <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'system'} size={16} />
+              <Icon name="cloud" size={16} />
+              <span class="cloud-btn__label">
+                {cloudState === 'syncing'
+                  ? tr("Синхронизация…")
+                  : cloudState === 'ok'
+                    ? tr("В облаке")
+                    : cloudState === 'error'
+                      ? tr("Ошибка облака")
+                      : tr("В облако")}
+              </span>
             </button>
-          ))}
+          )}
+
+          <button
+            type="button"
+            class="topbar__search"
+            title={tr("Поиск (Ctrl+P)")}
+            aria-keyshortcuts="Control+P"
+            onClick={() => openSearch()}
+          >
+            <Icon name="search" size={16} />
+            <span class="topbar__search-label">{i18n.t('common.search')}</span>
+            <kbd class="topbar__kbd" aria-hidden="true">Ctrl P</kbd>
+          </button>
+
+          <div class="topbar__group">
+            <button
+              type="button"
+              class="topbar__icon topbar__icon--subtle"
+              aria-label={tr("Инструменты")}
+              title={tr("Инструменты: корзина, захват, импорт и экспорт, напоминания")}
+              onClick={() => {
+                setToolsInitialTab(undefined);
+                setToolsOpen(true);
+              }}
+            >
+              <Icon name="archive" />
+            </button>
+            <button
+              type="button"
+              class="topbar__icon topbar__icon--subtle"
+              aria-label={tr("Справка и горячие клавиши")}
+              title={tr("Справка и горячие клавиши")}
+              onClick={() => setHelpOpen(true)}
+            >
+              <Icon name="help" />
+            </button>
+          </div>
+
+          <div class="theme-switch theme-switch--compact" role="group" aria-label={tr("Оформление")} data-mode={mode}>
+            <span class="theme-switch__thumb" aria-hidden="true" />
+            {MODES.map((m) => (
+              <button
+                type="button"
+                key={m}
+                class={mode === m ? 'theme-switch__btn is-active' : 'theme-switch__btn'}
+                aria-pressed={mode === m}
+                aria-label={LABELS[m]}
+                title={LABELS[m]}
+                onClick={() => applyTheme(m)}
+              >
+                <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'system'} size={15} />
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            class="topbar__icon topbar__icon--subtle"
+            aria-label={i18n.t('settings.title')}
+            title={i18n.t('settings.title')}
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="sliders" />
+          </button>
         </div>
-        <button
-          type="button"
-          class="topbar__icon"
-          aria-label={i18n.t('settings.title')}
-          title={i18n.t('settings.title')}
-          onClick={() => setSettingsOpen(true)}
-        >
-          <Icon name="sliders" />
-        </button>
       </header>
 
       <div class="workspace">
@@ -2172,33 +2215,6 @@ export function App() {
           )}
           {view === 'start' ? (
             <div class="start start--today" id="today-anchor">
-              <h1 class="start__title">
-                <sup>its</sup>notes
-              </h1>
-              <p class="start__lead">
-                {tr("Заметки, сканы и рисунки от руки. Открытые")} <code>.md</code>{tr("-файлы с frontmatter — синхронизация через Яндекс.Диск или WebDAV.")} </p>
-              <div class="start__actions">
-                <button type="button" class="btn btn--primary" onClick={() => openNew()}>
-                  {tr("Новая страница")} </button>
-                <button type="button" class="btn" onClick={() => openNewBoard()}>
-                  {tr("Новая доска")} </button>
-              </div>
-              <div class="start__templates">
-                <span class="start__templates-label">{tr("Шаблоны:")}</span>
-                {TEMPLATES.map((t) => (
-                  <button
-                    type="button"
-                    key={t.id}
-                    class="template-chip"
-                    title={t.hint}
-                    onClick={() => openNew(t.id)}
-                  >
-                    {applyTemplatePlaceholders(t.title, { now: new Date() })}
-                  </button>
-                ))}
-              </div>
-              <p class="start__hint">
-                {tr("Ctrl+P — поиск, Ctrl+K — палитра команд. Слева: дерево страниц (перетаскивайте страницы для вложенности), библиотека, избранные и недавние. Правая кнопка мыши на странице — меню действий. В редакторе: Ctrl+F — поиск и замена, «Просмотр» — рендер markdown,")} <code>{tr("[[Страница]]")}</code> {tr("— wiki-ссылка,")} <code>| a | b |</code> {tr("— таблица.")} </p>
               <TodayPanel
                 pages={pages}
                 recentKeys={recent}
@@ -2252,6 +2268,13 @@ export function App() {
                       openDock('ai');
                     }}
                     onToast={notify}
+                    onStoreAsset={async (dataUrl) => {
+                      const store = storeRef.current;
+                      if (!store) return null;
+                      return saveAssetDataUrl(dataUrl, (fileName, content) =>
+                        store.writeFile(fileName, content),
+                      );
+                    }}
                     pluginSlashItems={plugin2LoaderRef.current?.slashItems() ?? []}
                     snippets={snippetLibrary}
                     onSnippetsChange={(next) => {
@@ -2504,6 +2527,7 @@ export function App() {
       />
       <ToolsDialog
         open={toolsOpen}
+        initialTab={toolsInitialTab}
         onClose={() => setToolsOpen(false)}
         pages={pages}
         currentPage={view === 'editor' ? doc.page : null}

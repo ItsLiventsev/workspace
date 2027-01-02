@@ -153,3 +153,13 @@ npm run typecheck
 ```
 
 Тест проверяет контраст светлых и тёмных пар токенов, наличие в CSS `prefers-reduced-motion`, `:focus-visible`, `prefers-contrast`, `forced-colors`, `@container`, `safe-area-inset`, `hover: none`/`pointer: coarse` и отсутствие переходов по layout-свойствам (`width`, `height`, `stroke-width` и т.п.).
+
+## 9. Обновление P5 (02.01.2027)
+
+- **Заголовки:** `today-panel__title` и `editor__title` — Golos Text 800 (`clamp(28px, 4vw, 42px)`, line-height 1.12, letter-spacing −0.025em); Unbounded остаётся у бренда.
+- **Кнопки:** `.btn` — радиус 10px, padding 9×14px, weight 600; чипы/шаблоны остаются pill; добавлен `.btn--ghost`.
+- **Тёмная тема:** `--hn-line: #2a2a2a`, `--hn-line-2: #3d3d3d`; карточки `.today-card` используют `--hn-surface` и лёгкую границу, `prefers-contrast: more` по-прежнему усиливает границы.
+- **Переключатель темы:** активный сегмент — `--ws-accent-soft`/`--ws-accent` (без инверсии `--hn-ink`/`--hn-bg`), `.theme-switch--compact` — кнопки 28×28px.
+- **Топбар:** контракт классов `.topbar__left/right/group`, `.topbar__search` (иконка + подпись + `kbd`), `.topbar__icon--subtle`; на ≤720px подпись и `kbd` скрываются.
+- **«Сегодня» и сайдбар:** новые классы `today-*`, `sidebar__toolbar`, `sidebar__count`, `sidebar__tags-toggle`; touch-цели новых интерактивных элементов ≥44×44px.
+- **Проверка:** `npx vitest run src/core/designTokens.test.ts` учитывает новые правила; в `npm run build` добавляются CSP-хеш, два `theme-color` и версия SW-кэша.

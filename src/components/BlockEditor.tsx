@@ -111,6 +111,8 @@ export interface BlockEditorProps {
   breadcrumbs?: Page[];
   /** Показ тоста приложения (если передан); без него — локальный фидбек на кнопке. */
   onToast?: (text: string, kind?: 'info' | 'success' | 'error') => void;
+  /** Сохранить вложение как ассет vault (`assets/<hash>.<ext>`); null — оставить data URL. */
+  onStoreAsset?: (dataUrl: string) => Promise<string | null>;
   /**
    * Пункты `/`-меню из плагинов 2.0 (совместимо с `PluginLoader.slashItems()`):
    * показываются отдельной группой «Плагины». Если задан `blockType` и он известен
@@ -1324,6 +1326,7 @@ export function BlockEditor({
   onSelectComment,
   breadcrumbs,
   onToast,
+  onStoreAsset,
   pluginSlashItems,
   snippets,
   onSnippetsChange,
@@ -1967,7 +1970,7 @@ export function BlockEditor({
     updateBlock(block.id, { text });
   };
 
-  /** Вставляет изображение или PDF из файла (data URL) блоком после указанного индекса. */
+  /** Вставляет изображение или PDF из файла; вложение выносится в assets/ при возможности. */
   const insertFileBlock = (file: File, afterIndex: number) => {
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
     const isImage = file.type.startsWith('image/');
@@ -1976,12 +1979,22 @@ export function BlockEditor({
     reader.onload = () => {
       const src = String(reader.result ?? '');
       if (!src) return;
-      const blk: Block = {
-        ...createBlock(isPdf ? 'pdf' : 'image'),
-        src,
-        caption: file.name || '',
+      const finish = (srcAsset?: string | null) => {
+        const blk: Block = {
+          ...createBlock(isPdf ? 'pdf' : 'image'),
+          src,
+          caption: file.name || '',
+          ...(srcAsset ? { srcAsset } : {}),
+        };
+        setBlocks([...blocks.slice(0, afterIndex + 1), blk, ...blocks.slice(afterIndex + 1)]);
       };
-      setBlocks([...blocks.slice(0, afterIndex + 1), blk, ...blocks.slice(afterIndex + 1)]);
+      if (onStoreAsset) {
+        void onStoreAsset(src)
+          .then((ref) => finish(ref))
+          .catch(() => finish(null));
+      } else {
+        finish(null);
+      }
     };
     reader.readAsDataURL(file);
   };

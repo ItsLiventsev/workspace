@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('itsnotes', {
     set: (key, value) => ipcRenderer.invoke('itsnotes:secretSet', key, value),
     delete: (key) => ipcRenderer.invoke('itsnotes:secretDelete', key),
   },
+  secretBackend: () => ipcRenderer.invoke('itsnotes:secretBackend'),
 
   watchVault: (root) => ipcRenderer.invoke('itsnotes:watchVault', root),
   getVaultRoot: () => ipcRenderer.invoke('itsnotes:getVaultRoot'),

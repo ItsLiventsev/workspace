@@ -32,6 +32,8 @@ import {
 
 export interface ToolsDialogProps {
   open: boolean;
+  /** Вкладка, открываемая при показе (по умолчанию «Корзина»). */
+  initialTab?: ToolsTab;
   onClose: () => void;
   pages: Page[];
   /** Текущая открытая страница редактора (если он открыт). */
@@ -47,7 +49,7 @@ export interface ToolsDialogProps {
   onToast?: (text: string, kind?: ToastKind) => void;
 }
 
-type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present';
+export type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present';
 
 const TABS: Array<{ id: ToolsTab; label: string }> = [
   { id: 'trash', label: tr("Корзина") },
@@ -67,6 +69,7 @@ function errorMessage(e: unknown): string {
 /** Диалог «Инструменты»: точки входа для корзины, захвата, импорта/экспорта и др. */
 export function ToolsDialog({
   open,
+  initialTab,
   onClose,
   pages,
   currentPage,
@@ -110,7 +113,7 @@ export function ToolsDialog({
 
   useEffect(() => {
     if (!open) return;
-    setTab('trash');
+    setTab(initialTab ?? 'trash');
     setConfirmTrashId(null);
     setCaptureError(null);
     setImportError(null);
@@ -147,11 +150,10 @@ export function ToolsDialog({
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
-      clearTimeout(timer);
       window.removeEventListener('keydown', onKey, true);
       if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
     };
-  }, [open]);
+  }, [open, initialTab]);
 
   const trashList = useMemo(() => listTrash(trash, { sort: 'newest' }), [trash]);
 

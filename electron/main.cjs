@@ -13,6 +13,13 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const { buildAppMenu, buildTrayMenu, createAppIcon } = require('./menu.cjs');
+const {
+  normalizeVaultRoot,
+  resolveInsideRoot,
+  isSameRoot,
+  normalizeSecretKey,
+  writeFileAtomic,
+} = require('./security.cjs');
 
 const APP_ID = 'ru.itsliventsev.itsnotes';
 const WATCH_DEBOUNCE_MS = 300;
@@ -344,7 +351,12 @@ function isDirectory(dir) {
 
 function readPersistedVaultRoot() {
   const raw = readJsonSafe(vaultStateFile());
-  return raw && typeof raw.root === 'string' && raw.root.trim() ? raw.root.trim() : null;
+  return raw && typeof raw.root === 'string' ? normalizeVaultRoot(raw.root) : null;
+}
+
+function hasPersistedVaultState() {
+  const raw = readJsonSafe(vaultStateFile());
+  return !!(raw && typeof raw.root === 'string' && raw.root.trim());
 }
 
 function persistVaultRoot(root) {
@@ -429,18 +441,29 @@ function startVaultWatcher(root) {
 }
 
 function setVaultRoot(root) {
-  if (typeof root !== 'string' || !root.trim() || !isDirectory(root.trim())) return false;
-  const next = root.trim();
+  const next = normalizeVaultRoot(root);
+  if (!next || !isDirectory(next)) return false;
   vaultRoot = next;
   persistVaultRoot(next);
   return startVaultWatcher(next);
 }
 
-function stopVault() {
-  vaultRoot = null;
-  persistVaultRoot(null);
-  stopVaultWatcher();
-  return true;
+// watchVault из renderer: не даём переназначить vault на произвольный путь.
+//  - null/'' — только остановить watcher (vaultRoot и vault.json сохраняются);
+//  - совпадение с сохранённым vault.json — перезапустить watcher;
+//  - vault.json ещё нет, но папка существует — принять (первый запуск/миграция).
+function acceptWatchedVaultRoot(root) {
+  const next = normalizeVaultRoot(root);
+  if (!next || !isDirectory(next)) return false;
+  if (hasPersistedVaultState()) {
+    const persisted = readPersistedVaultRoot();
+    if (!persisted || !isSameRoot(persisted, next)) return false;
+    vaultRoot = next;
+    return startVaultWatcher(next);
+  }
+  vaultRoot = next;
+  persistVaultRoot(next);
+  return startVaultWatcher(next);
 }
 
 async function chooseVaultFolder() {
@@ -479,17 +502,8 @@ async function revealVault() {
 }
 
 // ——— Секреты (safeStorage + fallback в userData) ———
-
-const SECRET_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
-const RESERVED_SECRET_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-/** Допустимый ключ секрета ('' — неверный). Значения секретов никогда не логируются. */
-function normalizeSecretKey(key) {
-  if (typeof key !== 'string') return '';
-  const k = key.trim();
-  if (!SECRET_KEY_RE.test(k) || RESERVED_SECRET_KEYS.has(k)) return '';
-  return k;
-}
+// Ключи нормализуются через normalizeSecretKey из security.cjs.
+// Значения секретов никогда не логируются.
 
 let secretEntries = null; // Map<string, { enc: 'safe' | 'plain', data: string }>
 
@@ -524,35 +538,103 @@ function encryptionAvailable() {
   }
 }
 
-function secretGet(key) {
+function hasAsyncSafeStorage() {
+  return (
+    typeof safeStorage.encryptStringAsync === 'function' &&
+    typeof safeStorage.decryptStringAsync === 'function'
+  );
+}
+
+async function encryptionAvailableAsync() {
+  try {
+    if (typeof safeStorage.isAsyncEncryptionAvailable === 'function') {
+      return (await safeStorage.isAsyncEncryptionAvailable()) === true;
+    }
+  } catch {
+    /* переходим к синхронной проверке */
+  }
+  return encryptionAvailable();
+}
+
+async function getSecretBackendStatus() {
+  let available = false;
+  try {
+    if (typeof safeStorage.isAsyncEncryptionAvailable === 'function') {
+      available = (await safeStorage.isAsyncEncryptionAvailable()) === true;
+    } else {
+      available = encryptionAvailable();
+    }
+  } catch {
+    available = encryptionAvailable();
+  }
+  let backend = null;
+  try {
+    if (typeof safeStorage.getSelectedStorageBackend === 'function') {
+      const selected = safeStorage.getSelectedStorageBackend();
+      if (typeof selected === 'string' && selected) backend = selected;
+    }
+  } catch {
+    backend = null;
+  }
+  // basic_text — обычный текст без шифрования ОС, считаем небезопасным.
+  const secure = available && backend !== 'basic_text';
+  return { available, secure, backend };
+}
+
+async function secretGet(key) {
   const k = normalizeSecretKey(key);
   if (!k) return null;
   const entry = loadSecrets().get(k);
   if (!entry) return null;
   if (entry.enc === 'plain') return entry.data;
+  const encrypted = Buffer.from(entry.data, 'base64');
+
+  if (hasAsyncSafeStorage()) {
+    try {
+      const decrypted = await safeStorage.decryptStringAsync(encrypted);
+      const text = decrypted && typeof decrypted === 'object' ? decrypted.result : decrypted;
+      if (typeof text === 'string') return text;
+    } catch {
+      /* пробуем синхронный вариант ниже */
+    }
+  }
   if (!encryptionAvailable()) return null;
   try {
-    return safeStorage.decryptString(Buffer.from(entry.data, 'base64'));
+    return safeStorage.decryptString(encrypted);
   } catch {
     console.error('itsnotes: secret decrypt failed');
     return null;
   }
 }
 
-function secretSet(key, value) {
+async function secretSet(key, value) {
   const k = normalizeSecretKey(key);
   if (!k || typeof value !== 'string') return false;
-  let entry;
-  if (encryptionAvailable()) {
-    try {
-      entry = { enc: 'safe', data: safeStorage.encryptString(value).toString('base64') };
-    } catch {
-      console.error('itsnotes: secret encryption failed, using file fallback');
-      entry = { enc: 'plain', data: value };
+  let entry = null;
+  const available = await encryptionAvailableAsync();
+
+  if (available) {
+    if (hasAsyncSafeStorage()) {
+      try {
+        const encrypted = await safeStorage.encryptStringAsync(value);
+        entry = { enc: 'safe', data: encrypted.toString('base64') };
+      } catch {
+        entry = null;
+      }
     }
-  } else {
-    entry = { enc: 'plain', data: value };
+    if (!entry && encryptionAvailable()) {
+      try {
+        entry = { enc: 'safe', data: safeStorage.encryptString(value).toString('base64') };
+      } catch {
+        entry = null;
+      }
+    }
+    if (!entry) {
+      console.error('itsnotes: secret encryption failed, using file fallback');
+    }
   }
+  if (!entry) entry = { enc: 'plain', data: value };
+
   loadSecrets().set(k, entry);
   return saveSecrets();
 }
@@ -595,6 +677,19 @@ function handle(channel, fallback, handler) {
   });
 }
 
+// Имя пути для логов: только относительный путь внутри vault, без абсолютных путей.
+function safeLogName(target) {
+  if (!vaultRoot || !target) return '';
+  try {
+    const rel = path.relative(vaultRoot, target);
+    if (!rel || rel === '.') return '.';
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return path.basename(target);
+    return rel.split(path.sep).join('/');
+  } catch {
+    return path.basename(target);
+  }
+}
+
 handle('itsnotes:chooseFolder', null, async () => {
   if (!win) return null;
   const res = await dialog.showOpenDialog(win, {
@@ -602,38 +697,50 @@ handle('itsnotes:chooseFolder', null, async () => {
     properties: ['openDirectory', 'createDirectory'],
   });
   if (res.canceled || !res.filePaths.length) return null;
-  return res.filePaths[0];
+  const chosen = res.filePaths[0];
+  setVaultRoot(chosen);
+  const normalized = normalizeVaultRoot(chosen);
+  return normalized || chosen;
 });
 
 handle('itsnotes:readFile', null, async (_e, filePath) => {
-  if (typeof filePath !== 'string') return null;
+  if (!vaultRoot) return null;
+  const target = resolveInsideRoot(vaultRoot, filePath);
+  if (!target) return null;
   try {
-    return await fs.readFile(filePath, 'utf8');
+    return await fs.readFile(target, 'utf8');
   } catch {
     return null;
   }
 });
 
 handle('itsnotes:writeFile', false, async (_e, filePath, content) => {
-  if (typeof filePath !== 'string' || typeof content !== 'string') return false;
+  if (!vaultRoot || typeof content !== 'string') return false;
+  const target = resolveInsideRoot(vaultRoot, filePath);
+  if (!target) return false;
   try {
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await fs.writeFile(filePath, content, 'utf8');
+    await writeFileAtomic(target, content);
     return true;
   } catch (err) {
-    console.error('writeFile error', filePath, err);
+    console.error(
+      'itsnotes: writeFile failed',
+      err && err.code ? err.code : 'unknown',
+      safeLogName(target),
+    );
     return false;
   }
 });
 
 handle('itsnotes:listDir', [], async (_e, dirPath) => {
-  if (typeof dirPath !== 'string') return [];
+  if (!vaultRoot) return [];
+  const target = resolveInsideRoot(vaultRoot, dirPath);
+  if (!target) return [];
   try {
-    const items = await fs.readdir(dirPath, { withFileTypes: true });
+    const items = await fs.readdir(target, { withFileTypes: true });
     const out = [];
     for (const it of items) {
       try {
-        const st = await fs.stat(path.join(dirPath, it.name));
+        const st = await fs.stat(path.join(target, it.name));
         out.push({ name: it.name, isDir: it.isDirectory(), mtime: st.mtimeMs });
       } catch {
         /* пропускаем */
@@ -646,9 +753,12 @@ handle('itsnotes:listDir', [], async (_e, dirPath) => {
 });
 
 handle('itsnotes:removeFile', false, async (_e, filePath) => {
-  if (typeof filePath !== 'string') return false;
+  if (!vaultRoot) return false;
+  const target = resolveInsideRoot(vaultRoot, filePath);
+  if (!target) return false;
+  if (isSameRoot(target, vaultRoot)) return false;
   try {
-    await fs.rm(filePath, { force: true });
+    await fs.rm(target, { force: true });
     return true;
   } catch {
     return false;
@@ -658,10 +768,17 @@ handle('itsnotes:removeFile', false, async (_e, filePath) => {
 handle('itsnotes:secretGet', null, (_e, key) => secretGet(key));
 handle('itsnotes:secretSet', false, (_e, key, value) => secretSet(key, value));
 handle('itsnotes:secretDelete', false, (_e, key) => secretDelete(key));
+handle('itsnotes:secretBackend', { available: false, secure: false, backend: null }, () =>
+  getSecretBackendStatus(),
+);
 
 handle('itsnotes:watchVault', false, (_e, root) => {
-  if (root === null || root === undefined || root === '') return stopVault();
-  return setVaultRoot(root);
+  // null/'' — только остановить watcher, не сбрасывая vaultRoot и vault.json.
+  if (root === null || root === undefined || root === '') {
+    stopVaultWatcher();
+    return true;
+  }
+  return acceptWatchedVaultRoot(root);
 });
 
 handle('itsnotes:getVaultRoot', null, () => {

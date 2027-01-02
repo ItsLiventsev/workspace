@@ -1,6 +1,7 @@
 import { tr } from './i18n';
 import { newId } from './ids';
 import { parsePage, serializePage, slugifyTitle, uniqueFileName } from './md';
+import { hydrateAssetBlocks } from './assetStore';
 import type { Page } from './types';
 
 export interface Store {
@@ -86,7 +87,7 @@ export class LocalStore implements Store {
       }
       return b;
     });
-    return { ...page, fileName, blocks };
+    return { ...page, fileName, blocks: hydrateAssetBlocks(blocks, files) };
   }
 
   async listPages(): Promise<Page[]> {
@@ -128,7 +129,8 @@ export class LocalStore implements Store {
     writeAll(all);
     writeFiles(files);
 
-    return { ...parsePage(md, page.id), fileName };
+    const parsed = parsePage(md, page.id);
+    return { ...parsed, fileName, blocks: hydrateAssetBlocks(parsed.blocks, files) };
   }
 
   async deletePage(page: Page): Promise<void> {

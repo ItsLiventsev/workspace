@@ -65,11 +65,11 @@ export function serializeBlock(b: Block): string {
     case 'divider':
       return '---';
     case 'image':
-      return `![${b.caption ?? ''}](${b.src ?? ''})`;
+      return `![${b.caption ?? ''}](${b.srcAsset ?? b.src ?? ''})`;
     case 'canvas':
       return `<!-- itsnotes:canvas ${b.sketchFile ?? `sketches/${b.id}.json`} -->`;
     case 'pdf':
-      return `<!-- itsnotes:pdf ${b.src ?? ''} -->`;
+      return `<!-- itsnotes:pdf ${b.srcAsset ?? b.src ?? ''} -->`;
     case 'table':
       return (b.text ?? '').trim();
     case 'db':
@@ -83,11 +83,11 @@ export function serializeBlock(b: Block): string {
     case 'pagebreak':
       return '<!-- itsnotes:pagebreak -->';
     case 'audio':
-      return `<!-- itsnotes:audio ${b.src ?? ''} -->`;
+      return `<!-- itsnotes:audio ${b.srcAsset ?? b.src ?? ''} -->`;
     case 'video':
-      return `<!-- itsnotes:video ${b.src ?? ''} -->`;
+      return `<!-- itsnotes:video ${b.srcAsset ?? b.src ?? ''} -->`;
     case 'link':
-      return `<!-- itsnotes:link ${b.src ?? ''} -->`;
+      return `<!-- itsnotes:link ${b.srcAsset ?? b.src ?? ''} -->`;
     case 'toggle':
       return `:::toggle ${b.caption ?? ''}\n${text}\n:::`;
     case 'math':
