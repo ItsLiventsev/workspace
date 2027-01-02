@@ -127,11 +127,126 @@ function workerTask(payload: {
   return { id: payload.id, groups };
 }
 
-let workerSeq = 0;
+const WORKER_TIMEOUT_MS = 2500;
+
+interface PendingSearch {
+  resolve: (groups: WorkerSearchGroup[]) => void;
+  reject: (reason: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+let searchWorker: Worker | null = null;
+let searchWorkerUrl: string | null = null;
+let requestSeq = 0;
+const pendingSearch = new Map<number, PendingSearch>();
+
+function disposeSearchWorker(reason: Error): void {
+  const w = searchWorker;
+  const url = searchWorkerUrl;
+  searchWorker = null;
+  searchWorkerUrl = null;
+  if (w) {
+    try {
+      w.terminate();
+    } catch {
+      /* уже завершён */
+    }
+  }
+  if (url) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* URL уже отозван */
+    }
+  }
+  const entries = Array.from(pendingSearch.values());
+  pendingSearch.clear();
+  for (const entry of entries) {
+    clearTimeout(entry.timer);
+    entry.reject(reason);
+  }
+}
+
+function ensureSearchWorker(): Worker {
+  if (searchWorker) return searchWorker;
+  const source = `const workerTask = ${workerTask.toString()};
+self.onmessage = (e) => { self.postMessage(workerTask(e.data)); };`;
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+  let w: Worker;
+  try {
+    w = new Worker(url);
+  } catch (err) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      /* URL уже отозван */
+    }
+    throw err;
+  }
+  searchWorker = w;
+  searchWorkerUrl = url;
+  w.onmessage = (e: MessageEvent) => {
+    if (searchWorker !== w) return;
+    const data = e.data as { id?: number; groups?: WorkerSearchGroup[] } | null;
+    if (!data || typeof data !== 'object' || typeof data.id !== 'number') {
+      disposeSearchWorker(new Error('search worker: invalid response'));
+      return;
+    }
+    const entry = pendingSearch.get(data.id);
+    if (!entry) return;
+    pendingSearch.delete(data.id);
+    clearTimeout(entry.timer);
+    if (Array.isArray(data.groups)) entry.resolve(data.groups);
+    else entry.reject(new Error('search worker: invalid data'));
+  };
+  w.onerror = (ev: ErrorEvent) => {
+    if (searchWorker !== w) return;
+    const message =
+      ev && typeof ev.message === 'string' && ev.message ? ev.message : 'search worker error';
+    disposeSearchWorker(new Error(message));
+  };
+  return w;
+}
+
+function requestSearch(payload: {
+  pages: Array<{
+    pageKey: string;
+    title: string;
+    tags: string[];
+    blocks: Array<{ id?: string; text?: string }>;
+  }>;
+  query: string;
+  caseSensitive: boolean;
+  limit: number;
+}): Promise<WorkerSearchGroup[]> {
+  return new Promise<WorkerSearchGroup[]>((resolve, reject) => {
+    let w: Worker;
+    try {
+      w = ensureSearchWorker();
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+    const id = ++requestSeq;
+    const timer = setTimeout(() => {
+      if (searchWorker === w) disposeSearchWorker(new Error('search worker: timeout'));
+    }, WORKER_TIMEOUT_MS);
+    pendingSearch.set(id, { resolve, reject, timer });
+    try {
+      w.postMessage({ id, ...payload });
+    } catch (err) {
+      if (searchWorker === w) {
+        disposeSearchWorker(err instanceof Error ? err : new Error(String(err)));
+      }
+    }
+  });
+}
 
 /**
- * Ищет страницы в Web Worker (Blob URL), не блокируя UI на больших vault.
- * При отсутствии Worker/Blob/ошибке/таймауте возвращает синхронный fallback.
+ * Ищет страницы в переиспользуемом Web Worker (Blob URL), не блокируя UI
+ * на больших vault. Воркер создаётся лениво при первом запросе и переживает
+ * последующие вызовы; запросы сопоставляются по id. При отсутствии
+ * Worker/Blob/ошибке/таймауте возвращает синхронный fallback.
  */
 export function searchPagesInWorker(
   pages: Page[],
@@ -154,40 +269,15 @@ export function searchPagesInWorker(
         : [],
       blocks: (p.blocks ?? []).map((b) => ({ id: b.id, text: b.text ?? '' })),
     }));
-    const source = `const workerTask = ${workerTask.toString()};
-self.onmessage = (e) => { self.postMessage(workerTask(e.data)); };`;
-    const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
-    const id = ++workerSeq;
-    const worker = new Worker(url);
-    return new Promise<WorkerSearchGroup[]>((resolve) => {
-      let settled = false;
-      const done = (groups: WorkerSearchGroup[]) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        try {
-          worker.terminate();
-        } catch {
-          /* уже завершён */
-        }
-        URL.revokeObjectURL(url);
-        resolve(groups);
-      };
-      const timer = setTimeout(() => done(syncFallback()), 2500);
-      worker.onmessage = (e: MessageEvent) => {
-        const data = e.data as { id?: number; groups?: WorkerSearchGroup[] } | null;
-        if (data && data.id === id && Array.isArray(data.groups)) done(data.groups);
-        else done(syncFallback());
-      };
-      worker.onerror = () => done(syncFallback());
-      worker.postMessage({
-        id,
-        pages: payloadPages,
-        query: q,
-        caseSensitive: options.caseSensitive === true,
-        limit,
-      });
-    });
+    return requestSearch({
+      pages: payloadPages,
+      query: q,
+      caseSensitive: options.caseSensitive === true,
+      limit,
+    }).then(
+      (groups) => (Array.isArray(groups) ? groups : syncFallback()),
+      () => syncFallback(),
+    );
   } catch {
     return Promise.resolve(syncFallback());
   }

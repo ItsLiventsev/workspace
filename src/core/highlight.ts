@@ -74,12 +74,19 @@ interface LangSpec {
   line?: (code: string) => Token[];
 }
 
-function rule(pattern: RegExp, type: TokenType): HighlightRule {
-  return { pattern, type };
-}
+/**
+ * Создаёт самодостаточное ядро подсветки: функция не ссылается на модульные
+ * переменные, поэтому её исходник можно сериализовать в Blob-воркер
+ * (`createHighlightCore.toString()`). Один источник правил токенизации
+ * для главного потока и Worker.
+ */
+export function createHighlightCore() {
+  function rule(pattern: RegExp, type: TokenType): HighlightRule {
+    return { pattern, type };
+  }
 
-/** Поддерживаемые языки в порядке для селекта в UI. */
-export const SUPPORTED_LANGUAGES: readonly HighlightLanguage[] = [
+  /** Поддерживаемые языки в порядке для селекта в UI. */
+  const SUPPORTED_LANGUAGES: readonly HighlightLanguage[] = [
   'js',
   'ts',
   'python',
@@ -152,7 +159,7 @@ const LANG_ALIASES = new Map<string, HighlightLanguage>([
  * Пустая строка и «без языка» → `''`; неизвестный язык возвращается
  * в нижнем регистре (сохраняем как есть, но без подсветки).
  */
-export function normalizeLang(lang?: string | null): string {
+function normalizeLang(lang?: string | null): string {
   const raw = String(lang ?? '')
     .trim()
     .toLowerCase()
@@ -164,7 +171,7 @@ export function normalizeLang(lang?: string | null): string {
 }
 
 /** Есть ли для языка подсветка синтаксиса. */
-export function supportsHighlight(lang?: string | null): boolean {
+function supportsHighlight(lang?: string | null): boolean {
   const id = normalizeLang(lang);
   return id !== '' && Object.prototype.hasOwnProperty.call(LANGS, id);
 }
@@ -541,7 +548,7 @@ const LANGS: Record<HighlightLanguage, LangSpec> = {
 // ---------------------------------------------------------------------------
 
 /** Разбивает код на токены (текст токенов в сумме равен исходному коду). */
-export function tokenize(code: string, lang?: string | null): Token[] {
+function tokenize(code: string, lang?: string | null): Token[] {
   const src = code ?? '';
   if (!src) return [];
   const id = normalizeLang(lang);
@@ -559,7 +566,7 @@ export function tokenize(code: string, lang?: string | null): Token[] {
  * `<span class="tok-<type>">`. Неизвестный язык → безопасный экранированный
  * моно-текст без разметки.
  */
-export function highlightCode(code: string, lang?: string | null): string {
+function highlightCode(code: string, lang?: string | null): string {
   const tokens = tokenize(code, lang);
   let html = '';
   for (const t of tokens) {
@@ -568,6 +575,17 @@ export function highlightCode(code: string, lang?: string | null): string {
   }
   return html;
 }
+
+  return { SUPPORTED_LANGUAGES, normalizeLang, supportsHighlight, tokenize, highlightCode };
+}
+
+const highlightCore = createHighlightCore();
+
+export const SUPPORTED_LANGUAGES = highlightCore.SUPPORTED_LANGUAGES;
+export const normalizeLang = highlightCore.normalizeLang;
+export const supportsHighlight = highlightCore.supportsHighlight;
+export const tokenize = highlightCore.tokenize;
+export const highlightCode = highlightCore.highlightCode;
 
 /**
  * Эвристика определения языка по содержимому блока (для авто-подсветки и
