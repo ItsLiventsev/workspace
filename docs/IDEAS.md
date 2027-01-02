@@ -190,5 +190,14 @@
 | **AppFlowy** (`AppFlowy-IO/AppFlowy`) | AGPL-3.0 → только идеи | Паттерн «MCP-сервер + skill» как упаковка AI-плагина (`appflowy-ai-plugins`); локальный AI (Ollama) — уже есть в `ai.ts` | Flutter/Rust, сервер, self-hosted платный |
 | **Yoopta-Editor** (`yoopta-editor/Yoopta-Editor`) | **MIT** | AI Plugin Generator (описать блок → manifest + код + live-preview) под `pluginHost.ts`/`pluginLoader.ts`; события `block:copy`/`path-change`, `batchOperations` | React/Slate, облачный Yoo AI, JSON ≠ `.md` |
 
-**Покрытие волн Wave 2–5 кодом репозитория (по grep):** RAG ✅ (`rag.ts`, `askNotes.ts`), MCP ✅ (`mcp.ts`, `mcpServer.ts`), web-clipper ✅ (`webClipper.ts`), импорт Notion ✅ (`importers.ts`), publish/standalone ✅; частично — CRDT/3-way (`sync.ts`, `threeWayMerge.ts`, `syncMerge.ts`), synced blocks (`blockRefs.ts`), health-check (`graph.ts`), plugins/AI-плагины (`pluginHost.ts`, `pluginSandbox.ts`, `skills.ts` — test-only), CLI (`mcp.ts`); **нет** — Confluence-импорт, AI-действия над канвасом/БД, настоящий CRDT, AI Plugin Generator, memory graph.
+**Покрытие волн Wave 2–5 кодом репозитория (по grep):** RAG ✅ (`rag.ts`, `askNotes.ts`), MCP ✅ (`mcp.ts`, `mcpServer.ts`), web-clipper ✅ (`webClipper.ts`), импорт Notion ✅ (`importers.ts`), publish/standalone ✅; частично — synced blocks (`blockRefs.ts`), health-check (`graph.ts`), plugins (`pluginHost.ts`, `pluginSandbox.ts`), CLI (`cli.ts` — search/lint/ingest); **нет** — Confluence-импорт, AI-действия над канвасом/БД, memory graph.
+
+## 9. Реализовано: Wave 3 (CRDT-merge) и Wave 4 (AI-плагины, генератор, CLI)
+
+- **AI-плагины** — `src/core/aiPlugins.ts`: `AIProviderDescriptor` и `AI_PROVIDER_PRESETS` (ollama/openai/openrouter/custom/local-onnx), `AIPlugin` (провайдер, промпт с `{{var}}`, инструменты с правами, uiHook), `validateAiPlugin`, `renderAiPluginTemplate`, `buildAiPluginMessages`, `createAiPluginRegistry`, мост `toAppPlugin`/`installAiPlugins` в `itsnotesPlugins`, `runAiPlugin` (инжектируемый chat), `runAiPluginTool`. Описание: `docs/PLUGINS.md`.
+- **AI Plugin Generator** — `src/core/pluginGenerator.ts`: `generatePluginDraft` (шаблоны counter/timer/checklist/quote/calculator/generic по описанию), `validateGeneratedPlugin` (parseManifest + danger-скан + реальная загрузка через `loadPluginFromFiles`), `buildPluginPreviewHtml`, `parseAiGeneratedPlugin`, `generatePluginDraftWithAi` (fallback на детерминированный черновик).
+- **CLI для vault** — `src/core/cli.ts` → `dist/itsnotes-cli.mjs`: `itsnotes search | lint | ingest`, `--json`, `--vault`, `--fail-on-issues`; exit codes 0/1/2; `build.mjs` собирает третий таргет, `package.json` — `scripts.cli` и `bin.itsnotes`.
+- **CRDT-merge поверх .md** — `src/core/crdtMerge.ts` (Yjs, фиксированные clientID, дедупликация идентичных правок, LF/CRLF) и интеграция в `mergeSyncContents` (`src/core/syncMerge.ts`): непересекающиеся правки — CRDT ('merged'), пересекающиеся — `threeWayMerge` ('conflict' с маркерами), ошибка CRDT — fallback.
+
+Зависимость: `yjs` (MIT) в `dependencies`.
 
