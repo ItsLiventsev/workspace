@@ -1,4 +1,4 @@
-﻿import { tr } from './i18n';
+import { tr } from './i18n';
 import { isAiConfigured, runChat, type AiSettings } from './ai';
 import { parseCards } from './flashcards';
 import type { Page } from './types';
@@ -58,8 +58,8 @@ export function parseGeneratedCards(content: string): GeneratedCard[] {
       for (const item of list) {
         if (!item || typeof item !== 'object') continue;
         const r = item as Record<string, unknown>;
-        const question = cleanQuestion(r.question ?? r.q ?? r['\u0432\u043e\u043f\u0440\u043e\u0441']);
-        const answer = cleanQuestion(r.answer ?? r.a ?? r['\u043e\u0442\u0432\u0435\u0442']);
+        const question = cleanQuestion(r.question ?? r.q ?? r['\u0432\u043e\u043f\u0440\u043e\u0441']); // i18n-keep
+        const answer = cleanQuestion(r.answer ?? r.a ?? r['\u043e\u0442\u0432\u0435\u0442']); // i18n-keep
         if (question && answer) out.push({ question, answer });
       }
       return out;

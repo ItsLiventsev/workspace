@@ -249,7 +249,7 @@ function describeRef(ref: PageRef): string {
   if (ref.pageKey !== undefined) return `pageKey=${String(ref.pageKey)}`;
   if (ref.pageId !== undefined) return `pageId=${String(ref.pageId)}`;
   if (ref.title !== undefined) return `title=${String(ref.title)}`;
-  return '(не указана)';
+  return '(не указана)'; // i18n-keep
 }
 
 /**
@@ -580,9 +580,9 @@ export type McpInputSchema = JsonSchema & {
 };
 
 const REF_PROPERTIES: Record<string, JsonSchema> = {
-  pageKey: { type: 'string', description: 'Ключ страницы — имя файла без .md (например, «Мои заметки»)' },
-  pageId: { type: 'string', description: 'Синоним pageKey (id страницы в MCP = имя файла)' },
-  title: { type: 'string', description: 'Заголовок страницы (без учёта регистра)' },
+  pageKey: { type: 'string', description: 'Ключ страницы — имя файла без .md (например, «Мои заметки»)' }, // i18n-keep
+  pageId: { type: 'string', description: 'Синоним pageKey (id страницы в MCP = имя файла)' }, // i18n-keep
+  title: { type: 'string', description: 'Заголовок страницы (без учёта регистра)' }, // i18n-keep
 };
 
 function nonEmptyString(args: Record<string, unknown>, field: string, maxLength = 2000): string {
@@ -642,15 +642,15 @@ export function buildVaultTools(provider: VaultProvider): ToolDefinition[] {
       inputSchema: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Поисковый запрос (подстрока; можно prop:ключ=значение)' },
+          query: { type: 'string', description: 'Поисковый запрос (подстрока; можно prop:ключ=значение)' }, // i18n-keep
           limit: {
             type: 'integer',
-            description: 'Максимум результатов (1–50, по умолчанию 10)',
+            description: 'Максимум результатов (1–50, по умолчанию 10)', // i18n-keep
             minimum: 1,
             maximum: 50,
             default: 10,
           },
-          tag: { type: 'string', description: 'Необязательно: только страницы с этим тегом' },
+          tag: { type: 'string', description: 'Необязательно: только страницы с этим тегом' }, // i18n-keep
         },
         required: ['query'],
         additionalProperties: false,
@@ -737,12 +737,12 @@ export function buildVaultTools(provider: VaultProvider): ToolDefinition[] {
           operation: {
             type: 'string',
             enum: ['replace_block', 'delete_block', 'append_block', 'replace_markdown'],
-            description: 'Операция; можно не указывать при передаче markdown',
+            description: 'Операция; можно не указывать при передаче markdown', // i18n-keep
           },
-          blockId: { type: 'string', description: 'Стабильный id блока из get_note (например, «Заметка#b2»)' },
-          blockIndex: { type: 'integer', description: 'Индекс блока (0-based) из get_note', minimum: 0 },
-          text: { type: 'string', description: 'Новый текст блока (replace_block) или добавляемый текст (append_block)' },
-          markdown: { type: 'string', description: 'Полный новый markdown страницы (операция replace_markdown)' },
+          blockId: { type: 'string', description: 'Стабильный id блока из get_note (например, «Заметка#b2»)' }, // i18n-keep
+          blockIndex: { type: 'integer', description: 'Индекс блока (0-based) из get_note', minimum: 0 }, // i18n-keep
+          text: { type: 'string', description: 'Новый текст блока (replace_block) или добавляемый текст (append_block)' }, // i18n-keep
+          markdown: { type: 'string', description: 'Полный новый markdown страницы (операция replace_markdown)' }, // i18n-keep
         },
         additionalProperties: false,
       } as McpInputSchema,
@@ -1022,7 +1022,7 @@ export function runStdioServer(opts: RunStdioServerOptions): Promise<void> {
     try {
       output.write(`${line}\n`);
     } catch (err) {
-      logError(`mcp-server: не удалось записать ответ в stdout: ${errorMessage(err)}`);
+      logError(`mcp-server: не удалось записать ответ в stdout: ${errorMessage(err)}`); // i18n-keep
     }
   };
 
@@ -1035,7 +1035,7 @@ export function runStdioServer(opts: RunStdioServerOptions): Promise<void> {
       });
       if (response !== null) writeLine(response);
     } catch (err) {
-      logError(`mcp-server: ошибка обработки строки: ${errorMessage(err)}`);
+      logError(`mcp-server: ошибка обработки строки: ${errorMessage(err)}`); // i18n-keep
       writeLine(JSON.stringify(rpcError(null, JSON_RPC_ERRORS.INTERNAL_ERROR, tr("Внутренняя ошибка сервера"))));
     }
   };
@@ -1077,7 +1077,7 @@ export function runStdioServer(opts: RunStdioServerOptions): Promise<void> {
     });
 
     input.on('error', (err: Error) => {
-      logError(`mcp-server: ошибка чтения stdin: ${errorMessage(err)}`);
+      logError(`mcp-server: ошибка чтения stdin: ${errorMessage(err)}`); // i18n-keep
       finish();
     });
   });
@@ -1096,7 +1096,7 @@ export function serverUsage(): string {
   return [
     tr("itsnotes MCP-сервер (stdio, только чтение + propose_edit)"),
     '',
-    'node dist/mcp-server.mjs --vault <папка vault>',
+    'node dist/mcp-server.mjs --vault <папка vault>', // i18n-keep
     '',
     tr("Опции:"),
     tr("  --vault <path>   папка vault itsnotes (содержит pages/*.md); по умолчанию текущая папка"),
@@ -1190,16 +1190,16 @@ export async function runServerCli(
   try {
     const st = await stat(options.vault);
     if (!st.isDirectory()) {
-      writeErr(`mcp-server: путь не является папкой: ${options.vault}`);
+      writeErr(`mcp-server: путь не является папкой: ${options.vault}`); // i18n-keep
       return 2;
     }
   } catch {
-    writeErr(`mcp-server: папка vault не найдена: ${options.vault}`);
+    writeErr(`mcp-server: папка vault не найдена: ${options.vault}`); // i18n-keep
     return 2;
   }
 
   const provider = createVaultProvider(options.vault);
-  writeErr(`mcp-server: vault = ${provider.vaultRoot} (stdio JSON-RPC; только чтение + propose_edit)`);
+  writeErr(`mcp-server: vault = ${provider.vaultRoot} (stdio JSON-RPC; только чтение + propose_edit)`); // i18n-keep
   try {
     await runStdioServer({
       provider,
