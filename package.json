@@ -26,7 +26,8 @@
     "start:desktop": "node build.mjs && electron electron/main.cjs"
   },
   "dependencies": {
-    "preact": "^10.27.0"
+    "preact": "^10.27.0",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
