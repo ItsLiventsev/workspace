@@ -236,6 +236,7 @@
 - **Найденный и исправленный баг.** `ContextMenu.tsx` передавал в `moveFocusIndex` позицию в списке enabled-индексов вместо абсолютного индекса активного пункта — после фокуса на непервом enabled-пункте стрелки сбрасывали фокус на первый/последний. Исправлено (`current` вместо `currentEnabled`); тесты переведены из `it.fails` в обычные `it`.
 - **Документация.** `docs/DESIGN_SYSTEM.md`: шкала отступов дополнена половинными шагами `--hn-sp-0-5` (2px), `--hn-sp-1-5` (6px), `--hn-sp-2-5` (10px).
 - **E2E-проверка UI после декомпозиции/lazy.** Playwright на свежей сборке: **13 passed, 2 skipped (visual off), exit 0** — `smoke.e2e.ts` (+ axe), `ui-quality.e2e.ts`, `editor-regressions.e2e.ts`.
+- **Стабильность E2E (фикс гонки).** В CI тест «Esc закрывает панель фильтров…» падал: `SidebarFilterBar`, `ContextMenu` и `useModal` вешали window-keydown в пассивном `useEffect` (после paint) — под нагрузкой Escape приходил раньше слушателя и терялся. Переведено на `useLayoutEffect` (слушатель активен синхронно с DOM-коммитом, до отрисовки). Проверено: полный e2e с 2 воркерами — 13 passed / 2 skipped; Esc-тест повторён 6 раз — 6 passed.
 
 **Верификация:** `tsc --noEmit` exit 0; `check-i18n --max=0` — 0; `vitest run` — **140 файлов / 2727 passed / 1 skipped**; `build.mjs` exit 0 (`dist/itsnotes.html` ≈ 1946.0 КБ).
 

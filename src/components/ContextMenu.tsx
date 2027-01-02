@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { focusActionForKey, isEscapeKey, moveFocusIndex } from '../core/a11y';
 
 export interface CtxItem {
@@ -20,7 +20,10 @@ export function ContextMenu({ x, y, items, onClose }: ContextMenuProps) {
   const menuRef = useRef<HTMLUListElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  useEffect(() => {
+  // useLayoutEffect: обработчик Escape/стрелок и фокус-возврат должны быть активны
+  // синхронно с появлением меню в DOM (до отрисовки), иначе под нагрузкой keydown
+  // может прийти раньше пассивного useEffect — меню не закроется по Esc.
+  useLayoutEffect(() => {
     const previous = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
     const enabledIndices = items.reduce<number[]>((acc, it, i) => {
       if (!it.disabled) acc.push(i);

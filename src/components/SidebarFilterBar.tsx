@@ -1,5 +1,5 @@
 import { tr } from '../core/i18n';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import type { Page } from '../core/types';
 import {
@@ -25,7 +25,10 @@ export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFi
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   // Esc закрывает панель фильтров и возвращает фокус на кнопку «Фильтры».
-  useEffect(() => {
+  // useLayoutEffect: листенер должен быть активен синхронно с появлением панели
+  // в DOM (до отрисовки), иначе под нагрузкой keydown может прийти раньше
+  // пассивного useEffect — панель не закроется по первому Esc.
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;

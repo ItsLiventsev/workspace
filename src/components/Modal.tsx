@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { overlayKeyAction, trapFocusKey, type DialogAriaOptions } from '../core/a11y';
 import { MODAL_FOCUSABLE_SELECTOR, isTabKey, modalAria } from '../core/modal';
 
@@ -247,7 +247,10 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(
   const lockScroll = options.lockScroll !== false;
   const inertBackground = options.inertBackground !== false;
 
-  useEffect(() => {
+  // useLayoutEffect: Escape/Tab-листенер и modalStack должны быть активны
+  // синхронно с появлением окна в DOM (до отрисовки), иначе под нагрузкой
+  // keydown может прийти раньше пассивного useEffect — окно не закроется.
+  useLayoutEffect(() => {
     if (!open) return undefined;
 
     const entry: ModalStackEntry = {
