@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
@@ -13,7 +14,7 @@ export interface PublishDialogProps {
 
 /** Диалог публикации: собирает автономный статический сайт и отдаёт архив/манифест. */
 export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX.Element | null {
-  const [title, setTitle] = useState('Мои заметки');
+  const [title, setTitle] = useState(tr("Мои заметки"));
   const [tags, setTags] = useState('');
   const [includePrivate, setIncludePrivate] = useState(false);
   const [includeToc, setIncludeToc] = useState(true);
@@ -27,7 +28,7 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Публикация сайта',
+    label: tr("Публикация сайта"),
   });
 
   const result = useMemo(() => {
@@ -73,20 +74,20 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Публикация сайта</strong>
-          <button type="button" class="editor__link" aria-label="Закрыть" onClick={onClose}>
+          <strong>{tr("Публикация сайта")}</strong>
+          <button type="button" class="editor__link" aria-label={tr("Закрыть")} onClick={onClose}>
             ×
           </button>
         </div>
         <label class="settings__field">
-          <span>Название сайта</span>
+          <span>{tr("Название сайта")}</span>
           <input type="text" value={title} onInput={(e) => setTitle(e.currentTarget.value)} />
         </label>
         <label class="settings__field">
-          <span>Только теги (через запятую, необязательно)</span>
+          <span>{tr("Только теги (через запятую, необязательно)")}</span>
           <input
             type="text"
-            placeholder="работа, проект"
+            placeholder={tr("работа, проект")}
             value={tags}
             onInput={(e) => setTags(e.currentTarget.value)}
           />
@@ -98,23 +99,21 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
               checked={includePrivate}
               onChange={(e) => setIncludePrivate(e.currentTarget.checked)}
             />
-            Включать приватные и черновики
-          </label>
+            {tr("Включать приватные и черновики")} </label>
           <label class="settings__radio">
             <input
               type="checkbox"
               checked={includeToc}
               onChange={(e) => setIncludeToc(e.currentTarget.checked)}
             />
-            Оглавление страниц
-          </label>
+            {tr("Оглавление страниц")} </label>
         </div>
         {error && <p class="search__hint" style={{ color: 'var(--ws-danger, #c33)' }}>{error}</p>}
         {result && (
           <>
             <p class="search__hint">
-              Страниц: <strong>{result.manifest.pageCount}</strong>, файлов: <strong>{result.files.length}</strong>
-              {result.warnings.length > 0 ? `, предупреждений: ${result.warnings.length}` : ''}
+              {tr("Страниц:")} <strong>{result.manifest.pageCount}</strong>{tr(", файлов:")} <strong>{result.files.length}</strong>
+              {result.warnings.length > 0 ? tr(", предупреждений: {0}", result.warnings.length) : ''}
             </p>
             <ul class="search__hint" style={{ maxHeight: '140px', overflow: 'auto', paddingLeft: '18px' }}>
               {result.files.map((f) => (
@@ -124,20 +123,18 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
               ))}
             </ul>
             {result.warnings.length > 0 && (
-              <p class="search__hint">Предупреждения: {result.warnings.slice(0, 3).join('; ')}</p>
+              <p class="search__hint">{tr("Предупреждения:")} {result.warnings.slice(0, 3).join('; ')}</p>
             )}
           </>
         )}
         <div class="settings__row">
           <button type="button" class="btn" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
           <button type="button" class="btn" disabled={!result} onClick={downloadManifest}>
             manifest.json
           </button>
           <button type="button" class="btn btn--primary" disabled={!result} onClick={downloadZip}>
-            Скачать сайт (ZIP)
-          </button>
+            {tr("Скачать сайт (ZIP)")} </button>
         </div>
       </div>
     </div>

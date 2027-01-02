@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useRef } from 'preact/hooks';
 import { RESIZE_STEP, clampWidth, resizeWidthFromPointer, type ResizeEdge } from '../core/layout';
@@ -138,7 +139,7 @@ export function Resizer({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={safeWidth}
-      title={`${label}: перетащите или используйте ←/→, двойной клик — сброс`}
+      title={tr("{0}: перетащите или используйте ←/→, двойной клик — сброс", label)}
       tabIndex={0}
       data-resizer={testId ?? edge}
       onPointerDown={onPointerDown}

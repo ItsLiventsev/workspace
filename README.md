@@ -40,18 +40,19 @@ Preact + TypeScript + esbuild, без внешних CDN и зависимост
 - **v0.3–v0.7** ✅ — редактор v2, таблицы, свойства, поиск, комментарии, правая панель, связи, таблицы v2, шаблоны, настройки в две колонки, PWA, канвас v2.
 - **v0.8–v0.10** — ядро готово ✅ (БД v2, живые блоки, merge3, приватность, платформы, ИИ-правки, плагины 2.0, канвас-ядро); UI-подключение частично.
 - **Блок тегов и раздел «Теги»** ✅, **Доски и канвас v3** ✅, **Анимации v2 (motion)** ✅.
-- **P0–P2 (качество, доступность, релиз)** ✅ — общий `Modal` с focus-trap и возвратом фокуса, FLIP/`usePresence`/View Transitions, анимации через `transform`/`opacity`/`clip-path`, container queries и touch-правила (44px, safe-area), WCAG 2.2/`prefers-contrast`/`forced-colors`, i18n-каркас RU/EN + псевдолокаль, токены и `docs/DESIGN_SYSTEM.md`, диалог «Инструменты» (корзина, быстрый захват, импорт/экспорт, напоминания, шифрование заметки, презентации), Playwright + axe smoke, CI и release workflow.
-- **Тесты:** 2488 тестов в 107 файлах (vitest); `tsc --noEmit` — чисто; E2E: 2 теста (smoke + axe, Edge/Chromium) проходят; сборка `dist/itsnotes.html` ≈ 1,39 МБ (1 422 223 байт).
+- **P0–P2 (качество, доступность, релиз)** ✅ — общий `Modal` с focus-trap и возвратом фокуса, FLIP/`usePresence`/View Transitions, анимации через `transform`/`opacity`/`clip-path`, container queries и touch-правила (44px, safe-area), WCAG 2.2/`prefers-contrast`/`forced-colors`, полный i18n RU/EN + псевдолокаль, токены и `docs/DESIGN_SYSTEM.md`, диалог «Инструменты» (корзина, быстрый захват, импорт/экспорт, напоминания, шифрование заметки, презентации), Playwright + axe smoke, CI и release workflow.
+- **P3 (i18n и чистая тема)** ✅ — все строки компонентов вынесены через `tr()` в `AUTO_EN` (1334 строки, английский без кириллицы, псевдолокаль, `npm run i18n:check --max=0` — 0 находок); светлая палитра переведена на нейтральные `#ffffff`/`#f7f7f7`/`#f2f2f2` с синим акцентом, белыми меню и серым сайдбаром в духе Notion/Offidia.
+- **Тесты:** 2491 тест в 107 файлах (vitest); `tsc --noEmit` — чисто; E2E: 2 теста (smoke + axe, Chromium) проходят; сборка `dist/itsnotes.html` ≈ 1,55 МБ (1 621 290 байт).
 - **Интеграции:** DatabaseBlock на `db2` с кросс-базовыми lookup, 3-way merge и диалог конфликтов, блоки кода v2 с подсветкой, ИИ-чат с SSE и ревью правок, плагины 2.0, коннекторы канваса, онбординг приватности (app-lock, PIN, panic, шифрованный бэкап), Electron watcher/меню/safeStorage, Android share/lifecycle/FLAG_SECURE, панель «Сегодня», сниппеты в `/`-меню с редактором библиотеки, встраивания `.base` и переменные `$key`, автономный HTML-сайт и пагинация печати, Electron-пакет `out/itsnotes-electron-win-x64`.
 
-Что осталось: перенос оставшихся строк интерфейса в i18n (по `npm run i18n:check` — 1689 вхождений кириллицы в 35 файлах), импорт из Samsung Notes, проверка S-Pen на реальном устройстве, живая проверка WebDAV/Яндекс.Диска, Electron/Android на устройстве, Android SAF-мост, сквозной watcher-сценарий, виртуализация длинных страниц/таблиц, Web Worker для поиска/подсветки, ленивая загрузка тяжёлых диалогов, бенчмарки и visual regression, полный чек-лист WCAG 2.2, а также пункты из `docs/ROADMAP.md` и идеи из `docs/IDEAS.md`. Первый релиз [v0.1.0](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован (itsnotes.html, PWA-архив, переносной Electron win-x64, debug APK).
+Что осталось: импорт из Samsung Notes, проверка S-Pen на реальном устройстве, живая проверка WebDAV/Яндекс.Диска, Electron/Android на устройстве, Android SAF-мост, сквозной watcher-сценарий, виртуализация длинных страниц/таблиц, Web Worker для поиска/подсветки, ленивая загрузка тяжёлых диалогов, бенчмарки и visual regression, полный чек-лист WCAG 2.2, а также пункты из `docs/ROADMAP.md` и идеи из `docs/IDEAS.md`. Первый релиз [v0.1.0](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован (itsnotes.html, PWA-архив, переносной Electron win-x64, debug APK).
 
 ## Быстрый старт
 
 ```powershell
 npm install
 npm run build          # → dist/itsnotes.html (+ dist/index.html для Capacitor, PWA-файлы)
-npm test               # vitest (2488 тестов в 107 файлах)
+npm test               # vitest (2491 тест в 107 файлах)
 npm run verify         # typecheck + test + build
 npm run e2e            # Playwright smoke + axe (нужен Chromium или PLAYWRIGHT_CHANNEL=msedge)
 npm run typecheck      # tsc --noEmit
@@ -67,7 +68,7 @@ npm run dev            # watch-сборка
 | `npm run verify` | `typecheck` + `test` + `build` |
 | `npm run e2e` | E2E smoke + axe-аудит (`e2e/smoke.e2e.ts`) |
 | `npm run e2e:list` | список E2E-тестов без запуска |
-| `npm run i18n:check` | поиск непреведённых строк (кириллица вне i18n) |
+| `npm run i18n:check` | проверка отсутствия непреведённых строк (`--max=0` — строгий режим) |
 | `npm run electron` | запуск Electron-оболочки |
 | `npm run start:desktop` | сборка + запуск Electron |
 | `npm run package:electron` | переносной Electron-пакет в `out/itsnotes-electron-win-x64` |
@@ -134,10 +135,10 @@ src/
 ## Тесты и сборка
 
 - `npm run typecheck` — `tsc --noEmit`, без ошибок.
-- `npm test` — **2488 тестов в 107 файлах** (vitest): блоки, markdown-roundtrip, рендер, таблицы, БД/БД v2, живые блоки, merge3, приватность, платформы, ИИ-правки, плагины, канвас/канвас-ядро, доски, теги, поиск, свойства, снапшоты, подсветка кода, эвристики, сниппеты, `.base`-встраивания и кросс-базовые lookup, motion, токены, i18n, инструменты и др.
-- `node build.mjs` — `dist/itsnotes.html` ≈ 1,39 МБ (1 422 223 байт; один файл, офлайн).
+- `npm test` — **2491 тест в 107 файлах** (vitest): блоки, markdown-roundtrip, рендер, таблицы, БД/БД v2, живые блоки, merge3, приватность, платформы, ИИ-правки, плагины, канвас/канвас-ядро, доски, теги, поиск, свойства, снапшоты, подсветка кода, эвристики, сниппеты, `.base`-встраивания и кросс-базовые lookup, motion, токены, i18n, инструменты и др.
+- `node build.mjs` — `dist/itsnotes.html` ≈ 1,55 МБ (1 621 290 байт; один файл, офлайн).
 - `npm run e2e` — Playwright: smoke + axe WCAG 2.2 (2 теста; для локального запуска без установки Chromium: `$env:PLAYWRIGHT_CHANNEL='msedge'; npm run e2e`).
-- `npm run i18n:check` — сканер кириллицы вне i18n (сейчас 1689 вхождений в 35 файлах — строки ещё переводятся).
+- `npm run i18n:check` — сканер кириллицы вне i18n: 0 находок; переводы компонентов — в `src/core/i18nAuto.ts` (1334 строки), тесты EN/псевдолокали — в `src/core/i18n.test.ts`.
 - CI: `.github/workflows/ci.yml` (typecheck + test + build + E2E); релиз: `.github/workflows/release.yml` (web/electron/android + GitHub Release по тегу `v*`). Подробности — [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Git

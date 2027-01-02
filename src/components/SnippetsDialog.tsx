@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import type { Block } from '../core/types';
@@ -69,7 +70,7 @@ export function SnippetsDialog({
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Сниппеты',
+    label: tr("Сниппеты"),
   });
 
   const filtered = useMemo(() => {
@@ -85,7 +86,7 @@ export function SnippetsDialog({
     setHint('');
     setCategory('');
     setTagsText('');
-    setBody(md || 'Новый блок сниппета');
+    setBody(md || tr("Новый блок сниппета"));
     setError(null);
     setDeleteId(null);
     setFormOpen(true);
@@ -106,7 +107,7 @@ export function SnippetsDialog({
   const duplicate = (s: Snippet) => {
     const copy = cloneSnippet(s);
     setEditingId(null);
-    setName(`${copy.name} (копия)`);
+    setName(tr("{0} (копия)", copy.name));
     setHint(copy.hint ?? '');
     setCategory(copy.category ?? '');
     setTagsText(copy.tags.join(', '));
@@ -119,7 +120,7 @@ export function SnippetsDialog({
   const save = () => {
     const title = name.trim();
     if (!title) {
-      setError('Укажите название сниппета');
+      setError(tr("Укажите название сниппета"));
       return;
     }
     const blocks = parseMarkdown(body);
@@ -136,7 +137,7 @@ export function SnippetsDialog({
       builtin: false,
     });
     onChange(upsertSnippet(snippets, snippet));
-    onToast?.(editingId ? 'Сниппет обновлён' : 'Сниппет создан', 'success');
+    onToast?.(editingId ? tr("Сниппет обновлён") : tr("Сниппет создан"), 'success');
     setFormOpen(false);
     setEditingId(null);
     setError(null);
@@ -149,7 +150,7 @@ export function SnippetsDialog({
       setFormOpen(false);
       setEditingId(null);
     }
-    onToast?.('Сниппет удалён', 'info');
+    onToast?.(tr("Сниппет удалён"), 'info');
   };
 
   if (!open) return null;
@@ -170,54 +171,53 @@ export function SnippetsDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>{formOpen ? (editingId ? 'Редактирование сниппета' : 'Новый сниппет') : 'Сниппеты'}</strong>
-          <button type="button" class="editor__link" onClick={onClose} aria-label="Закрыть">
-            Закрыть
-          </button>
+          <strong>{formOpen ? (editingId ? tr("Редактирование сниппета") : tr("Новый сниппет")) : tr("Сниппеты")}</strong>
+          <button type="button" class="editor__link" onClick={onClose} aria-label={tr("Закрыть")}>
+            {tr("Закрыть")} </button>
         </div>
 
         {formOpen ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px 4px' }}>
             <label class="settings__field">
-              <span>Название</span>
+              <span>{tr("Название")}</span>
               <input
                 type="text"
                 value={name}
-                placeholder="Например: План встречи"
+                placeholder={tr("Например: План встречи")}
                 onInput={(e) => setName(e.currentTarget.value)}
               />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
               <label class="settings__field">
-                <span>Категория</span>
+                <span>{tr("Категория")}</span>
                 <input
                   type="text"
                   value={category}
-                  placeholder="встречи, чек-листы…"
+                  placeholder={tr("встречи, чек-листы…")}
                   onInput={(e) => setCategory(e.currentTarget.value)}
                 />
               </label>
               <label class="settings__field">
-                <span>Теги (через запятую)</span>
+                <span>{tr("Теги (через запятую)")}</span>
                 <input
                   type="text"
                   value={tagsText}
-                  placeholder="встреча, план"
+                  placeholder={tr("встреча, план")}
                   onInput={(e) => setTagsText(e.currentTarget.value)}
                 />
               </label>
             </div>
             <label class="settings__field">
-              <span>Подсказка для меню</span>
+              <span>{tr("Подсказка для меню")}</span>
               <input
                 type="text"
                 value={hint}
-                placeholder="Короткое описание"
+                placeholder={tr("Короткое описание")}
                 onInput={(e) => setHint(e.currentTarget.value)}
               />
             </label>
             <label class="settings__field">
-              <span>Содержимое (Markdown)</span>
+              <span>{tr("Содержимое (Markdown)")}</span>
               <textarea
                 value={body}
                 rows={10}
@@ -234,8 +234,8 @@ export function SnippetsDialog({
               />
             </label>
             <p class="search__hint">
-              Поддерживаются markdown-блоки и плейсхолдеры <code>{'{{date}}'}</code>,{' '}
-              <code>{'{{time}}'}</code>, <code>{'{{title}}'}</code>, <code>{'{{имя}}'}</code>.
+              {tr("Поддерживаются markdown-блоки и плейсхолдеры")} <code>{'{{date}}'}</code>,{' '}
+              <code>{'{{time}}'}</code>, <code>{'{{title}}'}</code>, <code>{tr("{{имя}}")}</code>.
             </p>
             {error && (
               <div class="settings__check" style={{ color: 'var(--ws-danger, #c33)' }}>
@@ -244,8 +244,7 @@ export function SnippetsDialog({
             )}
             <div class="settings__row">
               <button type="button" class="btn btn--primary" onClick={save}>
-                Сохранить сниппет
-              </button>
+                {tr("Сохранить сниппет")} </button>
               <button
                 type="button"
                 class="btn"
@@ -255,26 +254,24 @@ export function SnippetsDialog({
                   setError(null);
                 }}
               >
-                Назад к списку
-              </button>
+                {tr("Назад к списку")} </button>
             </div>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px 4px' }}>
             <div class="settings__row" style={{ flexWrap: 'wrap' }}>
               <button type="button" class="btn btn--primary" onClick={() => startNew()}>
-                + Новый сниппет
-              </button>
+                {tr("+ Новый сниппет")} </button>
               {sourceBlocks && sourceBlocks.length > 0 && (
                 <button type="button" class="btn" onClick={() => startNew(sourceBlocks)}>
-                  Из выделения ({sourceBlocks.length})
+                  {tr("Из выделения (")}{sourceBlocks.length})
                 </button>
               )}
               <input
                 type="search"
-                placeholder="Поиск по сниппетам…"
+                placeholder={tr("Поиск по сниппетам…")}
                 value={query}
-                aria-label="Поиск по сниппетам"
+                aria-label={tr("Поиск по сниппетам")}
                 onInput={(e) => setQuery(e.currentTarget.value)}
                 style={{ flex: '1 1 200px', minWidth: '160px' }}
               />
@@ -283,8 +280,8 @@ export function SnippetsDialog({
             {filtered.length === 0 && (
               <p class="search__hint">
                 {query.trim()
-                  ? 'Ничего не найдено. Измените запрос или создайте новый сниппет.'
-                  : 'Сниппетов пока нет. Создайте первый.'}
+                  ? tr("Ничего не найдено. Измените запрос или создайте новый сниппет.")
+                  : tr("Сниппетов пока нет. Создайте первый.")}
               </p>
             )}
 
@@ -305,8 +302,7 @@ export function SnippetsDialog({
                     <strong>{s.name}</strong>
                     {s.builtin && (
                       <span class="tag-chip" style={{ fontSize: '11px' }}>
-                        встроенный
-                      </span>
+                        {tr("встроенный")} </span>
                     )}
                     {s.category && <span class="search__hint">#{s.category}</span>}
                     {s.tags.map((t) => (
@@ -317,12 +313,10 @@ export function SnippetsDialog({
                     <span style={{ flex: '1 1 auto' }} />
                     {!s.builtin && (
                       <button type="button" class="sketch__btn" onClick={() => startEdit(s)}>
-                        Редактировать
-                      </button>
+                        {tr("Редактировать")} </button>
                     )}
                     <button type="button" class="sketch__btn" onClick={() => duplicate(s)}>
-                      Дублировать
-                    </button>
+                      {tr("Дублировать")} </button>
                     {!s.builtin &&
                       (deleteId === s.id ? (
                         <>
@@ -332,16 +326,13 @@ export function SnippetsDialog({
                             style={{ color: 'var(--ws-danger, #c33)' }}
                             onClick={() => confirmDelete(s.id)}
                           >
-                            Точно удалить?
-                          </button>
+                            {tr("Точно удалить?")} </button>
                           <button type="button" class="sketch__btn" onClick={() => setDeleteId(null)}>
-                            Отмена
-                          </button>
+                            {tr("Отмена")} </button>
                         </>
                       ) : (
                         <button type="button" class="sketch__btn" onClick={() => setDeleteId(s.id)}>
-                          Удалить
-                        </button>
+                          {tr("Удалить")} </button>
                       ))}
                   </div>
                   {s.hint && <div class="search__hint">{s.hint}</div>}

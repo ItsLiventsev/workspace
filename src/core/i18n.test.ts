@@ -9,16 +9,20 @@ import {
   formatDate,
   formatNumber,
   formatRelativeTime,
+  getRuntimeLocale,
   isPseudoLocale,
   normalizeLocale,
   plural,
   pseudoDictionary,
   pseudoLocalize,
+  setRuntimeLocale,
   t,
+  tr,
   type Locale,
   type PluralForms,
   type TranslationKey,
 } from './i18n';
+import { AUTO_EN } from './i18nAuto';
 
 const RU_FORMS: PluralForms = { one: 'файл', few: 'файла', many: 'файлов' };
 const EN_FORMS: PluralForms = { one: 'file', other: 'files' };
@@ -101,6 +105,52 @@ describe('словари', () => {
     for (const [key, value] of Object.entries(DICTIONARIES.en)) {
       if (cyrillicAllowedInEn.has(key)) continue;
       expect(cyrillic.test(value), key).toBe(false);
+    }
+  });
+
+  it('AUTO_EN: все строки компонентов переведены, без кириллицы и с теми же плейсхолдерами', () => {
+    const cyrillic = /[а-яА-ЯёЁ]/;
+    const entries = Object.entries(AUTO_EN);
+    expect(entries.length).toBeGreaterThanOrEqual(1000);
+    for (const [source, value] of entries) {
+      expect(typeof value, source).toBe('string');
+      expect(value.trim().length, source).toBeGreaterThan(0);
+      expect(cyrillic.test(value), `${source} → ${value}`).toBe(false);
+      const srcPh = [...new Set(source.match(/\{\d+\}/g) ?? [])].sort();
+      const dstPh = [...new Set(value.match(/\{\d+\}/g) ?? [])].sort();
+      expect(dstPh, `${source} → ${value}`).toEqual(srcPh);
+    }
+  });
+
+  it('псевдолокаль AUTO_EN не содержит кириллицы', () => {
+    const cyrillic = /[а-яА-ЯёЁ]/;
+    for (const [source, value] of Object.entries(AUTO_EN)) {
+      const pseudo = pseudoLocalize(value);
+      expect(pseudo.startsWith('⟦') && pseudo.endsWith('⟧'), source).toBe(true);
+      expect(cyrillic.test(pseudo), `${source} → ${pseudo}`).toBe(false);
+    }
+  });
+
+  it('tr переключает язык и псевдолокаль без кириллицы', () => {
+    const cyrillic = /[а-яА-ЯёЁ]/;
+    const prev = getRuntimeLocale();
+    try {
+      const sample = Object.keys(AUTO_EN).slice(0, 25);
+      setRuntimeLocale('en');
+      for (const source of sample) {
+        expect(tr(source)).toBe(AUTO_EN[source]);
+        expect(cyrillic.test(tr(source))).toBe(false);
+      }
+      setRuntimeLocale('ru');
+      for (const source of sample) expect(tr(source)).toBe(source);
+      setRuntimeLocale('x-pseudo');
+      for (const source of sample) {
+        const pseudo = tr(source);
+        expect(pseudo.startsWith('⟦') && pseudo.endsWith('⟧'), source).toBe(true);
+        expect(cyrillic.test(pseudo), `${source} → ${pseudo}`).toBe(false);
+      }
+    } finally {
+      setRuntimeLocale(prev);
     }
   });
 
@@ -737,10 +787,12 @@ describe('псевдолокаль', () => {
 
   it('псевдословарь покрывает все ключи и не содержит латиницы без диакритики', () => {
     const dict = pseudoDictionary('en');
+    const cyrillic = /[а-яА-ЯёЁ]/;
     expect(Object.keys(dict).sort()).toEqual(Object.keys(DICTIONARIES.en).sort());
     for (const [key, value] of Object.entries(dict)) {
       expect(value, key).not.toBe(DICTIONARIES.en[key]);
       expect(value.startsWith('⟦') && value.endsWith('⟧'), key).toBe(true);
+      expect(cyrillic.test(value), key).toBe(false);
     }
     expect(Object.keys(pseudoDictionary('de-DE')).sort()).toEqual(
       Object.keys(DICTIONARIES.ru).sort(),

@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
@@ -51,7 +52,7 @@ export function LockScreen({
   onReset,
   biometricAvailable = false,
   onBiometric,
-  title = 'itsnotes заблокирован',
+  title = tr("itsnotes заблокирован"),
 }: LockScreenProps): JSX.Element {
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +100,7 @@ export function LockScreen({
     if (busy || lockedOut || noPin) return;
     const value = normalizePinInput(pin);
     if (!value) {
-      setError('Введите PIN');
+      setError(tr("Введите PIN"));
       return;
     }
     setBusy(true);
@@ -114,22 +115,22 @@ export function LockScreen({
       }
       const retrySec = Math.max(1, Math.ceil(res.retryAfterMs / 1000));
       if (res.reason === 'locked-out') {
-        setError(`Слишком много попыток. Повторите через ${retrySec} с.`);
+        setError(tr("Слишком много попыток. Повторите через {0} с.", retrySec));
       } else if (res.reason === 'empty') {
-        setError('Введите PIN');
+        setError(tr("Введите PIN"));
       } else if (res.reason === 'no-pin') {
-        setError('PIN не задан — блокировка недоступна');
+        setError(tr("PIN не задан — блокировка недоступна"));
       } else if (res.reason === 'error') {
-        setError('Не удалось проверить PIN');
+        setError(tr("Не удалось проверить PIN"));
       } else if (res.retryAfterMs > 0) {
-        setError(`Неверный PIN. Слишком много попыток — повторите через ${retrySec} с.`);
+        setError(tr("Неверный PIN. Слишком много попыток — повторите через {0} с.", retrySec));
       } else if (res.attemptsLeft > 0) {
-        setError(`Неверный PIN. Осталось попыток: ${res.attemptsLeft}`);
+        setError(tr("Неверный PIN. Осталось попыток: {0}", res.attemptsLeft));
       } else {
-        setError('Неверный PIN');
+        setError(tr("Неверный PIN"));
       }
     } catch {
-      setError('Не удалось проверить PIN');
+      setError(tr("Не удалось проверить PIN"));
     } finally {
       setBusy(false);
     }
@@ -147,10 +148,10 @@ export function LockScreen({
         setPin('');
         onUnlocked?.({ panic: isPanicMode(next), state: next });
       } else {
-        setError('Биометрическая проверка не пройдена');
+        setError(tr("Биометрическая проверка не пройдена"));
       }
     } catch {
-      setError('Не удалось выполнить биометрическую проверку');
+      setError(tr("Не удалось выполнить биометрическую проверку"));
     } finally {
       setBusy(false);
     }
@@ -193,8 +194,8 @@ export function LockScreen({
 
         <p class="search__hint">
           {noPin
-            ? 'PIN не задан: разблокировка по PIN недоступна.'
-            : 'Введите PIN, чтобы открыть заметки.'}
+            ? tr("PIN не задан: разблокировка по PIN недоступна.")
+            : tr("Введите PIN, чтобы открыть заметки.")}
         </p>
 
         <label class="settings__field dialog__field">
@@ -226,14 +227,13 @@ export function LockScreen({
         <div id="lock-screen-status" role="status" aria-live="polite">
           {lockedOut ? (
             <p class="search__hint" role="alert" style={{ color: 'var(--hn-clay)' }}>
-              Слишком много попыток. Повторите через {lockedSeconds} с.
-            </p>
+              {tr("Слишком много попыток. Повторите через")} {lockedSeconds} {tr("с.")} </p>
           ) : error ? (
             <p class="dialog__message" role="alert" style={{ color: 'var(--hn-clay)', fontSize: '13px' }}>
               {error}
             </p>
           ) : left < maxAttempts && left > 0 ? (
-            <p class="search__hint">Осталось попыток: {left}</p>
+            <p class="search__hint">{tr("Осталось попыток:")} {left}</p>
           ) : null}
         </div>
 
@@ -243,7 +243,7 @@ export function LockScreen({
             class="btn btn--primary"
             disabled={busy || lockedOut || noPin || !pin}
           >
-            {busy ? 'Проверяю…' : 'Открыть'}
+            {busy ? tr("Проверяю…") : tr("Открыть")}
           </button>
           {biometricAvailable && onBiometric && (
             <button
@@ -252,8 +252,7 @@ export function LockScreen({
               disabled={busy || lockedOut}
               onClick={() => void runBiometric()}
             >
-              По биометрии
-            </button>
+              {tr("По биометрии")} </button>
           )}
         </div>
 
@@ -261,7 +260,7 @@ export function LockScreen({
           (confirmForgot ? (
             <div
               role="alertdialog"
-              aria-label="Сброс PIN"
+              aria-label={tr("Сброс PIN")}
               style={{
                 display: 'flex',
                 flexDirection: 'column',
@@ -271,9 +270,7 @@ export function LockScreen({
               }}
             >
               <p class="search__hint">
-                PIN восстановить нельзя — хранится только его хеш. Сброс удалит локальные данные
-                приложения на этом устройстве без возможности отмены.
-              </p>
+                {tr("PIN восстановить нельзя — хранится только его хеш. Сброс удалит локальные данные приложения на этом устройстве без возможности отмены.")} </p>
               <div class="settings__row dialog__actions">
                 <button
                   type="button"
@@ -283,11 +280,9 @@ export function LockScreen({
                     onReset();
                   }}
                 >
-                  Сбросить и выйти
-                </button>
+                  {tr("Сбросить и выйти")} </button>
                 <button type="button" class="btn" onClick={() => setConfirmForgot(false)}>
-                  Отмена
-                </button>
+                  {tr("Отмена")} </button>
               </div>
             </div>
           ) : (
@@ -297,8 +292,7 @@ export function LockScreen({
               style={{ alignSelf: 'center', fontSize: '12.5px' }}
               onClick={() => setConfirmForgot(true)}
             >
-              Забыли PIN?
-            </button>
+              {tr("Забыли PIN?")} </button>
           ))}
       </form>
     </div>

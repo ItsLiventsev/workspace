@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import type { Database } from '../core/db';
@@ -56,12 +57,12 @@ export interface DatabaseBlockProps {
 }
 
 const MONTHS = [
-  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  tr("Январь"), tr("Февраль"), tr("Март"), tr("Апрель"), tr("Май"), tr("Июнь"),
+  tr("Июль"), tr("Август"), tr("Сентябрь"), tr("Октябрь"), tr("Ноябрь"), tr("Декабрь"),
 ];
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const WEEKDAYS = [tr("Пн"), tr("Вт"), tr("Ср"), tr("Чт"), tr("Пт"), tr("Сб"), tr("Вс")];
 /** Подпись строки, у которой не заполнено свойство-заголовок. */
-const FALLBACK_TITLE = 'Без названия';
+const FALLBACK_TITLE = tr("Без названия");
 
 /** Колонка-заголовок записи для представления. */
 function titleColFor(model: Db2UiModel, view?: DbViewConfig | null): Db2Column | undefined {
@@ -225,7 +226,7 @@ function ValueInput({ col, value, label, onChange }: ValueInputProps): JSX.Eleme
         <MultiInput
           value={value}
           label={label}
-          placeholder="через запятую"
+          placeholder={tr("через запятую")}
           onCommit={onChange}
         />
       );
@@ -234,7 +235,7 @@ function ValueInput({ col, value, label, onChange }: ValueInputProps): JSX.Eleme
         <MultiInput
           value={value}
           label={label}
-          placeholder="файлы через запятую"
+          placeholder={tr("файлы через запятую")}
           onCommit={onChange}
         />
       );
@@ -299,7 +300,7 @@ function ValueInput({ col, value, label, onChange }: ValueInputProps): JSX.Eleme
           type="text"
           class="db__input"
           aria-label={label}
-          placeholder="id связанных записей"
+          placeholder={tr("id связанных записей")}
           value={text}
           onInput={(e) => onChange(e.currentTarget.value || null)}
         />
@@ -476,19 +477,19 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           <tr>
             {cols.map((col) => (
               <th key={col.id} scope="col">
-                <span class="db__th-name">{col.name || 'Свойство'}</span>
+                <span class="db__th-name">{col.name || tr("Свойство")}</span>
                 {model.columns.length > 1 && (
                   <button
                     type="button"
                     class="db__icon-btn db__th-del"
-                    title="Удалить свойство"
-                    aria-label={`Удалить свойство «${col.name}»`}
+                    title={tr("Удалить свойство")}
+                    aria-label={tr("Удалить свойство «{0}»", col.name)}
                     onClick={() => commit(removeColumn(model, col.id))}
                   >×</button>
                 )}
               </th>
             ))}
-            <th scope="col" class="db__th-actions" aria-label="Действия" />
+            <th scope="col" class="db__th-actions" aria-label={tr("Действия")} />
           </tr>
         </thead>
         <tbody>
@@ -511,15 +512,15 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                   <button
                     type="button"
                     class="db__icon-btn"
-                    title="Сохранить как шаблон записи"
-                    aria-label={`Сохранить запись «${rowLabel}» как шаблон`}
+                    title={tr("Сохранить как шаблон записи")}
+                    aria-label={tr("Сохранить запись «{0}» как шаблон", rowLabel)}
                     onClick={() => commit(templateFromRow(model, row.id, rowLabel))}
                   >☆</button>
                   <button
                     type="button"
                     class="db__del"
-                    title="Удалить запись"
-                    aria-label={`Удалить запись «${rowLabel}»`}
+                    title={tr("Удалить запись")}
+                    aria-label={tr("Удалить запись «{0}»", rowLabel)}
                     onClick={() => commit(deleteRow(model, row.id))}
                   >×</button>
                 </td>
@@ -530,8 +531,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <tr>
               <td class="db__empty" colSpan={totalCols}>
                 {view?.filter?.query?.trim() || (view?.filter?.conds?.length ?? 0) > 0
-                  ? 'Ничего не найдено'
-                  : 'Нет записей'}
+                  ? tr("Ничего не найдено")
+                  : tr("Нет записей")}
               </td>
             </tr>
           )}
@@ -571,7 +572,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             ))}
           </div>
         ))}
-        {groups.length === 0 && <div class="db__empty">Нет записей</div>}
+        {groups.length === 0 && <div class="db__empty">{tr("Нет записей")}</div>}
       </div>
     );
   };
@@ -589,7 +590,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           </div>
         );
       })}
-      {rows.length === 0 && <div class="db__empty">Нет записей</div>}
+      {rows.length === 0 && <div class="db__empty">{tr("Нет записей")}</div>}
     </div>
   );
 
@@ -598,7 +599,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
       {rows.map((row) => (
         <DbCard key={row.id} model={model} view={activeView} row={row} summaryOnly={false} />
       ))}
-      {rows.length === 0 && <div class="db__empty">Нет записей</div>}
+      {rows.length === 0 && <div class="db__empty">{tr("Нет записей")}</div>}
     </div>
   );
 
@@ -620,18 +621,18 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <button
               type="button"
               class="db__nav"
-              aria-label="Предыдущий месяц"
+              aria-label={tr("Предыдущий месяц")}
               onClick={() => shiftMonth(-1)}
             >‹</button>
             <button
               type="button"
               class="db__nav"
-              aria-label="Следующий месяц"
+              aria-label={tr("Следующий месяц")}
               onClick={() => shiftMonth(1)}
             >›</button>
           </div>
         </div>
-        {!dateCol && <div class="db__hint">В базе нет свойства с датой</div>}
+        {!dateCol && <div class="db__hint">{tr("В базе нет свойства с датой")}</div>}
         <div class="db__cal-weekdays">
           {WEEKDAYS.map((day) => <div key={day} class="db__cal-wd">{day}</div>)}
         </div>
@@ -669,7 +670,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
 
     return (
       <div class="db__chart-wrap">
-        <svg viewBox="0 0 320 160" class="db__chart" role="img" aria-label="Диаграмма по группам">
+        <svg viewBox="0 0 320 160" class="db__chart" role="img" aria-label={tr("Диаграмма по группам")}>
           <line
             x1={padX}
             y1={height - padBottom}
@@ -711,7 +712,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             );
           })}
           {groups.length === 0 && (
-            <text x={160} y={80} text-anchor="middle" class="db__chart-label">Нет данных</text>
+            <text x={160} y={80} text-anchor="middle" class="db__chart-label">{tr("Нет данных")}</text>
           )}
         </svg>
       </div>
@@ -744,7 +745,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             </div>
           </article>
         ))}
-        {items.length === 0 && <div class="db__empty">Нет записей</div>}
+        {items.length === 0 && <div class="db__empty">{tr("Нет записей")}</div>}
       </div>
     );
   };
@@ -776,7 +777,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
       }
     }
     if (missing.length > 0) {
-      setFormError(`Заполните обязательные поля: ${missing.join(', ')}`);
+      setFormError(tr("Заполните обязательные поля: {0}", missing.join(', ')));
       return;
     }
     const saved = saveRowValues(
@@ -793,11 +794,11 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
   const renderForm = (): JSX.Element => (
     <div class="db__form">
       <div class="db__field">
-        <label class="db__field-label" for="db2ui-form-record">Запись</label>
+        <label class="db__field-label" for="db2ui-form-record">{tr("Запись")}</label>
         <select
           id="db2ui-form-record"
           class="db__input db__select"
-          aria-label="Запись для формы"
+          aria-label={tr("Запись для формы")}
           value={formRowId}
           onChange={(e) => {
             setFormRowId(e.currentTarget.value);
@@ -805,7 +806,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             setFormError('');
           }}
         >
-          <option value="__new">— новая запись —</option>
+          <option value="__new">{tr("— новая запись —")}</option>
           {model.rows.map((row) => (
             <option key={row.id} value={row.id}>
               {cellTitle(model, activeView, row)}
@@ -833,11 +834,11 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           </div>
         );
       })}
-      {formFields.length === 0 && <div class="db__hint">В базе нет свойств</div>}
+      {formFields.length === 0 && <div class="db__hint">{tr("В базе нет свойств")}</div>}
       {formError && <div class="db__form-error">{formError}</div>}
       <div class="db__form-actions">
         <button type="button" class="db__btn" onClick={saveForm}>
-          {selectedFormRow ? 'Сохранить запись' : 'Создать запись'}
+          {selectedFormRow ? tr("Сохранить запись") : tr("Создать запись")}
         </button>
       </div>
     </div>
@@ -922,13 +923,13 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
 
     return (
       <div class="db__panel db__view-panel">
-        <div class="db__panel-title">Настройки представления</div>
+        <div class="db__panel-title">{tr("Настройки представления")}</div>
         <div class="db__panel-row">
-          <label class="db__field-label">Название</label>
+          <label class="db__field-label">{tr("Название")}</label>
           <input
             type="text"
             class="db__input"
-            aria-label="Название представления"
+            aria-label={tr("Название представления")}
             value={v.name}
             onInput={(e) => update({ name: e.currentTarget.value })}
           />
@@ -936,17 +937,17 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <button
               type="button"
               class="db__btn"
-              title="Удалить представление"
+              title={tr("Удалить представление")}
               onClick={() => commit(removeViewFromModel(model, v.id))}
-            >Удалить вид</button>
+            >{tr("Удалить вид")}</button>
           )}
         </div>
         {showGroup && (
           <div class="db__panel-row">
-            <label class="db__field-label">Группировка</label>
+            <label class="db__field-label">{tr("Группировка")}</label>
             <select
               class="db__input db__select"
-              aria-label="Группировка"
+              aria-label={tr("Группировка")}
               value={v.groupBy ?? ''}
               onChange={(e) => update({ groupBy: e.currentTarget.value || undefined })}
             >
@@ -959,10 +960,10 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         )}
         {showDate && (
           <div class="db__panel-row">
-            <label class="db__field-label">Свойство-дата</label>
+            <label class="db__field-label">{tr("Свойство-дата")}</label>
             <select
               class="db__input db__select"
-              aria-label="Свойство-дата"
+              aria-label={tr("Свойство-дата")}
               value={v.dateProp ?? ''}
               onChange={(e) => update({ dateProp: e.currentTarget.value || undefined })}
             >
@@ -975,10 +976,10 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         )}
         {showTitle && (
           <div class="db__panel-row">
-            <label class="db__field-label">Свойство-заголовок</label>
+            <label class="db__field-label">{tr("Свойство-заголовок")}</label>
             <select
               class="db__input db__select"
-              aria-label="Свойство-заголовок"
+              aria-label={tr("Свойство-заголовок")}
               value={v.titleProp ?? ''}
               onChange={(e) => update({ titleProp: e.currentTarget.value || undefined })}
             >
@@ -990,21 +991,21 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           </div>
         )}
 
-        <div class="db__panel-title">Фильтр</div>
+        <div class="db__panel-title">{tr("Фильтр")}</div>
         {conds.length > 1 && (
           <div class="db__panel-row">
-            <label class="db__field-label">Условия</label>
+            <label class="db__field-label">{tr("Условия")}</label>
             <select
               class="db__input db__select"
-              aria-label="Режим условий"
+              aria-label={tr("Режим условий")}
               value={filter.mode ?? 'and'}
               onChange={(e) => {
                 const mode = e.currentTarget.value === 'or' ? 'or' : 'and';
                 updateFilter({ ...filter, mode });
               }}
             >
-              <option value="and">И (все)</option>
-              <option value="or">ИЛИ (любое)</option>
+              <option value="and">{tr("И (все)")}</option>
+              <option value="or">{tr("ИЛИ (любое)")}</option>
             </select>
           </div>
         )}
@@ -1012,7 +1013,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           <div key={`cond-${index}`} class="db__panel-row">
             <select
               class="db__input db__select"
-              aria-label="Колонка условия"
+              aria-label={tr("Колонка условия")}
               value={cond.col}
               onChange={(e) => {
                 const next = conds.slice();
@@ -1026,7 +1027,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             </select>
             <select
               class="db__input db__select"
-              aria-label="Оператор условия"
+              aria-label={tr("Оператор условия")}
               value={cond.op}
               onChange={(e) => {
                 const next = conds.slice();
@@ -1042,8 +1043,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               <input
                 type="text"
                 class="db__input"
-                aria-label="Значение условия"
-                placeholder="значение"
+                aria-label={tr("Значение условия")}
+                placeholder={tr("значение")}
                 value={cond.value ?? ''}
                 onInput={(e) => {
                   const next = conds.slice();
@@ -1055,8 +1056,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <button
               type="button"
               class="db__del"
-              title="Удалить условие"
-              aria-label="Удалить условие"
+              title={tr("Удалить условие")}
+              aria-label={tr("Удалить условие")}
               onClick={() => setConds(conds.filter((_, i) => i !== index))}
             >×</button>
           </div>
@@ -1072,15 +1073,15 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 { col: model.columns[0]?.id ?? '', op: 'contains', value: '' },
               ])
             }
-          >+ Условие</button>
+          >{tr("+ Условие")}</button>
         </div>
 
-        <div class="db__panel-title">Сортировка</div>
+        <div class="db__panel-title">{tr("Сортировка")}</div>
         {sorts.map((sort, index) => (
           <div key={`sort-${index}`} class="db__panel-row">
             <select
               class="db__input db__select"
-              aria-label="Колонка сортировки"
+              aria-label={tr("Колонка сортировки")}
               value={sort.col}
               onChange={(e) => {
                 const next = sorts.slice();
@@ -1094,7 +1095,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             </select>
             <select
               class="db__input db__select"
-              aria-label="Направление сортировки"
+              aria-label={tr("Направление сортировки")}
               value={sort.dir}
               onChange={(e) => {
                 const next = sorts.slice();
@@ -1105,14 +1106,14 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 setSorts(next);
               }}
             >
-              <option value="asc">По возрастанию</option>
-              <option value="desc">По убыванию</option>
+              <option value="asc">{tr("По возрастанию")}</option>
+              <option value="desc">{tr("По убыванию")}</option>
             </select>
             <button
               type="button"
               class="db__del"
-              title="Удалить сортировку"
-              aria-label="Удалить сортировку"
+              title={tr("Удалить сортировку")}
+              aria-label={tr("Удалить сортировку")}
               onClick={() => setSorts(sorts.filter((_, i) => i !== index))}
             >×</button>
           </div>
@@ -1128,10 +1129,10 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 { col: model.columns[0]?.id ?? '', dir: 'asc' },
               ])
             }
-          >+ Сортировка</button>
+          >{tr("+ Сортировка")}</button>
         </div>
 
-        <div class="db__panel-title">Скрытые колонки</div>
+        <div class="db__panel-title">{tr("Скрытые колонки")}</div>
         <div class="db__panel-row db__panel-wrap">
           {model.columns.map((col) => (
             <label key={col.id} class="db__check-inline">
@@ -1150,13 +1151,13 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           ))}
         </div>
 
-        <div class="db__panel-title">Статистика по колонкам</div>
+        <div class="db__panel-title">{tr("Статистика по колонкам")}</div>
         {model.columns.map((col) => (
           <div key={`stat-${col.id}`} class="db__panel-row">
             <label class="db__field-label">{col.name || col.id}</label>
             <select
               class="db__input db__select"
-              aria-label={`Статистика: ${col.name || col.id}`}
+              aria-label={tr("Статистика: {0}", col.name || col.id)}
               value={statistics[col.id] ?? ''}
               onChange={(e) => setStat(col.id, e.currentTarget.value)}
             >
@@ -1172,19 +1173,19 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
 
   const renderPropsPanel = (): JSX.Element => (
     <div class="db__panel db__props-panel">
-      <div class="db__panel-title">Свойства базы</div>
+      <div class="db__panel-title">{tr("Свойства базы")}</div>
       {model.columns.map((col) => (
         <div key={col.id} class="db__panel-row db__prop-row">
           <input
             type="text"
             class="db__input"
-            aria-label="Название свойства"
+            aria-label={tr("Название свойства")}
             value={col.name}
             onInput={(e) => commit(updateColumn(model, col.id, { name: e.currentTarget.value }))}
           />
           <select
             class="db__input db__select"
-            aria-label="Тип свойства"
+            aria-label={tr("Тип свойства")}
             value={col.type}
             onChange={(e) =>
               commit(updateColumn(model, col.id, { type: e.currentTarget.value as Db2PropType }))
@@ -1197,8 +1198,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           <button
             type="button"
             class="db__del"
-            title="Удалить свойство"
-            aria-label={`Удалить свойство «${col.name}»`}
+            title={tr("Удалить свойство")}
+            aria-label={tr("Удалить свойство «{0}»", col.name)}
             onClick={() => commit(removeColumn(model, col.id))}
           >×</button>
 
@@ -1206,8 +1207,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <input
               type="text"
               class="db__input"
-              aria-label="Варианты выбора"
-              placeholder="Варианты через запятую"
+              aria-label={tr("Варианты выбора")}
+              placeholder={tr("Варианты через запятую")}
               value={(col.options ?? []).join(', ')}
               onInput={(e) =>
                 commit(
@@ -1222,8 +1223,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <input
               type="text"
               class="db__input"
-              aria-label="Формула"
-              placeholder="например: note.price * note.qty"
+              aria-label={tr("Формула")}
+              placeholder={tr("например: note.price * note.qty")}
               value={col.formula ?? ''}
               onInput={(e) =>
                 commit(updateColumn(model, col.id, { formula: e.currentTarget.value }))
@@ -1235,8 +1236,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               <input
                 type="text"
                 class="db__input"
-                aria-label="Связанная база"
-                placeholder="Связанная база"
+                aria-label={tr("Связанная база")}
+                placeholder={tr("Связанная база")}
                 value={col.relatedBase ?? ''}
                 onInput={(e) =>
                   commit(
@@ -1249,8 +1250,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               <input
                 type="text"
                 class="db__input"
-                aria-label="Поле связанной записи"
-                placeholder="Поле связи (по умолчанию id)"
+                aria-label={tr("Поле связанной записи")}
+                placeholder={tr("Поле связи (по умолчанию id)")}
                 value={col.relatedField ?? ''}
                 onInput={(e) =>
                   commit(
@@ -1266,7 +1267,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             <>
               <select
                 class="db__input db__select"
-                aria-label="Колонка-связь"
+                aria-label={tr("Колонка-связь")}
                 value={col.relationColumn ?? ''}
                 onChange={(e) =>
                   commit(
@@ -1276,7 +1277,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                   )
                 }
               >
-                <option value="">— колонка-связь —</option>
+                <option value="">{tr("— колонка-связь —")}</option>
                 {model.columns
                   .filter((item) => item.id !== col.id)
                   .map((item) => (
@@ -1286,8 +1287,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               <input
                 type="text"
                 class="db__input"
-                aria-label="Целевое поле"
-                placeholder="Целевое поле (id или имя)"
+                aria-label={tr("Целевое поле")}
+                placeholder={tr("Целевое поле (id или имя)")}
                 value={col.targetField ?? ''}
                 onInput={(e) =>
                   commit(
@@ -1299,7 +1300,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               />
               <select
                 class="db__input db__select"
-                aria-label="Агрегат"
+                aria-label={tr("Агрегат")}
                 value={col.aggregate ?? 'first'}
                 onChange={(e) =>
                   commit(
@@ -1309,10 +1310,10 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                   )
                 }
               >
-                <option value="first">Первое</option>
-                <option value="sum">Сумма</option>
-                <option value="count">Количество</option>
-                <option value="list">Список</option>
+                <option value="first">{tr("Первое")}</option>
+                <option value="sum">{tr("Сумма")}</option>
+                <option value="count">{tr("Количество")}</option>
+                <option value="list">{tr("Список")}</option>
               </select>
             </>
           )}
@@ -1321,8 +1322,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               <input
                 type="number"
                 class="db__input"
-                aria-label="Максимум шкалы"
-                placeholder={col.type === 'rating' ? 'Максимум (5)' : 'Максимум (100)'}
+                aria-label={tr("Максимум шкалы")}
+                placeholder={col.type === 'rating' ? tr("Максимум (5)") : tr("Максимум (100)")}
                 value={col.max ?? ''}
                 onInput={(e) => {
                   const raw = e.currentTarget.value;
@@ -1338,8 +1339,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 <input
                   type="number"
                   class="db__input"
-                  aria-label="Шаг рейтинга"
-                  placeholder="Шаг (0.5)"
+                  aria-label={tr("Шаг рейтинга")}
+                  placeholder={tr("Шаг (0.5)")}
                   min="0.1"
                   step="0.5"
                   value={col.step ?? ''}
@@ -1368,13 +1369,12 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 )
               }
             />
-            обязательное
-          </label>
+            {tr("обязательное")} </label>
           <input
             type="text"
             class="db__input"
-            aria-label="Описание свойства"
-            placeholder="Описание (для формы)"
+            aria-label={tr("Описание свойства")}
+            placeholder={tr("Описание (для формы)")}
             value={col.description ?? ''}
             onInput={(e) =>
               commit(
@@ -1386,7 +1386,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           />
         </div>
       ))}
-      {model.columns.length === 0 && <div class="db__hint">В базе нет свойств</div>}
+      {model.columns.length === 0 && <div class="db__hint">{tr("В базе нет свойств")}</div>}
     </div>
   );
 
@@ -1400,12 +1400,12 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         <input
           type="text"
           class="db__name"
-          aria-label="Название базы"
-          placeholder="Название базы"
+          aria-label={tr("Название базы")}
+          placeholder={tr("Название базы")}
           value={model.name}
           onInput={(e) => commit(updateModelName(model, e.currentTarget.value))}
         />
-        <div class="db__tabs" role="tablist" aria-label="Представления">
+        <div class="db__tabs" role="tablist" aria-label={tr("Представления")}>
           {model.views.map((item) => {
             const typeLabel = DB2_VIEW_LABELS[item.type] ?? item.type;
             const name = item.name.trim();
@@ -1426,7 +1426,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         <div class="db__view-add">
           <select
             class="db__input db__select db__new-view-type"
-            aria-label="Тип нового представления"
+            aria-label={tr("Тип нового представления")}
             value={newViewType}
             onChange={(e) => setNewViewType(e.currentTarget.value as Db2ViewType)}
           >
@@ -1437,9 +1437,9 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           <button
             type="button"
             class="db__btn db__btn-sm"
-            title="Добавить представление"
+            title={tr("Добавить представление")}
             onClick={() => commit(addView(model, newViewType))}
-          >+ Вид</button>
+          >{tr("+ Вид")}</button>
         </div>
       </div>
 
@@ -1447,8 +1447,8 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         <input
           type="search"
           class="db__search"
-          aria-label="Фильтр записей"
-          placeholder="Фильтр записей…"
+          aria-label={tr("Фильтр записей")}
+          placeholder={tr("Фильтр записей…")}
           value={view?.filter?.query ?? ''}
           onInput={(e) => {
             if (view) commit(updateViewFilterQuery(model, view.id, e.currentTarget.value));
@@ -1457,7 +1457,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
         <span class="db__toolbar-group">
           <select
             class="db__input db__select db__new-prop-type"
-            aria-label="Тип нового свойства"
+            aria-label={tr("Тип нового свойства")}
             value={newPropType}
             onChange={(e) => setNewPropType(e.currentTarget.value as Db2PropType)}
           >
@@ -1469,7 +1469,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             type="button"
             class="db__btn"
             onClick={() => commit(addColumn(model, newPropType))}
-          >+ Свойство</button>
+          >{tr("+ Свойство")}</button>
         </span>
         <span class="db__toolbar-group">
           <button
@@ -1477,23 +1477,23 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             class={panel === 'view' ? 'db__btn is-active' : 'db__btn'}
             aria-pressed={panel === 'view'}
             onClick={() => setPanel(panel === 'view' ? 'none' : 'view')}
-          >⚙ Вид</button>
+          >{tr("⚙ Вид")}</button>
           <button
             type="button"
             class={panel === 'props' ? 'db__btn is-active' : 'db__btn'}
             aria-pressed={panel === 'props'}
             onClick={() => setPanel(panel === 'props' ? 'none' : 'props')}
-          >⚙ Свойства</button>
+          >{tr("⚙ Свойства")}</button>
           <button
             type="button"
             class="db__btn"
-            title="Экспорт текущего представления в CSV"
+            title={tr("Экспорт текущего представления в CSV")}
             onClick={downloadCsv}
           >CSV ↓</button>
           <button
             type="button"
             class="db__btn"
-            title="Импорт CSV"
+            title={tr("Импорт CSV")}
             onClick={() => setCsvOpen(!csvOpen)}
           >CSV ↑</button>
           <input
@@ -1501,7 +1501,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
             type="file"
             accept=".csv,text/csv"
             class="db__file-input"
-            aria-label="Файл CSV"
+            aria-label={tr("Файл CSV")}
             onChange={onCsvFile}
           />
         </span>
@@ -1509,12 +1509,12 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
 
       {csvOpen && (
         <div class="db__panel db__csv-panel">
-          <div class="db__panel-title">Импорт CSV</div>
+          <div class="db__panel-title">{tr("Импорт CSV")}</div>
           <textarea
             class="db__input db__csv-text"
-            aria-label="CSV-текст"
+            aria-label={tr("CSV-текст")}
             rows={4}
-            placeholder="Вставьте CSV-текст (первая строка — заголовки)…"
+            placeholder={tr("Вставьте CSV-текст (первая строка — заголовки)…")}
             value={csvText}
             onInput={(e) => setCsvText(e.currentTarget.value)}
           />
@@ -1528,13 +1528,13 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 setCsvText('');
                 setCsvOpen(false);
               }}
-            >Импортировать</button>
+            >{tr("Импортировать")}</button>
             <button
               type="button"
               class="db__btn"
               onClick={() => fileInputRef.current?.click()}
-            >Файл…</button>
-            <button type="button" class="db__btn" onClick={() => setCsvOpen(false)}>Закрыть</button>
+            >{tr("Файл…")}</button>
+            <button type="button" class="db__btn" onClick={() => setCsvOpen(false)}>{tr("Закрыть")}</button>
           </div>
         </div>
       )}
@@ -1549,16 +1549,16 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           type="button"
           class="db__btn db__add-row"
           onClick={() => commit(addRow(model))}
-        >+ Запись</button>
+        >{tr("+ Запись")}</button>
         {model.templates.length > 0 && (
           <span class="db__templates">
             <select
               class="db__input db__select"
-              aria-label="Шаблон записи"
+              aria-label={tr("Шаблон записи")}
               value={activeTemplateId}
               onChange={(e) => setTemplateId(e.currentTarget.value)}
             >
-              <option value="">Шаблон…</option>
+              <option value="">{tr("Шаблон…")}</option>
               {model.templates.map((tpl) => (
                 <option key={tpl.id} value={tpl.id}>{tpl.name}</option>
               ))}
@@ -1571,13 +1571,13 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 const tpl = model.templates.find((item) => item.id === activeTemplateId);
                 if (tpl) commit(addRow(model, tpl));
               }}
-            >+ Из шаблона</button>
+            >{tr("+ Из шаблона")}</button>
             {activeTemplateId !== '' && (
               <button
                 type="button"
                 class="db__del"
-                title="Удалить шаблон"
-                aria-label="Удалить шаблон"
+                title={tr("Удалить шаблон")}
+                aria-label={tr("Удалить шаблон")}
                 onClick={() => {
                   commit(removeTemplate(model, activeTemplateId));
                   setTemplateId('');

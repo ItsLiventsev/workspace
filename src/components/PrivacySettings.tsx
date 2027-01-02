@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import {
@@ -42,12 +43,12 @@ export interface PrivacySettingsProps {
 }
 
 const TIMEOUT_OPTIONS: { value: number; label: string }[] = [
-  { value: 60_000, label: '1 минута' },
-  { value: 5 * 60_000, label: '5 минут' },
-  { value: 15 * 60_000, label: '15 минут' },
-  { value: 30 * 60_000, label: '30 минут' },
-  { value: 60 * 60_000, label: '1 час' },
-  { value: 4 * 60 * 60_000, label: '4 часа' },
+  { value: 60_000, label: tr("1 минута") },
+  { value: 5 * 60_000, label: tr("5 минут") },
+  { value: 15 * 60_000, label: tr("15 минут") },
+  { value: 30 * 60_000, label: tr("30 минут") },
+  { value: 60 * 60_000, label: tr("1 час") },
+  { value: 4 * 60 * 60_000, label: tr("4 часа") },
 ];
 
 function errorText(e: unknown): string {
@@ -101,7 +102,7 @@ export function PrivacySettings({
       return;
     }
     if (pin !== pin2) {
-      setPinErr('PIN-коды не совпадают');
+      setPinErr(tr("PIN-коды не совпадают"));
       setPinMsg(null);
       return;
     }
@@ -112,12 +113,12 @@ export function PrivacySettings({
     try {
       const r = await onPinChange(pin);
       if (r === false) {
-        setPinErr('Не удалось сохранить PIN');
+        setPinErr(tr("Не удалось сохранить PIN"));
         return;
       }
       setPin('');
       setPin2('');
-      setPinMsg(wasSet ? 'PIN обновлён' : 'PIN задан');
+      setPinMsg(wasSet ? tr("PIN обновлён") : tr("PIN задан"));
     } catch (e) {
       setPinErr(errorText(e));
     } finally {
@@ -130,14 +131,14 @@ export function PrivacySettings({
     setPin('');
     setPin2('');
     setPinErr(null);
-    setPinMsg('PIN удалён');
+    setPinMsg(tr("PIN удалён"));
     onPinClear();
   };
 
   const savePanicPin = async () => {
     if (!onPanicPinChange || panicBusy) return;
     if (!panicPin) {
-      setPanicErr('Введите тревожный PIN');
+      setPanicErr(tr("Введите тревожный PIN"));
       setPanicMsg(null);
       return;
     }
@@ -148,7 +149,7 @@ export function PrivacySettings({
       return;
     }
     if (panicPin !== panicPin2) {
-      setPanicErr('PIN-коды не совпадают');
+      setPanicErr(tr("PIN-коды не совпадают"));
       setPanicMsg(null);
       return;
     }
@@ -158,12 +159,12 @@ export function PrivacySettings({
     try {
       const r = await onPanicPinChange(panicPin);
       if (r === false) {
-        setPanicErr('Не удалось сохранить тревожный PIN');
+        setPanicErr(tr("Не удалось сохранить тревожный PIN"));
         return;
       }
       setPanicPin('');
       setPanicPin2('');
-      setPanicMsg('Тревожный PIN сохранён');
+      setPanicMsg(tr("Тревожный PIN сохранён"));
     } catch (e) {
       setPanicErr(errorText(e));
     } finally {
@@ -179,12 +180,12 @@ export function PrivacySettings({
     try {
       const r = await onPanicPinChange('');
       if (r === false) {
-        setPanicErr('Не удалось убрать тревожный PIN');
+        setPanicErr(tr("Не удалось убрать тревожный PIN"));
         return;
       }
       setPanicPin('');
       setPanicPin2('');
-      setPanicMsg('Тревожный PIN убран');
+      setPanicMsg(tr("Тревожный PIN убран"));
     } catch (e) {
       setPanicErr(errorText(e));
     } finally {
@@ -195,12 +196,12 @@ export function PrivacySettings({
   const runBackup = async () => {
     if (!onEncryptedBackup || backupBusy) return;
     if (!backupPass) {
-      setBackupErr('Введите пароль архива');
+      setBackupErr(tr("Введите пароль архива"));
       setBackupMsg(null);
       return;
     }
     if (backupPass.length < 8) {
-      setBackupErr('Пароль архива — не короче 8 символов');
+      setBackupErr(tr("Пароль архива — не короче 8 символов"));
       setBackupMsg(null);
       return;
     }
@@ -210,7 +211,7 @@ export function PrivacySettings({
     try {
       const r = await onEncryptedBackup(backupPass);
       setBackupPass('');
-      setBackupMsg(typeof r === 'string' && r.trim() ? r : 'Шифрованный бэкап готов');
+      setBackupMsg(typeof r === 'string' && r.trim() ? r : tr("Шифрованный бэкап готов"));
     } catch (e) {
       setBackupErr(errorText(e));
     } finally {
@@ -226,15 +227,15 @@ export function PrivacySettings({
           value: config.timeoutMs,
           label:
             config.timeoutMs < 60_000
-              ? `${Math.round(config.timeoutMs / 1000)} с`
-              : `${Math.round(config.timeoutMs / 60_000)} мин`,
+              ? tr("{0} с", Math.round(config.timeoutMs / 1000))
+              : tr("{0} мин", Math.round(config.timeoutMs / 60_000)),
         },
       ];
 
   return (
     <>
       <div class="settings__group">
-        <div class="settings__label">Блокировка приложения</div>
+        <div class="settings__label">{tr("Блокировка приложения")}</div>
         <label class="settings__radio">
           <input
             type="checkbox"
@@ -242,20 +243,16 @@ export function PrivacySettings({
             disabled={!onEnabledChange}
             onChange={(e) => onEnabledChange?.(e.currentTarget.checked)}
           />
-          Блокировать приложение PIN-кодом
-        </label>
+          {tr("Блокировать приложение PIN-кодом")} </label>
         <p class="search__hint">
-          При запуске и после периода бездействия приложение просит PIN. Хранится только PBKDF2-хеш
-          PIN, сам PIN не сохраняется.
-        </p>
+          {tr("При запуске и после периода бездействия приложение просит PIN. Хранится только PBKDF2-хеш PIN, сам PIN не сохраняется.")} </p>
         {config.enabled && !pinSet && (
           <p class="search__hint" style={{ color: 'var(--hn-clay)' }}>
-            PIN ещё не задан — блокировка не сработает, пока вы не зададите PIN ниже.
-          </p>
+            {tr("PIN ещё не задан — блокировка не сработает, пока вы не зададите PIN ниже.")} </p>
         )}
 
         <label class="settings__field">
-          <span>Автоблокировка после бездействия</span>
+          <span>{tr("Автоблокировка после бездействия")}</span>
           <select
             value={String(config.timeoutMs)}
             disabled={!onTimeoutChange}
@@ -273,7 +270,7 @@ export function PrivacySettings({
         </label>
 
         <label class="settings__field">
-          <span>Попыток до задержки (1–{MAX_MAX_ATTEMPTS})</span>
+          <span>{tr("Попыток до задержки (1–")}{MAX_MAX_ATTEMPTS})</span>
           <input
             type="number"
             min={MIN_MAX_ATTEMPTS}
@@ -297,9 +294,9 @@ export function PrivacySettings({
             marginTop: '2px',
           }}
         >
-          <div class="settings__label">{pinSet ? 'Сменить PIN' : 'Задать PIN'}</div>
+          <div class="settings__label">{pinSet ? tr("Сменить PIN") : tr("Задать PIN")}</div>
           <label class="settings__field">
-            <span>Новый PIN (4–12 цифр)</span>
+            <span>{tr("Новый PIN (4–12 цифр)")}</span>
             <input
               type="password"
               inputMode="numeric"
@@ -316,7 +313,7 @@ export function PrivacySettings({
             />
           </label>
           <label class="settings__field">
-            <span>Повторите PIN</span>
+            <span>{tr("Повторите PIN")}</span>
             <input
               type="password"
               inputMode="numeric"
@@ -338,12 +335,11 @@ export function PrivacySettings({
               disabled={pinBusy || !onPinChange || !pin || !pin2}
               onClick={() => void savePin()}
             >
-              {pinBusy ? 'Сохраняю…' : pinSet ? 'Сменить PIN' : 'Задать PIN'}
+              {pinBusy ? tr("Сохраняю…") : pinSet ? tr("Сменить PIN") : tr("Задать PIN")}
             </button>
             {pinSet && onPinClear && (
               <button type="button" class="btn" disabled={pinBusy} onClick={clearPin}>
-                Убрать PIN
-              </button>
+                {tr("Убрать PIN")} </button>
             )}
           </div>
           {pinErr && (
@@ -360,11 +356,11 @@ export function PrivacySettings({
       </div>
 
       <div class="settings__group">
-        <div class="settings__label">WebAuthn / биометрия</div>
+        <div class="settings__label">{tr("WebAuthn / биометрия")}</div>
         <p class="search__hint">
           {webAuthn
-            ? 'WebAuthn на этом устройстве доступен: можно разрешить вход по биометрии или PIN устройства.'
-            : 'WebAuthn на этом устройстве недоступен — остаётся вход по PIN.'}
+            ? tr("WebAuthn на этом устройстве доступен: можно разрешить вход по биометрии или PIN устройства.")
+            : tr("WebAuthn на этом устройстве недоступен — остаётся вход по PIN.")}
         </p>
         <label class="settings__radio">
           <input
@@ -373,23 +369,20 @@ export function PrivacySettings({
             disabled={!webAuthn || !config.enabled || !onBiometricChange}
             onChange={(e) => onBiometricChange?.(e.currentTarget.checked)}
           />
-          Разрешить биометрическую разблокировку
-        </label>
+          {tr("Разрешить биометрическую разблокировку")} </label>
       </div>
 
       <div class="settings__group">
-        <div class="settings__label">Тревожный PIN</div>
+        <div class="settings__label">{tr("Тревожный PIN")}</div>
         <p class="search__hint">
-          Введённый на экране блокировки тревожный PIN открывает приложение в режиме маскировки: тексты
-          заметок, заголовки, теги, свойства и комментарии скрываются. PIN должен отличаться от основного.
-        </p>
+          {tr("Введённый на экране блокировки тревожный PIN открывает приложение в режиме маскировки: тексты заметок, заголовки, теги, свойства и комментарии скрываются. PIN должен отличаться от основного.")} </p>
         {panicSet ? (
-          <span class="settings__check">Тревожный PIN задан.</span>
+          <span class="settings__check">{tr("Тревожный PIN задан.")}</span>
         ) : (
-          <span class="settings__check">Тревожный PIN не задан.</span>
+          <span class="settings__check">{tr("Тревожный PIN не задан.")}</span>
         )}
         <label class="settings__field">
-          <span>{panicSet ? 'Новый тревожный PIN' : 'Тревожный PIN (4–12 цифр)'}</span>
+          <span>{panicSet ? tr("Новый тревожный PIN") : tr("Тревожный PIN (4–12 цифр)")}</span>
           <input
             type="password"
             inputMode="numeric"
@@ -406,7 +399,7 @@ export function PrivacySettings({
           />
         </label>
         <label class="settings__field">
-          <span>Повторите тревожный PIN</span>
+          <span>{tr("Повторите тревожный PIN")}</span>
           <input
             type="password"
             inputMode="numeric"
@@ -428,7 +421,7 @@ export function PrivacySettings({
             disabled={panicBusy || !onPanicPinChange || !panicPin || !panicPin2}
             onClick={() => void savePanicPin()}
           >
-            {panicBusy ? 'Сохраняю…' : panicSet ? 'Сменить тревожный PIN' : 'Сохранить тревожный PIN'}
+            {panicBusy ? tr("Сохраняю…") : panicSet ? tr("Сменить тревожный PIN") : tr("Сохранить тревожный PIN")}
           </button>
           {panicSet && (
             <button
@@ -437,8 +430,7 @@ export function PrivacySettings({
               disabled={panicBusy || !onPanicPinChange}
               onClick={() => void clearPanicPin()}
             >
-              Убрать тревожный PIN
-            </button>
+              {tr("Убрать тревожный PIN")} </button>
           )}
         </div>
         {panicErr && (
@@ -454,17 +446,15 @@ export function PrivacySettings({
       </div>
 
       <div class="settings__group">
-        <div class="settings__label">Шифрованный бэкап</div>
+        <div class="settings__label">{tr("Шифрованный бэкап")}</div>
         <p class="search__hint">
-          Все файлы vault шифруются в один конверт (PBKDF2 + AES-GCM). Без парольной фразы восстановить
-          архив нельзя.
-        </p>
+          {tr("Все файлы vault шифруются в один конверт (PBKDF2 + AES-GCM). Без парольной фразы восстановить архив нельзя.")} </p>
         <label class="settings__field">
-          <span>Пароль архива</span>
+          <span>{tr("Пароль архива")}</span>
           <input
             type="password"
             autoComplete="new-password"
-            placeholder="не короче 8 символов"
+            placeholder={tr("не короче 8 символов")}
             value={backupPass}
             disabled={backupBusy || !onEncryptedBackup}
             onInput={(e) => {
@@ -481,7 +471,7 @@ export function PrivacySettings({
             disabled={backupBusy || !onEncryptedBackup || !backupPass}
             onClick={() => void runBackup()}
           >
-            {backupBusy ? 'Шифрую…' : 'Создать шифрованный бэкап'}
+            {backupBusy ? tr("Шифрую…") : tr("Создать шифрованный бэкап")}
           </button>
         </div>
         {backupErr && (

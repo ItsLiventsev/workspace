@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import { deleteSnapshot, snapshotsFor, type Snapshot } from '../core/snapshots';
@@ -34,7 +35,7 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'История версий',
+    label: tr("История версий"),
   });
 
   if (!open) return null;
@@ -57,16 +58,14 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>История версий</strong>
+          <strong>{tr("История версий")}</strong>
           <button type="button" class="editor__link" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
         </div>
         <p class="search__hint">
-          Автоснапшоты: не чаще раза в 15 минут, хранится до 5 последних версий.
-        </p>
+          {tr("Автоснапшоты: не чаще раза в 15 минут, хранится до 5 последних версий.")} </p>
         {items.length === 0 ? (
-          <p class="search__empty">Снапшотов пока нет — они появятся при редактировании.</p>
+          <p class="search__empty">{tr("Снапшотов пока нет — они появятся при редактировании.")}</p>
         ) : (
           <ul class="search__results">
             {items.map((s) => (
@@ -92,8 +91,7 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
                       onClose();
                     }}
                   >
-                    Восстановить
-                  </button>
+                    {tr("Восстановить")} </button>
                   <button
                     type="button"
                     class="sketch__btn"
@@ -103,8 +101,7 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
                       refresh();
                     }}
                   >
-                    Удалить
-                  </button>
+                    {tr("Удалить")} </button>
                 </div>
               </li>
             ))}
@@ -113,14 +110,14 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
         {hasDiff && diff && selected && (
           <div class="history__diff">
             <div class="history__diff-head">
-              <span class="history__diff-caption">Снимок → Текущая версия</span>
+              <span class="history__diff-caption">{tr("Снимок → Текущая версия")}</span>
               <button
                 type="button"
                 class="editor__link"
                 aria-pressed={showDiff}
                 onClick={() => setShowDiff((v) => !v)}
               >
-                {showDiff ? 'Скрыть изменения' : 'Показать изменения'}
+                {showDiff ? tr("Скрыть изменения") : tr("Показать изменения")}
               </button>
             </div>
             {showDiff && (

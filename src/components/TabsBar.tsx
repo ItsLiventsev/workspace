@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 /**
  * TabsBar — полоса вкладок открытых страниц (P1-02) с кнопками истории
  * переходов назад/вперёд (P1-03), кнопкой «+» и разделением экрана.
@@ -143,14 +144,14 @@ export function TabsBar({
   };
 
   return (
-    <div class="tabsbar" role="tablist" aria-label="Открытые вкладки">
+    <div class="tabsbar" role="tablist" aria-label={tr("Открытые вкладки")}>
       {(onBack || onForward) && (
         <div class="tabsbar__history">
           <button
             type="button"
             class="tabsbar__btn tabsbar__nav"
-            aria-label="Назад (Alt+←)"
-            title="Назад (Alt+←)"
+            aria-label={tr("Назад (Alt+←)")}
+            title={tr("Назад (Alt+←)")}
             disabled={!canGoBack}
             onClick={() => onBack?.()}
           >
@@ -159,8 +160,8 @@ export function TabsBar({
           <button
             type="button"
             class="tabsbar__btn tabsbar__nav"
-            aria-label="Вперёд (Alt+→)"
-            title="Вперёд (Alt+→)"
+            aria-label={tr("Вперёд (Alt+→)")}
+            title={tr("Вперёд (Alt+→)")}
             disabled={!canGoForward}
             onClick={() => onForward?.()}
           >
@@ -191,7 +192,7 @@ export function TabsBar({
               role="tab"
               aria-selected={isActive}
               aria-label={tab.title}
-              title={`${tab.title}${tab.dirty ? ' • не сохранено' : ''}`}
+              title={`${tab.title}${tab.dirty ? tr(" • не сохранено") : ''}`}
               tabIndex={isActive ? 0 : -1}
               draggable={Boolean(onReorder)}
               onDragStart={(e) => handleDragStart(e, tab.key)}
@@ -228,13 +229,13 @@ export function TabsBar({
                 </span>
               )}
               <span class="tabsbar__title">{tab.title}</span>
-              {tab.dirty && <span class="tabsbar__dot" aria-label="Не сохранено" />}
+              {tab.dirty && <span class="tabsbar__dot" aria-label={tr("Не сохранено")} />}
               {onSplit && !isActive && (
                 <button
                   type="button"
                   class="tabsbar__action"
-                  aria-label={isSplit ? 'Убрать разделение' : 'Открыть рядом'}
-                  title={isSplit ? 'Убрать разделение' : 'Открыть рядом'}
+                  aria-label={isSplit ? tr("Убрать разделение") : tr("Открыть рядом")}
+                  title={isSplit ? tr("Убрать разделение") : tr("Открыть рядом")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onSplit(tab.key);
@@ -247,8 +248,8 @@ export function TabsBar({
                 <button
                   type="button"
                   class="tabsbar__action tabsbar__pin-btn"
-                  aria-label={tab.pinned ? 'Открепить вкладку' : 'Закрепить вкладку'}
-                  title={tab.pinned ? 'Открепить вкладку' : 'Закрепить вкладку'}
+                  aria-label={tab.pinned ? tr("Открепить вкладку") : tr("Закрепить вкладку")}
+                  title={tab.pinned ? tr("Открепить вкладку") : tr("Закрепить вкладку")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onTogglePin(tab.key);
@@ -261,8 +262,8 @@ export function TabsBar({
                 <button
                   type="button"
                   class="tabsbar__close"
-                  aria-label={`Закрыть вкладку ${tab.title}`}
-                  title="Закрыть вкладку (Ctrl+W)"
+                  aria-label={tr("Закрыть вкладку {0}", tab.title)}
+                  title={tr("Закрыть вкладку (Ctrl+W)")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onClose(tab.key);
@@ -279,8 +280,8 @@ export function TabsBar({
       <button
         type="button"
         class="tabsbar__btn tabsbar__new"
-        aria-label="Новая вкладка"
-        title="Новая страница в новой вкладке"
+        aria-label={tr("Новая вкладка")}
+        title={tr("Новая страница в новой вкладке")}
         onClick={() => onNew()}
       >
         +
@@ -290,12 +291,11 @@ export function TabsBar({
         <button
           type="button"
           class="tabsbar__btn tabsbar__split-off"
-          aria-label="Закрыть разделение экрана"
-          title="Закрыть разделение экрана"
+          aria-label={tr("Закрыть разделение экрана")}
+          title={tr("Закрыть разделение экрана")}
           onClick={() => onCloseSplit()}
         >
-          Снять разделение
-        </button>
+          {tr("Снять разделение")} </button>
       )}
     </div>
   );

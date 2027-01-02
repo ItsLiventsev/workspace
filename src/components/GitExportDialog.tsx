@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
@@ -17,7 +18,7 @@ export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps):
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Git-экспорт',
+    label: tr("Git-экспорт"),
   });
 
   const result = useMemo(() => {
@@ -58,17 +59,15 @@ export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps):
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Git-экспорт</strong>
-          <button type="button" class="editor__link" aria-label="Закрыть" onClick={onClose}>
+          <strong>{tr("Git-экспорт")}</strong>
+          <button type="button" class="editor__link" aria-label={tr("Закрыть")} onClick={onClose}>
             ×
           </button>
         </div>
         <p class="search__hint">
-          Страницы выгружаются в Markdown с YAML-frontmatter и стабильными хэшами — архив можно
-          положить в Git-репозиторий и использовать для синхронизации.
-        </p>
+          {tr("Страницы выгружаются в Markdown с YAML-frontmatter и стабильными хэшами — архив можно положить в Git-репозиторий и использовать для синхронизации.")} </p>
         <label class="settings__field">
-          <span>Папка в репозитории</span>
+          <span>{tr("Папка в репозитории")}</span>
           <input
             type="text"
             placeholder="pages"
@@ -79,28 +78,25 @@ export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps):
         {result && (
           <>
             <p class="search__hint">
-              Файлов: <strong>{result.files.length}</strong>
+              {tr("Файлов:")} <strong>{result.files.length}</strong>
             </p>
             <ul class="search__hint" style={{ maxHeight: '160px', overflow: 'auto', paddingLeft: '18px' }}>
               {result.files.slice(0, 30).map((f) => (
                 <li key={f.path}>
-                  <code>{f.path}</code> · {f.size} Б
-                </li>
+                  <code>{f.path}</code> · {f.size} {tr("Б")} </li>
               ))}
-              {result.files.length > 30 && <li>… и ещё {result.files.length - 30}</li>}
+              {result.files.length > 30 && <li>{tr("… и ещё")} {result.files.length - 30}</li>}
             </ul>
           </>
         )}
         <div class="settings__row">
           <button type="button" class="btn" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
           <button type="button" class="btn" disabled={!result} onClick={downloadManifest}>
             manifest.json
           </button>
           <button type="button" class="btn btn--primary" disabled={!result} onClick={downloadZip}>
-            Скачать Git-архив (ZIP)
-          </button>
+            {tr("Скачать Git-архив (ZIP)")} </button>
         </div>
       </div>
     </div>

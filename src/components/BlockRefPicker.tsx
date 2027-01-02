@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import type { Block, Page } from '../core/types';
@@ -27,7 +28,7 @@ export function BlockRefPicker({
 }: BlockRefPickerProps) {
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const titleText = mode === 'transclusion' ? 'Вставить трансклюзию блока' : 'Вставить ссылку на блок';
+  const titleText = mode === 'transclusion' ? tr("Вставить трансклюзию блока") : tr("Вставить ссылку на блок");
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open: true,
     onClose,
@@ -49,7 +50,7 @@ export function BlockRefPicker({
 
   const rows: Array<{ page: Page; block: Block }> = [];
   for (const page of ordered) {
-    const title = (page.title || 'Без названия').toLowerCase();
+    const title = (page.title || tr("Без названия")).toLowerCase();
     for (const block of page.blocks ?? []) {
       const excerpt = blockExcerpt(block, 90);
       if (q && !title.includes(q) && !(block.text ?? '').toLowerCase().includes(q) && !excerpt.toLowerCase().includes(q)) {
@@ -75,8 +76,8 @@ export function BlockRefPicker({
           <button
             type="button"
             class="ref-picker__close"
-            aria-label="Закрыть выбор блока"
-            title="Закрыть (Esc)"
+            aria-label={tr("Закрыть выбор блока")}
+            title={tr("Закрыть (Esc)")}
             onClick={onClose}
           >
             ×
@@ -85,8 +86,8 @@ export function BlockRefPicker({
         <input
           ref={inputRef}
           class="ref-picker__input"
-          placeholder="Поиск страницы или блока…"
-          aria-label="Поиск страницы или блока"
+          placeholder={tr("Поиск страницы или блока…")}
+          aria-label={tr("Поиск страницы или блока")}
           value={query}
           onInput={(e) => setQuery(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -98,12 +99,12 @@ export function BlockRefPicker({
         />
         <p class="ref-picker__hint">
           {mode === 'transclusion'
-            ? 'Содержимое выбранного блока будет показано внутри текущего как !((id)).'
-            : 'В текст текущего блока будет вставлена ссылка ((id)).'}
+            ? tr("Содержимое выбранного блока будет показано внутри текущего как !((id)).")
+            : tr("В текст текущего блока будет вставлена ссылка ((id)).")}
         </p>
-        <div class="ref-picker__list" role="listbox" aria-label="Блоки страниц">
+        <div class="ref-picker__list" role="listbox" aria-label={tr("Блоки страниц")}>
           {rows.length === 0 ? (
-            <div class="ref-picker__empty">Ничего не найдено</div>
+            <div class="ref-picker__empty">{tr("Ничего не найдено")}</div>
           ) : (
             rows.map((row) => (
               <button
@@ -112,10 +113,10 @@ export function BlockRefPicker({
                 class="ref-picker__item"
                 role="option"
                 aria-selected={false}
-                title={`${row.page.title || 'Без названия'} — ${blockExcerpt(row.block, 160)}`}
+                title={`${row.page.title || tr("Без названия")} — ${blockExcerpt(row.block, 160)}`}
                 onClick={() => onPick(row)}
               >
-                <span class="ref-picker__page">{row.page.title || 'Без названия'}</span>
+                <span class="ref-picker__page">{row.page.title || tr("Без названия")}</span>
                 <span class="ref-picker__excerpt">{blockExcerpt(row.block, 90)}</span>
                 <span class="ref-picker__type">{row.block.type}</span>
               </button>
@@ -123,7 +124,7 @@ export function BlockRefPicker({
           )}
         </div>
         {rows.length >= 200 && (
-          <div class="ref-picker__more">Показаны первые 200 блоков — уточните поиск.</div>
+          <div class="ref-picker__more">{tr("Показаны первые 200 блоков — уточните поиск.")}</div>
         )}
       </div>
     </div>

@@ -1,6 +1,6 @@
 # itsnotes — анализ и роудмап развития
 
-Обновлено: 2027-01-02 (актуализировано после P0–P2: 2488 тестов в 107 файлах, сборка ≈ 1,39 МБ). Дополняет [TZ.md](TZ.md).
+Обновлено: 2027-01-02 (актуализировано после P0–P3: 2491 тест в 107 файлах, сборка ≈ 1,55 МБ, i18n полностью вынесен, чистая нейтральная тема). Дополняет [TZ.md](TZ.md).
 
 ## 1. Что уже есть
 
@@ -107,7 +107,7 @@
 ### 2.7. Качество
 - **E2E-тесты** (Playwright) ✅ — smoke + axe WCAG 2.2 в `e2e/smoke.e2e.ts`; ⏳ полный набор сценариев и визуальные скриншоты панелей (`Textus playwright.shots.config.ts`).
 - **Бенчмарки** набора/скролла/больших документов (`Textus\bench\*`) — ⏳.
-- **Проверка на реальном WebDAV-сервере** — ⏳; **i18n** — каркас RU/EN, псевдолокаль и 57 ключей готовы ✅, остаётся вынести строки (1689 вхождений в 35 файлах) ⏳; импорт Samsung Notes — ⏳.
+- **Проверка на реальном WebDAV-сервере** — ⏳; **i18n** ✅ — все строки компонентов вынесены через `tr()` в `src/core/i18nAuto.ts` (1334 строки), RU/EN + псевдолокаль, тесты отсутствия кириллицы в EN и псевдолокали, сканер `i18n:check --max=0` — 0 находок; импорт Samsung Notes — ⏳.
 - **CI и релиз** ✅ — `.github/workflows/ci.yml` (typecheck + test + build + e2e), `.github/workflows/release.yml`, `CHANGELOG.md`, `docs/RELEASING.md`, `npm run package:electron`; GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован со всеми артефактами (itsnotes.html, PWA zip, Electron win-x64, debug APK).
 
 ### 2.8. ИИ, базы данных, плагины — развитие
@@ -248,5 +248,5 @@
 
 ### v1.0 — «Экспорт, качество, релиз» (в работе)
 - Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view ✅; импорт Samsung Notes — ⏳.
-- E2E (Playwright) smoke + axe ✅, бенчмарки набора/скролла/больших документов и visual regression — ⏳; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств и reduced-motion ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke ✅, полный чек-лист WCAG 2.2 — ⏳; i18n: каркас RU/EN и псевдолокаль ✅, вынос оставшихся строк — ⏳.
-- Инфраструктура: **2488 тестов в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,39 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован.
+- E2E (Playwright) smoke + axe ✅, бенчмарки набора/скролла/больших документов и visual regression — ⏳; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств и reduced-motion ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke ✅, полный чек-лист WCAG 2.2 — ⏳; i18n RU/EN + псевдолокаль ✅ (вынесены все 1334 строки, тесты EN/псевдолокали); чистая нейтральная палитра `#ffffff`/`#f7f7f7`/`#f2f2f2` и белые меню ✅.
+- Инфраструктура: **2491 тест в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,55 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован.

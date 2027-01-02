@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { isBlockEdit, pendingCount, type ProposedEdit, type ReviewQueue, type ReviewQueueItem, type ReviewStatus } from '../core/aiEdit';
 
 export interface AiReviewPanelProps {
@@ -19,9 +20,9 @@ export interface AiReviewPanelProps {
 }
 
 const STATUS_LABEL: Record<ReviewStatus, string> = {
-  pending: 'ждёт решения',
-  accepted: 'принята',
-  rejected: 'отклонена',
+  pending: tr("ждёт решения"),
+  accepted: tr("принята"),
+  rejected: tr("отклонена"),
 };
 
 function clip(text: string, max = 160): string {
@@ -33,13 +34,13 @@ function clip(text: string, max = 160): string {
 function blockTypeLabel(edit: Extract<ProposedEdit, { type: string }>): string {
   switch (edit.type) {
     case 'replace':
-      return 'Заменить блок';
+      return tr("Заменить блок");
     case 'insert':
-      return 'Вставить после блока';
+      return tr("Вставить после блока");
     case 'delete':
-      return 'Удалить блок';
+      return tr("Удалить блок");
     default:
-      return 'Правка блока';
+      return tr("Правка блока");
   }
 }
 
@@ -47,7 +48,7 @@ function EditView({ item }: { item: ReviewQueueItem }) {
   const edit = item.edit;
   if (isBlockEdit(edit)) {
     const text = typeof edit.text === 'string' ? edit.text : edit.block?.text ?? '';
-    const typeHint = edit.block?.type ? ` · тип ${edit.block.type}` : '';
+    const typeHint = edit.block?.type ? tr(" · тип {0}", edit.block.type) : '';
     return (
       <>
         <div class="ai-review__meta">
@@ -56,7 +57,7 @@ function EditView({ item }: { item: ReviewQueueItem }) {
         </div>
         {edit.type !== 'delete' && (
           <div class="ai-review__line ai-review__line--replace">
-            {clip(text) || <span class="ai-review__line--empty">пустой текст</span>}
+            {clip(text) || <span class="ai-review__line--empty">{tr("пустой текст")}</span>}
           </div>
         )}
       </>
@@ -66,12 +67,12 @@ function EditView({ item }: { item: ReviewQueueItem }) {
     <>
       {edit.blockId && (
         <div class="ai-review__meta">
-          Фрагмент в блоке <code>{edit.blockId}</code>
+          {tr("Фрагмент в блоке")} <code>{edit.blockId}</code>
         </div>
       )}
       <div class="ai-review__line ai-review__line--find">− {clip(edit.find)}</div>
       <div class="ai-review__line ai-review__line--replace">
-        + {edit.replace ? clip(edit.replace) : <span class="ai-review__line--empty">(удалить фрагмент)</span>}
+        + {edit.replace ? clip(edit.replace) : <span class="ai-review__line--empty">{tr("(удалить фрагмент)")}</span>}
       </div>
     </>
   );
@@ -175,12 +176,12 @@ export function AiReviewPanel({
   const parseErrors = Array.isArray(errors) ? errors : [];
 
   return (
-    <section class="ai-review" aria-label="Предложенные правки ИИ">
+    <section class="ai-review" aria-label={tr("Предложенные правки ИИ")}>
       <style>{REVIEW_CSS}</style>
       <header class="ai-review__head">
-        <span class="ai-review__title">Предложенные правки</span>
+        <span class="ai-review__title">{tr("Предложенные правки")}</span>
         <span class="ai-review__count">
-          ожидают: {pending} · принято: {accepted} · отклонено: {rejected}
+          {tr("ожидают:")} {pending} {tr("· принято:")} {accepted} {tr("· отклонено:")} {rejected}
         </span>
       </header>
       <div class="ai-review__actions">
@@ -190,16 +191,14 @@ export function AiReviewPanel({
           disabled={!!busy || pending === 0}
           onClick={onAcceptAll}
         >
-          Принять все
-        </button>
+          {tr("Принять все")} </button>
         <button
           type="button"
           class="ai-review__btn"
           disabled={!!busy || pending === 0}
           onClick={onRejectAll}
         >
-          Отклонить все
-        </button>
+          {tr("Отклонить все")} </button>
         {canUndo && (
           <button
             type="button"
@@ -207,20 +206,18 @@ export function AiReviewPanel({
             disabled={!!busy}
             onClick={onUndo}
           >
-            Отменить ИИ-правки
-          </button>
+            {tr("Отменить ИИ-правки")} </button>
         )}
         <button type="button" class="ai-review__btn" disabled={!!busy} onClick={onClose}>
-          Закрыть
-        </button>
+          {tr("Закрыть")} </button>
       </div>
       {parseErrors.length > 0 && (
         <div class="ai-review__error">
-          Отброшено при разборе: {parseErrors.join(' ')}
+          {tr("Отброшено при разборе:")} {parseErrors.join(' ')}
         </div>
       )}
       {error && <div class="ai-review__error">{error}</div>}
-      {queue.items.length === 0 && <div class="ai-review__meta">В ответе нет правок.</div>}
+      {queue.items.length === 0 && <div class="ai-review__meta">{tr("В ответе нет правок.")}</div>}
       <div class="ai-review__list">
         {queue.items.map((item, idx) => (
           <article key={item.id} class={`ai-review__item is-${item.status}`}>
@@ -237,16 +234,14 @@ export function AiReviewPanel({
                     disabled={!!busy}
                     onClick={() => onAccept(item.id)}
                   >
-                    Принять
-                  </button>
+                    {tr("Принять")} </button>
                   <button
                     type="button"
                     class="ai-review__btn"
                     disabled={!!busy}
                     onClick={() => onReject(item.id)}
                   >
-                    Отклонить
-                  </button>
+                    {tr("Отклонить")} </button>
                 </span>
               )}
             </div>

@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Block, BlockType, Page } from '../core/types';
@@ -160,40 +161,40 @@ export interface MenuItem {
 }
 
 const MENU_ITEMS: MenuItem[] = [
-  { id: 'h1', type: 'h1', group: 'Заголовки', label: 'Большой заголовок', icon: 'H₁', shortcut: '# + пробел', keywords: 'h1 заголовок heading', description: 'Создать большой заголовок секции', previewTitle: 'Большой заголовок' },
-  { id: 'h2', type: 'h2', group: 'Заголовки', label: 'Средний заголовок', icon: 'H₂', shortcut: '## + пробел', keywords: 'h2 заголовок heading', description: 'Создать средний заголовок секции', previewTitle: 'Средний заголовок' },
-  { id: 'h3', type: 'h3', group: 'Заголовки', label: 'Малый заголовок', icon: 'H₃', shortcut: '### + пробел', keywords: 'h3 заголовок heading', description: 'Создать малый заголовок секции', previewTitle: 'Малый заголовок' },
-  { id: 'todo', type: 'todo', group: 'Списки', label: 'Список задач', icon: '☑', shortcut: '- [ ] + пробел', keywords: 'todo задача чек-лист checklist', description: 'Список задач с флажками' },
-  { id: 'bullets', type: 'bullets', group: 'Списки', label: 'Маркированный список', icon: '•', shortcut: '- + пробел', keywords: 'bullets список маркированный', description: 'Создать маркированный список' },
-  { id: 'ordered', type: 'ordered', group: 'Списки', label: 'Нумерованный список', icon: '1.', shortcut: '1. + пробел', keywords: 'ordered нумерованный список', description: 'Создать нумерованный список' },
-  { id: 'tags', type: 'tags', group: 'Основные', label: 'Теги', icon: '🏷', keywords: 'tags теги метки облако чипы', description: 'Кликабельные теги всех страниц со счётчиком — клик открывает страницы с этим тегом', previewTitle: 'Теги' },
-  { id: 'p', type: 'p', group: 'Основные', label: 'Текст', icon: '¶', keywords: 'paragraph текст абзац', description: 'Обычный абзац текста' },
-  { id: 'quote', type: 'quote', group: 'Основные', label: 'Цитата', icon: '❝', shortcut: '> + пробел', keywords: 'quote цитата', description: 'Оформить текст как цитату' },
-  { id: 'callout', type: 'callout', group: 'Основные', label: 'Заметка', icon: '💡', keywords: 'callout заметка note', description: 'Заметка с иконкой-подсказкой', previewTitle: 'Заметка' },
-  { id: 'callout-warning', type: 'callout-warning', group: 'Основные', label: 'Предупреждение', icon: '⚠️', keywords: 'warning предупреждение осторожно', description: 'Выделить важное предупреждение', previewTitle: 'Предупреждение' },
-  { id: 'callout-tip', type: 'callout-tip', group: 'Основные', label: 'Совет', icon: '⭐', keywords: 'tip совет подсказка', description: 'Совет или рекомендация', previewTitle: 'Совет' },
-  { id: 'divider', type: 'divider', group: 'Основные', label: 'Разделитель', icon: '—', shortcut: '---', keywords: 'divider разделитель линия hr', description: 'Горизонтальная линия-разделитель' },
-  { id: 'pagebreak', type: 'pagebreak', group: 'Основные', label: 'Разрыв страницы', icon: '✂', keywords: 'pagebreak разрыв страницы печать', description: 'Начать новую страницу при печати и в PDF' },
-  { id: 'code', type: 'code', group: 'Основные', label: 'Блок кода', icon: '</>', shortcut: '```', keywords: 'code код', description: 'Вставить форматированный блок кода', previewTitle: 'console.log("Привет")' },
-  { id: 'math', type: 'math', group: 'Основные', label: 'Блок формул (LaTeX)', icon: '∑', keywords: 'math формула latex formula', description: 'Блочная формула LaTeX: дроби, степени, корни, греческие буквы', previewTitle: 'x² + y² = z²' },
-  { id: 'image', type: 'image', group: 'Медиа', label: 'Изображение', icon: '🖼', shortcut: 'Ctrl+V', keywords: 'image картинка изображение фото', description: 'Вставить изображение из буфера или перетащить файл' },
-  { id: 'audio', type: 'audio', group: 'Медиа', label: 'Аудио', icon: '🎵', keywords: 'audio аудио звук', description: 'Аудиоплеер по ссылке (mp3/ogg/…)', previewTitle: 'Аудио' },
-  { id: 'video', type: 'video', group: 'Медиа', label: 'Видео', icon: '🎬', keywords: 'video видео', description: 'Видеоплеер по ссылке (mp4/webm/…)', previewTitle: 'Видео' },
-  { id: 'link', type: 'link', group: 'Медиа', label: 'Ссылка', icon: '🔗', keywords: 'link ссылка url', description: 'Карточка внешней ссылки', previewTitle: 'https://example.com' },
-  { id: 'pdf', type: 'pdf', group: 'Медиа', label: 'PDF', icon: '📄', keywords: 'pdf документ', description: 'Вставить PDF из буфера или перетащить файл' },
-  { id: 'toggle', type: 'toggle', group: 'Структура', label: 'Сворачиваемый блок', icon: '▾', keywords: 'toggle details сворачиваемый спойлер', description: 'Блок с заголовком и скрываемым содержимым', previewTitle: 'Подробнее…' },
-  { id: 'children', type: 'children', group: 'Структура', label: 'Вложенные документы', icon: '🗂', keywords: 'children вложенные документы подстраницы дочерние', description: 'Показать список всех дочерних страниц этой страницы', previewTitle: 'Вложенные документы' },
-  { id: 'columns-2', type: 'columns-2', group: 'Структура', label: '2 колонки', icon: '▥', keywords: 'columns колонки две 2', description: 'Разделить блок на две колонки' },
-  { id: 'columns-3', type: 'columns-3', group: 'Структура', label: '3 колонки', icon: '▥', keywords: 'columns колонки три 3', description: 'Разделить блок на три колонки' },
-  { id: 'columns-4', type: 'columns-4', group: 'Структура', label: '4 колонки', icon: '▥', keywords: 'columns колонки четыре 4', description: 'Разделить блок на четыре колонки' },
-  { id: 'table', type: 'table', group: 'Структура', label: 'Таблица', icon: '▦', keywords: 'table таблица', description: 'Вставить таблицу с настройками и фильтрами' },
-  { id: 'mermaid', type: 'mermaid', group: 'Расширения', label: 'Диаграмма Mermaid', icon: '📊', keywords: 'mermaid диаграмма схема', description: 'Блок-схема из текста (graph/flowchart)' },
-  { id: 'metric', type: 'metric', group: 'Расширения', label: 'Живой показатель', icon: '📈', keywords: 'metric метрика показатель график live', description: 'Живой блок: значение, единица и inline SVG-график (JSON с history/series)' },
-  { id: 'canvas', type: 'canvas', group: 'Расширения', label: 'Канвас', icon: '🎨', keywords: 'canvas канвас холст рисование доска', description: 'Холст для рисования со слоями' },
-  { id: 'db', type: 'db', group: 'Расширения', label: 'База данных', icon: '🗃', keywords: 'database база данных db', description: 'Таблица-база с представлениями и записями' },
-  { id: 'date', type: 'action:date', group: 'Вставка', label: 'Текущая дата', icon: '📅', keywords: 'date дата', description: 'Вставить сегодняшнюю дату' },
-  { id: 'time', type: 'action:time', group: 'Вставка', label: 'Текущее время', icon: '🕒', keywords: 'time время', description: 'Вставить текущее время' },
-  { id: 'datetime', type: 'action:datetime', group: 'Вставка', label: 'Текущая дата и время', icon: '📅', keywords: 'datetime дата время', description: 'Вставить дату и время' },
+  { id: 'h1', type: 'h1', group: tr("Заголовки"), label: tr("Большой заголовок"), icon: 'H₁', shortcut: tr("# + пробел"), keywords: tr("h1 заголовок heading"), description: tr("Создать большой заголовок секции"), previewTitle: tr("Большой заголовок") },
+  { id: 'h2', type: 'h2', group: tr("Заголовки"), label: tr("Средний заголовок"), icon: 'H₂', shortcut: tr("## + пробел"), keywords: tr("h2 заголовок heading"), description: tr("Создать средний заголовок секции"), previewTitle: tr("Средний заголовок") },
+  { id: 'h3', type: 'h3', group: tr("Заголовки"), label: tr("Малый заголовок"), icon: 'H₃', shortcut: tr("### + пробел"), keywords: tr("h3 заголовок heading"), description: tr("Создать малый заголовок секции"), previewTitle: tr("Малый заголовок") },
+  { id: 'todo', type: 'todo', group: tr("Списки"), label: tr("Список задач"), icon: '☑', shortcut: tr("- [ ] + пробел"), keywords: tr("todo задача чек-лист checklist"), description: tr("Список задач с флажками") },
+  { id: 'bullets', type: 'bullets', group: tr("Списки"), label: tr("Маркированный список"), icon: '•', shortcut: tr("- + пробел"), keywords: tr("bullets список маркированный"), description: tr("Создать маркированный список") },
+  { id: 'ordered', type: 'ordered', group: tr("Списки"), label: tr("Нумерованный список"), icon: '1.', shortcut: tr("1. + пробел"), keywords: tr("ordered нумерованный список"), description: tr("Создать нумерованный список") },
+  { id: 'tags', type: 'tags', group: tr("Основные"), label: tr("Теги"), icon: '🏷', keywords: tr("tags теги метки облако чипы"), description: tr("Кликабельные теги всех страниц со счётчиком — клик открывает страницы с этим тегом"), previewTitle: tr("Теги") },
+  { id: 'p', type: 'p', group: tr("Основные"), label: tr("Текст"), icon: '¶', keywords: tr("paragraph текст абзац"), description: tr("Обычный абзац текста") },
+  { id: 'quote', type: 'quote', group: tr("Основные"), label: tr("Цитата"), icon: '❝', shortcut: tr("> + пробел"), keywords: tr("quote цитата"), description: tr("Оформить текст как цитату") },
+  { id: 'callout', type: 'callout', group: tr("Основные"), label: tr("Заметка"), icon: '💡', keywords: tr("callout заметка note"), description: tr("Заметка с иконкой-подсказкой"), previewTitle: tr("Заметка") },
+  { id: 'callout-warning', type: 'callout-warning', group: tr("Основные"), label: tr("Предупреждение"), icon: '⚠️', keywords: tr("warning предупреждение осторожно"), description: tr("Выделить важное предупреждение"), previewTitle: tr("Предупреждение") },
+  { id: 'callout-tip', type: 'callout-tip', group: tr("Основные"), label: tr("Совет"), icon: '⭐', keywords: tr("tip совет подсказка"), description: tr("Совет или рекомендация"), previewTitle: tr("Совет") },
+  { id: 'divider', type: 'divider', group: tr("Основные"), label: tr("Разделитель"), icon: '—', shortcut: '---', keywords: tr("divider разделитель линия hr"), description: tr("Горизонтальная линия-разделитель") },
+  { id: 'pagebreak', type: 'pagebreak', group: tr("Основные"), label: tr("Разрыв страницы"), icon: '✂', keywords: tr("pagebreak разрыв страницы печать"), description: tr("Начать новую страницу при печати и в PDF") },
+  { id: 'code', type: 'code', group: tr("Основные"), label: tr("Блок кода"), icon: '</>', shortcut: '```', keywords: tr("code код"), description: tr("Вставить форматированный блок кода"), previewTitle: tr("console.log(\"Привет\")") },
+  { id: 'math', type: 'math', group: tr("Основные"), label: tr("Блок формул (LaTeX)"), icon: '∑', keywords: tr("math формула latex formula"), description: tr("Блочная формула LaTeX: дроби, степени, корни, греческие буквы"), previewTitle: 'x² + y² = z²' },
+  { id: 'image', type: 'image', group: tr("Медиа"), label: tr("Изображение"), icon: '🖼', shortcut: 'Ctrl+V', keywords: tr("image картинка изображение фото"), description: tr("Вставить изображение из буфера или перетащить файл") },
+  { id: 'audio', type: 'audio', group: tr("Медиа"), label: tr("Аудио"), icon: '🎵', keywords: tr("audio аудио звук"), description: tr("Аудиоплеер по ссылке (mp3/ogg/…)"), previewTitle: tr("Аудио") },
+  { id: 'video', type: 'video', group: tr("Медиа"), label: tr("Видео"), icon: '🎬', keywords: tr("video видео"), description: tr("Видеоплеер по ссылке (mp4/webm/…)"), previewTitle: tr("Видео") },
+  { id: 'link', type: 'link', group: tr("Медиа"), label: tr("Ссылка"), icon: '🔗', keywords: tr("link ссылка url"), description: tr("Карточка внешней ссылки"), previewTitle: 'https://example.com' },
+  { id: 'pdf', type: 'pdf', group: tr("Медиа"), label: 'PDF', icon: '📄', keywords: tr("pdf документ"), description: tr("Вставить PDF из буфера или перетащить файл") },
+  { id: 'toggle', type: 'toggle', group: tr("Структура"), label: tr("Сворачиваемый блок"), icon: '▾', keywords: tr("toggle details сворачиваемый спойлер"), description: tr("Блок с заголовком и скрываемым содержимым"), previewTitle: tr("Подробнее…") },
+  { id: 'children', type: 'children', group: tr("Структура"), label: tr("Вложенные документы"), icon: '🗂', keywords: tr("children вложенные документы подстраницы дочерние"), description: tr("Показать список всех дочерних страниц этой страницы"), previewTitle: tr("Вложенные документы") },
+  { id: 'columns-2', type: 'columns-2', group: tr("Структура"), label: tr("2 колонки"), icon: '▥', keywords: tr("columns колонки две 2"), description: tr("Разделить блок на две колонки") },
+  { id: 'columns-3', type: 'columns-3', group: tr("Структура"), label: tr("3 колонки"), icon: '▥', keywords: tr("columns колонки три 3"), description: tr("Разделить блок на три колонки") },
+  { id: 'columns-4', type: 'columns-4', group: tr("Структура"), label: tr("4 колонки"), icon: '▥', keywords: tr("columns колонки четыре 4"), description: tr("Разделить блок на четыре колонки") },
+  { id: 'table', type: 'table', group: tr("Структура"), label: tr("Таблица"), icon: '▦', keywords: tr("table таблица"), description: tr("Вставить таблицу с настройками и фильтрами") },
+  { id: 'mermaid', type: 'mermaid', group: tr("Расширения"), label: tr("Диаграмма Mermaid"), icon: '📊', keywords: tr("mermaid диаграмма схема"), description: tr("Блок-схема из текста (graph/flowchart)") },
+  { id: 'metric', type: 'metric', group: tr("Расширения"), label: tr("Живой показатель"), icon: '📈', keywords: tr("metric метрика показатель график live"), description: tr("Живой блок: значение, единица и inline SVG-график (JSON с history/series)") },
+  { id: 'canvas', type: 'canvas', group: tr("Расширения"), label: tr("Канвас"), icon: '🎨', keywords: tr("canvas канвас холст рисование доска"), description: tr("Холст для рисования со слоями") },
+  { id: 'db', type: 'db', group: tr("Расширения"), label: tr("База данных"), icon: '🗃', keywords: tr("database база данных db"), description: tr("Таблица-база с представлениями и записями") },
+  { id: 'date', type: 'action:date', group: tr("Вставка"), label: tr("Текущая дата"), icon: '📅', keywords: tr("date дата"), description: tr("Вставить сегодняшнюю дату") },
+  { id: 'time', type: 'action:time', group: tr("Вставка"), label: tr("Текущее время"), icon: '🕒', keywords: tr("time время"), description: tr("Вставить текущее время") },
+  { id: 'datetime', type: 'action:datetime', group: tr("Вставка"), label: tr("Текущая дата и время"), icon: '📅', keywords: tr("datetime дата время"), description: tr("Вставить дату и время") },
 ];
 
 function filterMenu(query: string, extra: MenuItem[] = []): MenuItem[] {
@@ -239,7 +240,7 @@ const KNOWN_BLOCK_TYPES: ReadonlySet<string> = new Set<string>([
   'columns',
 ]);
 
-const TABLE_DEFAULT = ['| Заголовок | Заголовок |', '| --- | --- |', '|  |  |'].join('\n');
+const TABLE_DEFAULT = [tr("| Заголовок | Заголовок |"), '| --- | --- |', '|  |  |'].join('\n');
 
 type MenuState = { blockId: string; query: string; active: number } | null;
 type PendingFocus = { id: string; at: 'start' | 'end'; offset?: number } | null;
@@ -692,8 +693,8 @@ function SlashMenu({ query, active, extraItems, onHover, onPick }: SlashMenuProp
   return (
     <div class="slash-panel" role="menu">
       <div class="slash-menu">
-        <div class="slash-menu__search">{query ? `/${query}` : '/ Введите для поиска'}</div>
-        {items.length === 0 && <div class="slash-menu__empty">Ничего не найдено</div>}
+        <div class="slash-menu__search">{query ? `/${query}` : tr("/ Введите для поиска")}</div>
+        {items.length === 0 && <div class="slash-menu__empty">{tr("Ничего не найдено")}</div>}
         {items.map((item, i) => {
           const showGroup = item.group !== lastGroup;
           if (showGroup) lastGroup = item.group;
@@ -746,14 +747,12 @@ function ChildrenBlock({
     <div class="block__children">
       <div class="block__children-head">
         <Icon name="tree" size={14} />
-        <span>Вложенные документы</span>
+        <span>{tr("Вложенные документы")}</span>
         <span class="block__children-count">{kids.length}</span>
       </div>
       {kids.length === 0 ? (
         <div class="block__hint">
-          Вложенных страниц нет — создайте подстраницу через меню страницы в сайдбаре (правая
-          кнопка → «Новая подстраница»).
-        </div>
+          {tr("Вложенных страниц нет — создайте подстраницу через меню страницы в сайдбаре (правая кнопка → «Новая подстраница»).")} </div>
       ) : (
         <ul class="block__children-list">
           {kids.map((k) => (
@@ -768,7 +767,7 @@ function ChildrenBlock({
                 ) : (
                   <Icon name="file" size={14} />
                 )}
-                <span>{k.title || 'Без названия'}</span>
+                <span>{k.title || tr("Без названия")}</span>
               </button>
             </li>
           ))}
@@ -796,12 +795,12 @@ function MediaBlock({
         type="url"
         placeholder={
           kind === 'audio'
-            ? 'Ссылка на аудио (https://…mp3)'
+            ? tr("Ссылка на аудио (https://…mp3)")
             : kind === 'video'
-              ? 'Ссылка на видео (https://…mp4)'
-              : 'Ссылка (https://…)'
+              ? tr("Ссылка на видео (https://…mp4)")
+              : tr("Ссылка (https://…)")
         }
-        aria-label="Ссылка"
+        aria-label={tr("Ссылка")}
         value={block.src ?? ''}
         onInput={(e) => onPatch({ src: e.currentTarget.value })}
       />
@@ -819,7 +818,7 @@ function MediaBlock({
         </a>
       )}
       {src && (kind === 'audio' || kind === 'video') && !url && (
-        <div class="block__hint">Укажите ссылку http(s):// для воспроизведения.</div>
+        <div class="block__hint">{tr("Укажите ссылку http(s):// для воспроизведения.")}</div>
       )}
     </div>
   );
@@ -841,7 +840,7 @@ function ToggleBlock({
           type="button"
           class="block__toggle-btn"
           aria-expanded={open}
-          title={open ? 'Свернуть' : 'Развернуть'}
+          title={open ? tr("Свернуть") : tr("Развернуть")}
           onClick={() => setOpen((v) => !v)}
         >
           {open ? '▾' : '▸'}
@@ -849,8 +848,8 @@ function ToggleBlock({
         <input
           class="block__toggle-summary"
           value={block.caption ?? ''}
-          placeholder="Заголовок сворачиваемого блока"
-          aria-label="Заголовок сворачиваемого блока"
+          placeholder={tr("Заголовок сворачиваемого блока")}
+          aria-label={tr("Заголовок сворачиваемого блока")}
           onInput={(e) => onPatch({ caption: e.currentTarget.value })}
         />
       </div>
@@ -859,8 +858,8 @@ function ToggleBlock({
           class="block__toggle-body"
           rows={Math.max(2, (block.text ?? '').split('\n').length)}
           value={block.text ?? ''}
-          placeholder="Содержимое…"
-          aria-label="Содержимое сворачиваемого блока"
+          placeholder={tr("Содержимое…")}
+          aria-label={tr("Содержимое сворачиваемого блока")}
           onInput={(e) => onPatch({ text: e.currentTarget.value })}
         />
       )}
@@ -881,23 +880,21 @@ function ColumnsBlock({
   return (
     <div class="block__columns">
       <div class="block__columns-bar">
-        <span class="block__columns-count">Колонки: {model.cells.length}</span>
+        <span class="block__columns-count">{tr("Колонки:")} {model.cells.length}</span>
         <button
           type="button"
           class="block__columns-btn"
           disabled={model.cells.length >= 4}
           onClick={() => commit(addColumnCol(model))}
         >
-          + колонка
-        </button>
+          {tr("+ колонка")} </button>
         <button
           type="button"
           class="block__columns-btn"
           disabled={model.cells.length <= 2}
           onClick={() => commit(removeColumnCol(model))}
         >
-          − колонка
-        </button>
+          {tr("− колонка")} </button>
       </div>
       <div
         class="block__columns-grid"
@@ -909,8 +906,8 @@ function ColumnsBlock({
             class="block__columns-cell"
             rows={Math.max(3, c.split('\n').length)}
             value={c}
-            placeholder={`Колонка ${i + 1}…`}
-            aria-label={`Колонка ${i + 1}`}
+            placeholder={tr("Колонка {0}…", i + 1)}
+            aria-label={tr("Колонка {0}", i + 1)}
             onInput={(e) => commit(setColumnText(model, i, e.currentTarget.value))}
           />
         ))}
@@ -936,13 +933,13 @@ function MathBlock({
         spellcheck={false}
         value={block.text ?? ''}
         placeholder="LaTeX: \frac{a}{b}, x^2, \sqrt{x}"
-        aria-label="Формула LaTeX"
+        aria-label={tr("Формула LaTeX")}
         onInput={(e) => onPatch({ text: e.currentTarget.value })}
       />
       {html ? (
         <div class="block__math-preview" dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <div class="block__hint">Предпросмотр формулы появится здесь.</div>
+        <div class="block__hint">{tr("Предпросмотр формулы появится здесь.")}</div>
       )}
     </div>
   );
@@ -966,22 +963,20 @@ function TagsBlock({
     <div class="block__tags">
       <div class="block__tags-head">
         <span aria-hidden="true">🏷</span>
-        <span>Теги</span>
+        <span>{tr("Теги")}</span>
         <span class="block__tags-count">{tags.length}</span>
       </div>
       {tags.length === 0 ? (
         <div class="block__hint">
-          Тегов пока нет — добавьте тег к любой странице (поле под заголовком или #тег в тексте), и
-          он появится здесь.
-        </div>
+          {tr("Тегов пока нет — добавьте тег к любой странице (поле под заголовком или #тег в тексте), и он появится здесь.")} </div>
       ) : (
-        <div class="block__tags-list" role="group" aria-label="Теги страниц">
+        <div class="block__tags-list" role="group" aria-label={tr("Теги страниц")}>
           {tags.map((t) => (
             <button
               type="button"
               key={t.tag}
               class={`block__tag ${tagColorClass(t.tag)}`}
-              title={`Показать страницы с тегом #${t.tag} (${t.count})`}
+              title={tr("Показать страницы с тегом #{0} ({1})", t.tag, t.count)}
               onClick={() => onTagClick?.(t.tag)}
             >
               <span class="block__tag-name">#{t.tag}</span>
@@ -1011,7 +1006,7 @@ function MetricBlock({
   let title = '';
   let valueText = '';
   if (spec) {
-    title = spec.title || 'Показатель';
+    title = spec.title || tr("Показатель");
     valueText = `${spec.value}${spec.unit ? ' ' + spec.unit : ''}`;
     chart =
       spec.series.length >= 2
@@ -1023,7 +1018,7 @@ function MetricBlock({
     const series = parseLogLines(rendered);
     if (series.length >= 2) {
       chart = renderLineChartSvg(series);
-      title = 'Лог';
+      title = tr("Лог");
     }
   }
   return (
@@ -1033,8 +1028,8 @@ function MetricBlock({
         rows={Math.min(6, Math.max(2, text.split('\n').length))}
         spellcheck={false}
         value={text}
-        placeholder='{"title":"Загрузка","value":42,"unit":"%","history":[1,2,3]}'
-        aria-label="Живой показатель (JSON)"
+        placeholder={tr("{\"title\":\"Загрузка\",\"value\":42,\"unit\":\"%\",\"history\":[1,2,3]}")}
+        aria-label={tr("Живой показатель (JSON)")}
         onInput={(e) => onPatch({ text: e.currentTarget.value })}
       />
       {chart ? (
@@ -1047,9 +1042,7 @@ function MetricBlock({
         </div>
       ) : (
         <div class="block__hint">
-          JSON вида {'{"title":"…","value":42,"unit":"%","history":[1,2,3]}'} или строки лога
-          «t v» — появится график.
-        </div>
+          {tr("JSON вида")} {'{"title":"…","value":42,"unit":"%","history":[1,2,3]}'} {tr("или строки лога «t v» — появится график.")} </div>
       )}
     </div>
   );
@@ -1118,13 +1111,13 @@ function CodeBlock({
   const doCopy = async () => {
     const ok = await copyCodeText(text);
     if (!ok) {
-      onToast?.('Не удалось скопировать', 'error');
+      onToast?.(tr("Не удалось скопировать"), 'error');
       return;
     }
     setCopied(true);
     if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
     copiedTimer.current = window.setTimeout(() => setCopied(false), 1600);
-    onToast?.('Скопировано', 'success');
+    onToast?.(tr("Скопировано"), 'success');
   };
 
   const pickLang = (value: string) => {
@@ -1135,7 +1128,7 @@ function CodeBlock({
   const guessLang = () => {
     const detected = detectLanguage(text);
     if (detected) onPatch({ language: detected });
-    else onToast?.('Язык не определён', 'info');
+    else onToast?.(tr("Язык не определён"), 'info');
   };
 
   const extraLang =
@@ -1154,15 +1147,15 @@ function CodeBlock({
         .filter(Boolean)
         .join(' ')}
     >
-      <div class="code-block__bar" role="toolbar" aria-label="Панель блока кода">
+      <div class="code-block__bar" role="toolbar" aria-label={tr("Панель блока кода")}>
         <select
           class="code-block__lang"
-          aria-label="Язык блока кода"
-          title="Язык блока кода (сохраняется в .md)"
+          aria-label={tr("Язык блока кода")}
+          title={tr("Язык блока кода (сохраняется в .md)")}
           value={lang}
           onChange={(e) => pickLang(e.currentTarget.value)}
         >
-          <option value="">Без языка</option>
+          <option value="">{tr("Без языка")}</option>
           {SUPPORTED_LANGUAGES.map((l) => (
             <option key={l} value={l}>
               {l}
@@ -1173,36 +1166,34 @@ function CodeBlock({
         <button
           type="button"
           class="code-block__btn"
-          title="Определить язык по содержимому"
+          title={tr("Определить язык по содержимому")}
           onClick={guessLang}
         >
-          Авто
-        </button>
+          {tr("Авто")} </button>
         <span class="code-block__spacer" />
         <button
           type="button"
           class={copied ? 'code-block__btn is-active' : 'code-block__btn'}
-          title="Скопировать чистый код"
+          title={tr("Скопировать чистый код")}
           onClick={() => void doCopy()}
         >
-          {copied ? 'Скопировано ✓' : 'Копировать'}
+          {copied ? tr("Скопировано ✓") : tr("Копировать")}
         </button>
         <button
           type="button"
           class={wrap ? 'code-block__btn is-active' : 'code-block__btn'}
-          title="Перенос длинных строк"
+          title={tr("Перенос длинных строк")}
           aria-pressed={wrap}
           onClick={onToggleWrap}
         >
-          Перенос
-        </button>
+          {tr("Перенос")} </button>
         <button
           type="button"
           class={numbers ? 'code-block__btn is-active' : 'code-block__btn'}
           title={
             wrap
-              ? 'Номера строк (скрыты при переносе строк)'
-              : 'Номера строк'
+              ? tr("Номера строк (скрыты при переносе строк)")
+              : tr("Номера строк")
           }
           aria-pressed={numbers}
           onClick={onToggleNumbers}
@@ -1213,19 +1204,18 @@ function CodeBlock({
           <button
             type="button"
             class="code-block__btn"
-            title="Свернуть длинный код"
+            title={tr("Свернуть длинный код")}
             onClick={() => setExpanded(false)}
           >
-            Свернуть
-          </button>
+            {tr("Свернуть")} </button>
         )}
         <button
           type="button"
           class="code-block__btn"
-          title={`Скачать код файлом .${ext}`}
+          title={tr("Скачать код файлом .{0}", ext)}
           onClick={() => downloadCodeBlock(text, lang)}
         >
-          Скачать .{ext}
+          {tr("Скачать .")}{ext}
         </button>
       </div>
 
@@ -1233,7 +1223,7 @@ function CodeBlock({
         <div class="code-block__collapsed-wrap">
           <pre
             class={lang ? `md-code md-code--${lang} code-block__collapsed` : 'md-code code-block__collapsed'}
-            title="Нажмите, чтобы развернуть и редактировать"
+            title={tr("Нажмите, чтобы развернуть и редактировать")}
             onClick={() => {
               focusAfterExpand.current = true;
               setExpanded(true);
@@ -1253,8 +1243,7 @@ function CodeBlock({
               setExpanded(true);
             }}
           >
-            Показать ещё · осталось {lineCount - CODE_COLLAPSE_LINES} строк
-          </button>
+            {tr("Показать ещё · осталось")} {lineCount - CODE_COLLAPSE_LINES} {tr("строк")} </button>
         </div>
       ) : (
         <div class="code-block__body">
@@ -1274,8 +1263,8 @@ function CodeBlock({
             spellcheck={false}
             autocomplete="off"
             autocapitalize="off"
-            aria-label="Редактор блока кода"
-            placeholder="Код…  Tab — отступ, Enter — новая строка"
+            aria-label={tr("Редактор блока кода")}
+            placeholder={tr("Код…  Tab — отступ, Enter — новая строка")}
             onInput={(e) => {
               const el = e.currentTarget;
               onInput(el.value, el.selectionStart ?? el.value.length);
@@ -1569,7 +1558,7 @@ export function BlockEditor({
     if (!copied.length) return [];
     setClipBlocks(copied);
     writeBlocksToClipboard(copied);
-    onToast?.(copied.length > 1 ? `Скопировано блоков: ${copied.length}` : 'Блок скопирован', 'success');
+    onToast?.(copied.length > 1 ? tr("Скопировано блоков: {0}", copied.length) : tr("Блок скопирован"), 'success');
     return copied;
   };
 
@@ -1578,7 +1567,7 @@ export function BlockEditor({
     if (!res.copied.length) return;
     setClipBlocks(res.copied);
     writeBlocksToClipboard(res.copied);
-    onToast?.(res.copied.length > 1 ? `Вырезано блоков: ${res.copied.length}` : 'Блок вырезан', 'success');
+    onToast?.(res.copied.length > 1 ? tr("Вырезано блоков: {0}", res.copied.length) : tr("Блок вырезан"), 'success');
     applyBlockOp(res, true);
   };
 
@@ -1606,7 +1595,7 @@ export function BlockEditor({
     const copied: Block[] = [{ ...block }];
     setClipBlocks(copied);
     writeBlocksToClipboard(copied);
-    onToast?.('Блок скопирован', 'success');
+    onToast?.(tr("Блок скопирован"), 'success');
   };
 
   /** Вырезание одного блока в буфер. */
@@ -1617,7 +1606,7 @@ export function BlockEditor({
     const rest = blocks.filter((x) => x.id !== block.id);
     setBlocks(rest.length ? rest : [createBlock('p')]);
     setBlockSel(EMPTY_SELECTION);
-    onToast?.('Блок вырезан', 'success');
+    onToast?.(tr("Блок вырезан"), 'success');
   };
 
   /** Вставка буфера сразу после указанного блока. */
@@ -1665,7 +1654,7 @@ export function BlockEditor({
       setPending({ id: fresh.id, at: 'end', offset: marker.length });
     }
     onToast?.(
-      mode === 'transclusion' ? 'Трансклюзия вставлена' : 'Ссылка на блок вставлена',
+      mode === 'transclusion' ? tr("Трансклюзия вставлена") : tr("Ссылка на блок вставлена"),
       'success',
     );
   };
@@ -1713,10 +1702,10 @@ export function BlockEditor({
     id: `plugin:${it.pluginId}:${it.id}`,
     type: `plugin:${it.pluginId}:${it.id}` as MenuType,
     label: it.title,
-    group: 'Плагины',
+    group: tr("Плагины"),
     icon: it.icon || '🧩',
-    keywords: `${it.title} ${it.hint ?? ''} ${it.pluginId} плагин plugin`.toLowerCase(),
-    description: it.hint || `Пункт плагина «${it.pluginId}»`,
+    keywords: tr("{0} {1} {2} плагин plugin", it.title, it.hint ?? '', it.pluginId).toLowerCase(),
+    description: it.hint || tr("Пункт плагина «{0}»", it.pluginId),
     previewTitle: it.title,
     pluginId: it.pluginId,
     pluginBlockType: it.blockType,
@@ -1727,10 +1716,10 @@ export function BlockEditor({
     id: `snippet:${sn.id}`,
     type: `snippet:${sn.id}` as MenuType,
     label: sn.name,
-    group: 'Сниппеты',
+    group: tr("Сниппеты"),
     icon: '📋',
-    keywords: `${sn.name} ${sn.hint ?? ''} ${sn.category} ${(sn.tags ?? []).join(' ')} сниппет snippet`.toLowerCase(),
-    description: sn.hint || sn.category || 'Вставить сниппет',
+    keywords: tr("{0} {1} {2} {3} сниппет snippet", sn.name, sn.hint ?? '', sn.category, (sn.tags ?? []).join(' ')).toLowerCase(),
+    description: sn.hint || sn.category || tr("Вставить сниппет"),
     previewTitle: sn.name,
     snippetId: sn.id,
   }));
@@ -1751,7 +1740,7 @@ export function BlockEditor({
       setBlocks(next);
       const last = rendered[rendered.length - 1];
       setPending({ id: last.id, at: 'end' });
-      onToast?.(`Сниппет «${sn.name}» вставлен`, 'success');
+      onToast?.(tr("Сниппет «{0}» вставлен", sn.name), 'success');
       return;
     }
 
@@ -1762,11 +1751,11 @@ export function BlockEditor({
         type = requested as MenuType;
       } else {
         updateBlock(block.id, { type: 'p', text: '', caption: undefined, src: undefined });
-        const who = item.pluginId ? ` плагина ${item.pluginId}` : '';
+        const who = item.pluginId ? tr(" плагина {0}", item.pluginId) : '';
         onToast?.(
           requested
-            ? `Тип блока «${requested}»${who} пока не поддерживается — вставлен абзац`
-            : `Пункт плагина${who}: «${item.label}» — вставлен абзац`,
+            ? tr("Тип блока «{0}»{1} пока не поддерживается — вставлен абзац", requested, who)
+            : tr("Пункт плагина{0}: «{1}» — вставлен абзац", who, item.label),
           'info',
         );
         setPending({ id: block.id, at: 'end' });
@@ -1821,7 +1810,7 @@ export function BlockEditor({
     if (realType === 'mermaid') {
       updateBlock(block.id, {
         type: realType,
-        text: 'graph TD\n  A[Начало] --> B[Конец]',
+        text: tr("graph TD\n  A[Начало] --> B[Конец]"),
         caption: undefined,
       });
       return;
@@ -1833,13 +1822,13 @@ export function BlockEditor({
     if (realType === 'metric') {
       updateBlock(block.id, {
         type: realType,
-        text: '{"title":"Загрузка","value":42,"unit":"%","history":[12,18,15,24,31,28,42]}',
+        text: tr("{\"title\":\"Загрузка\",\"value\":42,\"unit\":\"%\",\"history\":[12,18,15,24,31,28,42]}"),
         caption: undefined,
       });
       return;
     }
     if (realType === 'toggle') {
-      updateBlock(block.id, { type: realType, text: '', caption: 'Подробнее' });
+      updateBlock(block.id, { type: realType, text: '', caption: tr("Подробнее") });
       return;
     }
     if (realType === 'children' || realType === 'pagebreak' || realType === 'tags') {
@@ -1878,19 +1867,19 @@ export function BlockEditor({
       const list = [page, ...(pages ?? []).filter((p) => keyOf(p) !== keyOf(page))];
       return suggestTags(collectTagIndex(list), s.query, [], 8).map((t) => ({
         label: `#${t.tag}`,
-        ...(t.count > 1 ? { hint: `${t.count} стр.` } : {}),
+        ...(t.count > 1 ? { hint: tr("{0} стр.", t.count) } : {}),
         value: t.tag,
       }));
     }
     const list = (pages ?? []).filter((p) =>
-      (p.title || 'Без названия').toLowerCase().includes(q),
+      (p.title || tr("Без названия")).toLowerCase().includes(q),
     );
     const items: SuggestItem[] = list
       .slice(0, 8)
-      .map((p) => ({ label: p.title || 'Без названия', hint: 'страница', value: p.title || 'Без названия' }));
+      .map((p) => ({ label: p.title || tr("Без названия"), hint: tr("страница"), value: p.title || tr("Без названия") }));
     const query = s.query.trim();
     if (query && !list.some((p) => (p.title ?? '').trim().toLowerCase() === query.toLowerCase())) {
-      items.push({ label: `Создать «${query}»`, hint: 'новая страница', value: query });
+      items.push({ label: tr("Создать «{0}»", query), hint: tr("новая страница"), value: query });
     }
     return items;
   };
@@ -2342,7 +2331,7 @@ export function BlockEditor({
   /** Клик по ссылке ((id)) в блоке: переход к блоку на странице или открытие страницы. */
   const handleRefClick = (r: ResolvedBlockRef) => {
     if (!r.resolved || !r.block || !r.page) {
-      onToast?.(`Блок не найден: ${r.ref.id}`, 'info');
+      onToast?.(tr("Блок не найден: {0}", r.ref.id), 'info');
       return;
     }
     if (keyOf(r.page) === keyOf(page)) {
@@ -2529,21 +2518,21 @@ export function BlockEditor({
       const count = blockSelection.ids.length;
       return [
         {
-          label: `Копировать выбранные (${count})`,
+          label: tr("Копировать выбранные ({0})", count),
           onClick: () => {
             copyBlockSelection();
             close();
           },
         },
         {
-          label: `Вырезать выбранные (${count})`,
+          label: tr("Вырезать выбранные ({0})", count),
           onClick: () => {
             cutBlockSelection();
             close();
           },
         },
         {
-          label: 'Вставить после выбранных',
+          label: tr("Вставить после выбранных"),
           disabled: !clipBlocks.length,
           onClick: () => {
             pasteBlockClipboard();
@@ -2551,7 +2540,7 @@ export function BlockEditor({
           },
         },
         {
-          label: `Удалить выбранные (${count})`,
+          label: tr("Удалить выбранные ({0})", count),
           danger: true,
           onClick: () => {
             deleteBlockSelection();
@@ -2559,35 +2548,35 @@ export function BlockEditor({
           },
         },
         {
-          label: 'Переместить выбранные вверх',
+          label: tr("Переместить выбранные вверх"),
           onClick: () => {
             moveBlockSelection('up');
             close();
           },
         },
         {
-          label: 'Переместить выбранные вниз',
+          label: tr("Переместить выбранные вниз"),
           onClick: () => {
             moveBlockSelection('down');
             close();
           },
         },
         {
-          label: 'Свернуть выбранные',
+          label: tr("Свернуть выбранные"),
           onClick: () => {
             collapseBlockSelection();
             close();
           },
         },
         {
-          label: 'Развернуть выбранные',
+          label: tr("Развернуть выбранные"),
           onClick: () => {
             expandBlockSelection();
             close();
           },
         },
         {
-          label: `Сохранить выбранные как сниппет (${count})`,
+          label: tr("Сохранить выбранные как сниппет ({0})", count),
           onClick: () => {
             const selected = blocks.filter((x) => blockSelection.ids.includes(x.id));
             openSnippets(selected);
@@ -2595,7 +2584,7 @@ export function BlockEditor({
           },
         },
         {
-          label: 'Снять выделение',
+          label: tr("Снять выделение"),
           onClick: () => {
             setBlockSel(EMPTY_SELECTION);
             close();
@@ -2606,21 +2595,21 @@ export function BlockEditor({
 
     const items: CtxItem[] = [
       {
-        label: 'Копировать блок',
+        label: tr("Копировать блок"),
         onClick: () => {
           copySingleBlock(b);
           close();
         },
       },
       {
-        label: 'Вырезать блок',
+        label: tr("Вырезать блок"),
         onClick: () => {
           cutSingleBlock(b);
           close();
         },
       },
       {
-        label: 'Вставить после блока',
+        label: tr("Вставить после блока"),
         disabled: !clipBlocks.length,
         onClick: () => {
           pasteBlocksAfter(b);
@@ -2628,14 +2617,14 @@ export function BlockEditor({
         },
       },
       {
-        label: 'Сохранить как сниппет…',
+        label: tr("Сохранить как сниппет…"),
         onClick: () => {
           openSnippets([b]);
           close();
         },
       },
       {
-        label: 'Дублировать блок',
+        label: tr("Дублировать блок"),
         onClick: () => {
           const copy: Block = {
             ...b,
@@ -2647,7 +2636,7 @@ export function BlockEditor({
         },
       },
       {
-        label: 'Удалить блок',
+        label: tr("Удалить блок"),
         danger: true,
         onClick: () => {
           const rest = blocks.filter((x) => x.id !== b.id);
@@ -2656,7 +2645,7 @@ export function BlockEditor({
         },
       },
       {
-        label: 'Переместить вверх',
+        label: tr("Переместить вверх"),
         disabled: idx === 0,
         onClick: () => {
           if (idx === 0) return;
@@ -2667,7 +2656,7 @@ export function BlockEditor({
         },
       },
       {
-        label: 'Переместить вниз',
+        label: tr("Переместить вниз"),
         disabled: idx === blocks.length - 1,
         onClick: () => {
           if (idx >= blocks.length - 1) return;
@@ -2678,21 +2667,21 @@ export function BlockEditor({
         },
       },
       {
-        label: 'Вставить ссылку на блок…',
+        label: tr("Вставить ссылку на блок…"),
         onClick: () => {
           setRefPicker({ blockId: b.id, mode: 'link' });
           close();
         },
       },
       {
-        label: 'Вставить трансклюзию блока…',
+        label: tr("Вставить трансклюзию блока…"),
         onClick: () => {
           setRefPicker({ blockId: b.id, mode: 'transclusion' });
           close();
         },
       },
       {
-        label: 'Сфокусироваться на блоке',
+        label: tr("Сфокусироваться на блоке"),
         onClick: () => {
           setBlockSel(selectSingle(blocks, b.id));
           setZoomId(b.id);
@@ -2702,7 +2691,7 @@ export function BlockEditor({
     ];
     if (onAiBlock) {
       items.unshift({
-        label: 'ИИ: обработать блок',
+        label: tr("ИИ: обработать блок"),
         disabled: !(b.text ?? '').trim(),
         onClick: () => {
           onAiBlock(b.text ?? '');
@@ -2711,15 +2700,15 @@ export function BlockEditor({
       });
     }
     const converts: { type: BlockType; label: string }[] = [
-      { type: 'p', label: 'Текст' },
-      { type: 'h1', label: 'Заголовок 1' },
-      { type: 'h2', label: 'Заголовок 2' },
-      { type: 'h3', label: 'Заголовок 3' },
-      { type: 'bullets', label: 'Список' },
-      { type: 'todo', label: 'Задача' },
-      { type: 'quote', label: 'Цитата' },
-      { type: 'callout', label: 'Заметка (callout)' },
-      { type: 'code', label: 'Код' },
+      { type: 'p', label: tr("Текст") },
+      { type: 'h1', label: tr("Заголовок 1") },
+      { type: 'h2', label: tr("Заголовок 2") },
+      { type: 'h3', label: tr("Заголовок 3") },
+      { type: 'bullets', label: tr("Список") },
+      { type: 'todo', label: tr("Задача") },
+      { type: 'quote', label: tr("Цитата") },
+      { type: 'callout', label: tr("Заметка (callout)") },
+      { type: 'code', label: tr("Код") },
     ];
     const convertible =
       b.type !== 'canvas' &&
@@ -2814,16 +2803,16 @@ export function BlockEditor({
           type="button"
           class="editor__icon"
           onClick={onBack}
-          title="К старту"
-          aria-label="К старту"
+          title={tr("К старту")}
+          aria-label={tr("К старту")}
         >
           <Icon name="arrow-left" />
         </button>
         <button
           type="button"
           class={page.pinned ? 'editor__icon is-active' : 'editor__icon'}
-          title={page.pinned ? 'Убрать из избранного' : 'В избранное'}
-          aria-label={page.pinned ? 'Убрать из избранного' : 'В избранное'}
+          title={page.pinned ? tr("Убрать из избранного") : tr("В избранное")}
+          aria-label={page.pinned ? tr("Убрать из избранного") : tr("В избранное")}
           aria-pressed={!!page.pinned}
           onClick={() => onChange({ ...page, pinned: !page.pinned })}
         >
@@ -2833,8 +2822,8 @@ export function BlockEditor({
         <button
           type="button"
           class={preview ? 'editor__icon is-active' : 'editor__icon'}
-          title={preview ? 'Редактировать' : 'Просмотр (рендер markdown)'}
-          aria-label={preview ? 'Редактировать' : 'Просмотр'}
+          title={preview ? tr("Редактировать") : tr("Просмотр (рендер markdown)")}
+          aria-label={preview ? tr("Редактировать") : tr("Просмотр")}
           aria-pressed={preview}
           onClick={() => setPreview((v) => !v)}
         >
@@ -2843,8 +2832,8 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
-          title="Скачать страницу в Markdown"
-          aria-label="Скачать страницу в Markdown"
+          title={tr("Скачать страницу в Markdown")}
+          aria-label={tr("Скачать страницу в Markdown")}
           onClick={() => downloadPageMd(page)}
         >
           <Icon name="download" />
@@ -2852,8 +2841,8 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
-          title="Печать / PDF"
-          aria-label="Печать или PDF"
+          title={tr("Печать / PDF")}
+          aria-label={tr("Печать или PDF")}
           onClick={() => printPage(page)}
         >
           <Icon name="printer" />
@@ -2861,8 +2850,8 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
-          title="Скачать весь vault в ZIP"
-          aria-label="Скачать весь vault в ZIP"
+          title={tr("Скачать весь vault в ZIP")}
+          aria-label={tr("Скачать весь vault в ZIP")}
           onClick={onExportZip}
         >
           <Icon name="archive" />
@@ -2870,8 +2859,8 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
-          title="Сниппеты: создать/редактировать библиотеку"
-          aria-label="Сниппеты"
+          title={tr("Сниппеты: создать/редактировать библиотеку")}
+          aria-label={tr("Сниппеты")}
           onClick={() => openSnippets()}
         >
           <Icon name="list" />
@@ -2879,8 +2868,8 @@ export function BlockEditor({
         <button
           type="button"
           class="editor__icon"
-          title="История версий"
-          aria-label="История версий"
+          title={tr("История версий")}
+          aria-label={tr("История версий")}
           onClick={onHistory}
         >
           <Icon name="history" />
@@ -2889,8 +2878,8 @@ export function BlockEditor({
           <button
             type="button"
             class={dockOpen ? 'editor__icon is-active' : 'editor__icon'}
-            title="Правая панель: комментарии, оглавление, связи, ИИ (Ctrl+Shift+D)"
-            aria-label="Правая панель"
+            title={tr("Правая панель: комментарии, оглавление, связи, ИИ (Ctrl+Shift+D)")}
+            aria-label={tr("Правая панель")}
             aria-pressed={!!dockOpen}
             onClick={onToggleDock}
           >
@@ -2901,7 +2890,7 @@ export function BlockEditor({
       </div>
 
       {breadcrumbs && breadcrumbs.length > 0 && (
-        <nav class="crumbs" aria-label="Путь страницы">
+        <nav class="crumbs" aria-label={tr("Путь страницы")}>
           {breadcrumbs.flatMap((p) => [
             <button
               type="button"
@@ -2910,13 +2899,13 @@ export function BlockEditor({
               onClick={() => onOpenPage?.(p)}
             >
               {p.icon ? <PageIconView icon={p.icon} color={p.iconColor} size={14} /> : null}
-              {p.title || 'Без названия'}
+              {p.title || tr("Без названия")}
             </button>,
             <span key={`s-${keyOf(p)}`} class="crumbs__sep" aria-hidden="true">
               →
             </span>,
           ])}
-          <span class="crumbs__current">{page.title || 'Без названия'}</span>
+          <span class="crumbs__current">{page.title || tr("Без названия")}</span>
         </nav>
       )}
 
@@ -2925,8 +2914,8 @@ export function BlockEditor({
           type="button"
           ref={iconBtnRef}
           class={page.icon ? 'title-icon is-set' : 'title-icon'}
-          title="Иконка и цвет страницы"
-          aria-label="Иконка страницы"
+          title={tr("Иконка и цвет страницы")}
+          aria-label={tr("Иконка страницы")}
           onClick={openIconPicker}
         >
           {page.icon ? (
@@ -2938,7 +2927,7 @@ export function BlockEditor({
         <input
           class="editor__title"
           value={page.title}
-          placeholder="Без названия"
+          placeholder={tr("Без названия")}
           onInput={(e) => onChange({ ...page, title: e.currentTarget.value })}
         />
       </div>
@@ -2965,8 +2954,8 @@ export function BlockEditor({
             <button
               type="button"
               class="tag__del"
-              title="Убрать тег"
-              aria-label={`Убрать тег ${t}`}
+              title={tr("Убрать тег")}
+              aria-label={tr("Убрать тег {0}", t)}
               onClick={() =>
                 onChange({ ...page, tags: page.tags.filter((x) => x !== t) })
               }
@@ -2978,8 +2967,8 @@ export function BlockEditor({
         <span class="tags__wrap">
           <input
             class="tags__input"
-            placeholder="+ тег"
-            aria-label="Добавить тег"
+            placeholder={tr("+ тег")}
+            aria-label={tr("Добавить тег")}
             role="combobox"
             aria-expanded={tagOpen && tagSuggestions.length > 0}
             aria-autocomplete="list"
@@ -3019,7 +3008,7 @@ export function BlockEditor({
             }}
           />
           {tagOpen && tagSuggestions.length > 0 && (
-            <span class="tags__suggest" role="listbox" aria-label="Существующие теги">
+            <span class="tags__suggest" role="listbox" aria-label={tr("Существующие теги")}>
               {tagSuggestions.map((s, i) => (
                 <button
                   type="button"
@@ -3027,13 +3016,13 @@ export function BlockEditor({
                   role="option"
                   aria-selected={i === tagActive}
                   class={i === tagActive ? 'tags__suggest-item is-active' : 'tags__suggest-item'}
-                  title="Выбрать существующий тег"
+                  title={tr("Выбрать существующий тег")}
                   onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => setTagActive(i)}
                   onClick={() => addTag(s.tag)}
                 >
                   <span class="tags__suggest-name">#{s.tag}</span>
-                  <span class="tags__suggest-count" title="Страниц с этим тегом">
+                  <span class="tags__suggest-count" title={tr("Страниц с этим тегом")}>
                     {s.count}
                   </span>
                 </button>
@@ -3044,11 +3033,11 @@ export function BlockEditor({
       </div>
 
       {findOpen && (
-        <div class="findbar" role="search" aria-label="Поиск и замена">
+        <div class="findbar" role="search" aria-label={tr("Поиск и замена")}>
           <input
             class="findbar__input"
-            placeholder="Найти на странице…"
-            aria-label="Найти"
+            placeholder={tr("Найти на странице…")}
+            aria-label={tr("Найти")}
             value={findQuery}
             autoFocus
             onInput={(e) => {
@@ -3067,8 +3056,8 @@ export function BlockEditor({
           />
           <input
             class="findbar__input"
-            placeholder="Заменить на…"
-            aria-label="Заменить на"
+            placeholder={tr("Заменить на…")}
+            aria-label={tr("Заменить на")}
             value={replaceWith}
             onInput={(e) => setReplaceWith(e.currentTarget.value)}
           />
@@ -3081,9 +3070,8 @@ export function BlockEditor({
                 setFindIndex(0);
               }}
             />
-            Учитывать регистр
-          </label>
-          <label class="findbar__check" title="Регулярное выражение (JavaScript)">
+            {tr("Учитывать регистр")} </label>
+          <label class="findbar__check" title={tr("Регулярное выражение (JavaScript)")}>
             <input
               type="checkbox"
               checked={findRegex}
@@ -3094,7 +3082,7 @@ export function BlockEditor({
             />
             regex
           </label>
-          <label class="findbar__check" title="Только целые слова">
+          <label class="findbar__check" title={tr("Только целые слова")}>
             <input
               type="checkbox"
               checked={findWhole}
@@ -3103,40 +3091,36 @@ export function BlockEditor({
                 setFindIndex(0);
               }}
             />
-            Слово целиком
-          </label>
+            {tr("Слово целиком")} </label>
           <span
             class="findbar__count"
             style={findError ? { color: 'var(--hn-danger, #c0392b)' } : undefined}
             title={findError ?? undefined}
           >
             {findError
-              ? `Ошибка regex: ${findError}`
+              ? tr("Ошибка regex: {0}", findError)
               : !findQuery
-                ? 'Введите запрос'
+                ? tr("Введите запрос")
                 : matches.length
-                  ? `${activeMatch + 1} из ${matches.length}`
-                  : 'Нет совпадений'}
+                  ? tr("{0} из {1}", activeMatch + 1, matches.length)
+                  : tr("Нет совпадений")}
           </span>
           <button
             type="button"
             class="findbar__btn"
-            title="Следующее совпадение (Enter)"
+            title={tr("Следующее совпадение (Enter)")}
             onClick={() => setFindIndex((i) => (matches.length ? (i + 1) % matches.length : 0))}
           >
-            Далее
-          </button>
+            {tr("Далее")} </button>
           <button type="button" class="findbar__btn" disabled={!matches.length} onClick={doReplaceOne}>
-            Заменить
-          </button>
+            {tr("Заменить")} </button>
           <button type="button" class="findbar__btn" disabled={!matches.length} onClick={doReplaceAll}>
-            Заменить все
-          </button>
+            {tr("Заменить все")} </button>
           <button
             type="button"
             class="findbar__btn"
-            title="Закрыть (Esc)"
-            aria-label="Закрыть поиск и замену"
+            title={tr("Закрыть (Esc)")}
+            aria-label={tr("Закрыть поиск и замену")}
             onClick={() => setFindOpen(false)}
           >
             ×
@@ -3145,34 +3129,30 @@ export function BlockEditor({
       )}
 
       {!preview && blockSelection.ids.length > 0 && (
-        <div class="findbar blocksel-bar" role="toolbar" aria-label="Действия с выбранными блоками">
-          <span class="findbar__count">Выбрано блоков: {blockSelection.ids.length}</span>
+        <div class="findbar blocksel-bar" role="toolbar" aria-label={tr("Действия с выбранными блоками")}>
+          <span class="findbar__count">{tr("Выбрано блоков:")} {blockSelection.ids.length}</span>
           <button type="button" class="findbar__btn" onClick={() => copyBlockSelection()}>
-            Копировать
-          </button>
+            {tr("Копировать")} </button>
           <button type="button" class="findbar__btn" onClick={cutBlockSelection}>
-            Вырезать
-          </button>
+            {tr("Вырезать")} </button>
           <button
             type="button"
             class="findbar__btn"
             disabled={!clipBlocks.length}
             onClick={() => pasteBlockClipboard()}
           >
-            Вставить
-          </button>
+            {tr("Вставить")} </button>
           <button
             type="button"
             class="findbar__btn"
-            title="Удалить выбранные блоки (Delete)"
+            title={tr("Удалить выбранные блоки (Delete)")}
             onClick={deleteBlockSelection}
           >
-            Удалить
-          </button>
+            {tr("Удалить")} </button>
           <button
             type="button"
             class="findbar__btn"
-            title="Переместить выбранные вверх (Alt+↑)"
+            title={tr("Переместить выбранные вверх (Alt+↑)")}
             onClick={() => moveBlockSelection('up')}
           >
             ↑
@@ -3180,80 +3160,75 @@ export function BlockEditor({
           <button
             type="button"
             class="findbar__btn"
-            title="Переместить выбранные вниз (Alt+↓)"
+            title={tr("Переместить выбранные вниз (Alt+↓)")}
             onClick={() => moveBlockSelection('down')}
           >
             ↓
           </button>
           <select
             class="findbar__btn"
-            aria-label="Преобразовать выбранные блоки"
-            title="Преобразовать тип выбранных блоков"
+            aria-label={tr("Преобразовать выбранные блоки")}
+            title={tr("Преобразовать тип выбранных блоков")}
             value=""
             onChange={(e) => {
               const v = e.currentTarget.value;
               if (v && KNOWN_BLOCK_TYPES.has(v)) turnBlockSelection(v as BlockType);
             }}
           >
-            <option value="">Преобразовать…</option>
-            <option value="p">Текст</option>
-            <option value="h1">Заголовок 1</option>
-            <option value="h2">Заголовок 2</option>
-            <option value="h3">Заголовок 3</option>
-            <option value="bullets">Список</option>
-            <option value="ordered">Нумерованный список</option>
-            <option value="todo">Задача</option>
-            <option value="quote">Цитата</option>
-            <option value="callout">Заметка (callout)</option>
-            <option value="code">Код</option>
+            <option value="">{tr("Преобразовать…")}</option>
+            <option value="p">{tr("Текст")}</option>
+            <option value="h1">{tr("Заголовок 1")}</option>
+            <option value="h2">{tr("Заголовок 2")}</option>
+            <option value="h3">{tr("Заголовок 3")}</option>
+            <option value="bullets">{tr("Список")}</option>
+            <option value="ordered">{tr("Нумерованный список")}</option>
+            <option value="todo">{tr("Задача")}</option>
+            <option value="quote">{tr("Цитата")}</option>
+            <option value="callout">{tr("Заметка (callout)")}</option>
+            <option value="code">{tr("Код")}</option>
           </select>
           <button type="button" class="findbar__btn" onClick={collapseBlockSelection}>
-            Свернуть
-          </button>
+            {tr("Свернуть")} </button>
           <button type="button" class="findbar__btn" onClick={expandBlockSelection}>
-            Развернуть
-          </button>
+            {tr("Развернуть")} </button>
           <button
             type="button"
             class="findbar__btn"
-            title="Сохранить выбранные блоки как сниппет"
+            title={tr("Сохранить выбранные блоки как сниппет")}
             onClick={() =>
               openSnippets(blocks.filter((x) => blockSelection.ids.includes(x.id)))
             }
           >
-            В сниппет
-          </button>
+            {tr("В сниппет")} </button>
           <button
             type="button"
             class="findbar__btn"
-            title="Снять выделение (Esc)"
+            title={tr("Снять выделение (Esc)")}
             onClick={() => setBlockSel(EMPTY_SELECTION)}
           >
-            Снять
-          </button>
+            {tr("Снять")} </button>
         </div>
       )}
 
       {!preview && zoomedId && zoomBlock && (
-        <nav class="zoom-bar" aria-label="Фокус на блоке">
+        <nav class="zoom-bar" aria-label={tr("Фокус на блоке")}>
           <button
             type="button"
             class="zoom-bar__back"
-            title="Выйти из фокуса (Esc)"
+            title={tr("Выйти из фокуса (Esc)")}
             onClick={() => setZoomId(null)}
           >
-            ← Вся страница
-          </button>
+            {tr("← Вся страница")} </button>
           <span class="zoom-bar__sep" aria-hidden="true">
             /
           </span>
           <button
             type="button"
             class="zoom-bar__crumb"
-            title="Показать всю страницу"
+            title={tr("Показать всю страницу")}
             onClick={() => setZoomId(null)}
           >
-            {page.title || 'Без названия'}
+            {page.title || tr("Без названия")}
           </button>
           <span class="zoom-bar__sep" aria-hidden="true">
             /
@@ -3376,7 +3351,7 @@ export function BlockEditor({
                 <span
                   class="block__handle"
                   draggable
-                  title="Перетащить · клик — меню блока · Ctrl/Shift+клик — выделение"
+                  title={tr("Перетащить · клик — меню блока · Ctrl/Shift+клик — выделение")}
                   onClick={(e) => {
                     if (e.ctrlKey || e.metaKey || e.shiftKey) {
                       e.stopPropagation();
@@ -3398,8 +3373,8 @@ export function BlockEditor({
                   <button
                     type="button"
                     class="block__fold"
-                    title={collapsed.has(block.id) ? 'Развернуть раздел' : 'Свернуть раздел'}
-                    aria-label={collapsed.has(block.id) ? 'Развернуть раздел' : 'Свернуть раздел'}
+                    title={collapsed.has(block.id) ? tr("Развернуть раздел") : tr("Свернуть раздел")}
+                    aria-label={collapsed.has(block.id) ? tr("Развернуть раздел") : tr("Свернуть раздел")}
                     aria-expanded={!collapsed.has(block.id)}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -3425,7 +3400,7 @@ export function BlockEditor({
                   <div
                     class="block__hint"
                     style={{ cursor: 'pointer', flex: '1 1 auto' }}
-                    title="Нажмите, чтобы развернуть блок"
+                    title={tr("Нажмите, чтобы развернуть блок")}
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleFold(block.id);
@@ -3433,9 +3408,8 @@ export function BlockEditor({
                   >
                     ▸{' '}
                     {((block.text || block.caption || block.src || '').replace(/\s+/g, ' ').trim() ||
-                      `Блок «${block.type}»`).slice(0, 90)}{' '}
-                    — свёрнуто
-                  </div>
+                      tr("Блок «{0}»", block.type)).slice(0, 90)}{' '}
+                    {tr("— свёрнуто")} </div>
                 )}
 
                 {!isCollapsedHere && (
@@ -3478,8 +3452,8 @@ export function BlockEditor({
                 )}
 
                 {block.type === 'pagebreak' && (
-                  <div class="block__pagebreak" aria-label="Разрыв страницы">
-                    <span>Разрыв страницы</span>
+                  <div class="block__pagebreak" aria-label={tr("Разрыв страницы")}>
+                    <span>{tr("Разрыв страницы")}</span>
                   </div>
                 )}
 
@@ -3504,9 +3478,9 @@ export function BlockEditor({
                   block.type !== 'canvas' && (
                     <div class="block__placeholder">
                       {block.type === 'image' &&
-                        'Изображение — вставьте из буфера (Ctrl+V) или перетащите файл'}
+                        tr("Изображение — вставьте из буфера (Ctrl+V) или перетащите файл")}
                       {block.type === 'pdf' &&
-                        'PDF — вставьте файл (Ctrl+V) или перетащите сюда'}
+                        tr("PDF — вставьте файл (Ctrl+V) или перетащите сюда")}
                     </div>
                   )
                 )}
@@ -3553,7 +3527,7 @@ export function BlockEditor({
                       block={block}
                       placeholder={
                         block.type === 'p'
-                          ? 'Текст…  / — блоки, @ — страница, # — тег, [[ — ссылка'
+                          ? tr("Текст…  / — блоки, @ — страница, # — тег, [[ — ссылка")
                           : undefined
                       }
                       onInput={(text, caret) => handleInput(block, text, caret)}
@@ -3567,7 +3541,7 @@ export function BlockEditor({
                   <div class="block__embed" data-embed={embedPage.title}>
                     <div class="block__embed-head">
                       <Icon name="link" size={13} />
-                      <span>Встроено: {embedPage.title || 'Без названия'}</span>
+                      <span>{tr("Встроено:")} {embedPage.title || tr("Без названия")}</span>
                     </div>
                     <div
                       class="block__embed-body"
@@ -3595,7 +3569,7 @@ export function BlockEditor({
                 )}
 
                 {resolvedRefs.length > 0 && (
-                  <div class="block__refs" aria-label="Ссылки на блоки">
+                  <div class="block__refs" aria-label={tr("Ссылки на блоки")}>
                     {resolvedRefs.map((r, i) => {
                       const ref = r.ref;
                       if (ref.embed) {
@@ -3611,20 +3585,19 @@ export function BlockEditor({
                             <div class="block__transclusion-head">
                               <Icon name="link" size={13} />
                               <span class="block__transclusion-title">
-                                Трансклюзия:{' '}
+                                {tr("Трансклюзия:")}{' '}
                                 {r.resolved && r.page
-                                  ? r.page.title || 'Без названия'
-                                  : `блок не найден: ${ref.id}`}
+                                  ? r.page.title || tr("Без названия")
+                                  : tr("блок не найден: {0}", ref.id)}
                               </span>
                               {r.resolved && (
                                 <button
                                   type="button"
                                   class="block__ref-open"
-                                  title="Перейти к блоку"
+                                  title={tr("Перейти к блоку")}
                                   onClick={() => handleRefClick(r)}
                                 >
-                                  Перейти
-                                </button>
+                                  {tr("Перейти")} </button>
                               )}
                             </div>
                             <pre class="block__transclusion-text">{transclusionText(tree)}</pre>
@@ -3635,10 +3608,10 @@ export function BlockEditor({
                         ref.alias ||
                         (r.resolved && r.block
                           ? blockExcerpt(r.block, 60)
-                          : `блок не найден: ${ref.id}`);
+                          : tr("блок не найден: {0}", ref.id));
                       const crossPage =
                         r.resolved && r.page && keyOf(r.page) !== keyOf(page)
-                          ? r.page.title || 'Без названия'
+                          ? r.page.title || tr("Без названия")
                           : '';
                       return (
                         <button
@@ -3647,8 +3620,8 @@ export function BlockEditor({
                           class={r.resolved ? 'block__ref' : 'block__ref is-missing'}
                           title={
                             r.resolved && r.page
-                              ? `${r.page.title || 'Без названия'} — ${blockExcerpt(r.block, 120)}`
-                              : `Блок не найден: ${ref.id}`
+                              ? `${r.page.title || tr("Без названия")} — ${blockExcerpt(r.block, 120)}`
+                              : tr("Блок не найден: {0}", ref.id)
                           }
                           onClick={() => handleRefClick(r)}
                         >
@@ -3678,7 +3651,7 @@ export function BlockEditor({
                 {suggest && suggest.blockId === block.id && (
                   <div class="mention-menu" role="listbox">
                     {suggestItems(suggest).length === 0 && (
-                      <div class="mention-menu__empty">Ничего не найдено</div>
+                      <div class="mention-menu__empty">{tr("Ничего не найдено")}</div>
                     )}
                     {suggestItems(suggest).map((it, i) => (
                       <button
@@ -3695,8 +3668,7 @@ export function BlockEditor({
                       </button>
                     ))}
                     <div class="mention-menu__foot">
-                      ↑↓ выбрать · Enter вставить · Esc закрыть
-                    </div>
+                      {tr("↑↓ выбрать · Enter вставить · Esc закрыть")} </div>
                   </div>
                 )}
               </div>
@@ -3709,33 +3681,31 @@ export function BlockEditor({
         <div
           class="sel-toolbar"
           role="toolbar"
-          aria-label="Форматирование выделения"
+          aria-label={tr("Форматирование выделения")}
           style={{ left: `${sel.x}px`, top: `${sel.y}px` }}
           onMouseDown={(e) => e.preventDefault()}
         >
           <button
             type="button"
             class="sel-toolbar__btn sel-toolbar__btn--b"
-            title="Жирный (**…**)"
-            aria-label="Жирный"
+            title={tr("Жирный (**…**)")}
+            aria-label={tr("Жирный")}
             onClick={() => wrapSelection('**', '**')}
           >
-            Ж
-          </button>
+            {tr("Ж")} </button>
           <button
             type="button"
             class="sel-toolbar__btn sel-toolbar__btn--i"
-            title="Курсив (*…*)"
-            aria-label="Курсив"
+            title={tr("Курсив (*…*)")}
+            aria-label={tr("Курсив")}
             onClick={() => wrapSelection('*', '*')}
           >
-            К
-          </button>
+            {tr("К")} </button>
           <button
             type="button"
             class="sel-toolbar__btn sel-toolbar__btn--code"
-            title="Код (`…`)"
-            aria-label="Код"
+            title={tr("Код (`…`)")}
+            aria-label={tr("Код")}
             onClick={() => wrapSelection('`', '`')}
           >
             {'</>'}
@@ -3743,8 +3713,8 @@ export function BlockEditor({
           <button
             type="button"
             class="sel-toolbar__btn"
-            title="Выделение (==…==)"
-            aria-label="Выделение"
+            title={tr("Выделение (==…==)")}
+            aria-label={tr("Выделение")}
             onClick={() => wrapSelection('==', '==')}
           >
             ◐
@@ -3752,8 +3722,8 @@ export function BlockEditor({
           <button
             type="button"
             class="sel-toolbar__btn"
-            title="Зачёркнутый (~~…~~)"
-            aria-label="Зачёркнутый"
+            title={tr("Зачёркнутый (~~…~~)")}
+            aria-label={tr("Зачёркнутый")}
             onClick={() => wrapSelection('~~', '~~')}
           >
             ~
@@ -3761,8 +3731,8 @@ export function BlockEditor({
           <button
             type="button"
             class={linkOpen ? 'sel-toolbar__btn is-active' : 'sel-toolbar__btn'}
-            title="Ссылка [текст](url)"
-            aria-label="Ссылка"
+            title={tr("Ссылка [текст](url)")}
+            aria-label={tr("Ссылка")}
             onClick={() => setLinkOpen((v) => !v)}
           >
             🔗
@@ -3771,20 +3741,20 @@ export function BlockEditor({
           <button
             type="button"
             class="sel-toolbar__btn sel-toolbar__btn--wide"
-            title="Комментировать выделенное"
+            title={tr("Комментировать выделенное")}
             onClick={() => {
               setComposer({ blockId: sel.blockId, quote: sel.quote, x: sel.x, y: sel.y, text: '' });
               setSel(null);
             }}
           >
             <Icon name="comment" size={14} />
-            <span>Комментарий</span>
+            <span>{tr("Комментарий")}</span>
           </button>
           {onAiBlock && (
             <button
               type="button"
               class="sel-toolbar__btn sel-toolbar__btn--wide"
-              title="ИИ по выделенному фрагменту"
+              title={tr("ИИ по выделенному фрагменту")}
               onClick={() => {
                 const q = sel.quote;
                 setSel(null);
@@ -3792,7 +3762,7 @@ export function BlockEditor({
               }}
             >
               <Icon name="sparkles" size={14} />
-              <span>ИИ</span>
+              <span>{tr("ИИ")}</span>
             </button>
           )}
           {linkOpen && (
@@ -3814,8 +3784,7 @@ export function BlockEditor({
                 }}
               />
               <button type="button" class="btn btn--primary" onClick={applyLink}>
-                ОК
-              </button>
+                {tr("ОК")} </button>
             </div>
           )}
         </div>
@@ -3831,7 +3800,7 @@ export function BlockEditor({
           <textarea
             class="comment-pop__input"
             autoFocus
-            placeholder="Комментарий…  (Ctrl+Enter — добавить)"
+            placeholder={tr("Комментарий…  (Ctrl+Enter — добавить)")}
             value={composer.text}
             onInput={(e) => setComposer({ ...composer, text: e.currentTarget.value })}
             onKeyDown={(e) => {
@@ -3851,11 +3820,9 @@ export function BlockEditor({
               disabled={!composer.text.trim()}
               onClick={submitComment}
             >
-              Добавить
-            </button>
+              {tr("Добавить")} </button>
             <button type="button" class="btn" onClick={() => setComposer(null)}>
-              Отмена
-            </button>
+              {tr("Отмена")} </button>
           </div>
         </div>
       )}

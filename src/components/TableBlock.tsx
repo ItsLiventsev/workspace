@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useState } from 'preact/hooks';
 import {
   addColumn,
@@ -208,7 +209,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
   const doCopy = async (format: 'tsv' | 'markdown') => {
     if (!selRange) return;
     const ok = await copyText(copyRange(model, selRange, format));
-    flashMsg(ok ? (format === 'tsv' ? 'Скопировано (TSV)' : 'Скопировано (Markdown)') : 'Не удалось скопировать');
+    flashMsg(ok ? (format === 'tsv' ? tr("Скопировано (TSV)") : tr("Скопировано (Markdown)")) : tr("Не удалось скопировать"));
   };
 
   const onPaste = (e: ClipboardEvent) => {
@@ -229,7 +230,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
         col: Math.min(start.col + (matrix[0]?.length ?? 1) - 1, next.header.length - 1),
       },
     });
-    flashMsg('Вставлено из буфера');
+    flashMsg(tr("Вставлено из буфера"));
   };
 
   const renderCell = (ri: number, ci: number) => {
@@ -244,7 +245,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
           class={checked ? 'table-grid__check is-on' : 'table-grid__check'}
           role="checkbox"
           aria-checked={checked}
-          aria-label={`Ячейка ${ri + 1}, ${ci + 1}`}
+          aria-label={tr("Ячейка {0}, {1}", ri + 1, ci + 1)}
           onFocus={() => setActive({ row: ri, col: ci })}
           onClick={() => commit(setCell(model, ri, ci, checked ? '' : 'true'))}
         >
@@ -260,7 +261,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             type="date"
             class={'table-grid__cell table-grid__cell--date' + numCls}
             value={val}
-            aria-label={`Ячейка ${ri + 1}, ${ci + 1}`}
+            aria-label={tr("Ячейка {0}, {1}", ri + 1, ci + 1)}
             onFocus={() => setActive({ row: ri, col: ci })}
             onInput={(e) => commit(setCell(model, ri, ci, e.currentTarget.value))}
           />
@@ -272,7 +273,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
         class={'table-grid__cell' + numCls}
         value={val}
         inputMode={type === 'number' ? 'decimal' : undefined}
-        aria-label={`Ячейка ${ri + 1}, ${ci + 1}`}
+        aria-label={tr("Ячейка {0}, {1}", ri + 1, ci + 1)}
         onFocus={() => setActive({ row: ri, col: ci })}
         onInput={(e) => commit(setCell(model, ri, ci, e.currentTarget.value))}
       />
@@ -285,27 +286,25 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
 
   return (
     <div class="table-block">
-      <div class="table-block__bar" role="toolbar" aria-label="Таблица">
+      <div class="table-block__bar" role="toolbar" aria-label={tr("Таблица")}>
         <button
           type="button"
           class="table-block__btn"
-          title="Добавить строку"
+          title={tr("Добавить строку")}
           onClick={() => commit(addRow(model))}
         >
-          + строка
-        </button>
+          {tr("+ строка")} </button>
         <button
           type="button"
           class="table-block__btn"
-          title="Добавить столбец"
+          title={tr("Добавить столбец")}
           onClick={() => commit(addColumn(model))}
         >
-          + столбец
-        </button>
+          {tr("+ столбец")} </button>
         <button
           type="button"
           class="table-block__btn"
-          title="Удалить столбец, где стоит курсор"
+          title={tr("Удалить столбец, где стоит курсор")}
           disabled={activeCol < 0}
           onClick={() => {
             if (activeCol < 0) return;
@@ -314,12 +313,11 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             setSel(null);
           }}
         >
-          − столбец
-        </button>
+          {tr("− столбец")} </button>
         <button
           type="button"
           class="table-block__btn"
-          title="Удалить строку, где стоит курсор"
+          title={tr("Удалить строку, где стоит курсор")}
           disabled={activeRow < 0}
           onClick={() => {
             if (activeRow < 0) return;
@@ -328,31 +326,30 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             setSel(null);
           }}
         >
-          − строка
-        </button>
+          {tr("− строка")} </button>
         <button
           type="button"
           class="table-block__btn"
-          title="Выравнивание активного столбца"
+          title={tr("Выравнивание активного столбца")}
           disabled={activeCol < 0}
           onClick={() => cycleColAlign(activeCol)}
         >
-          Выравн.: {activeCol >= 0 ? alignLabel((model.align[activeCol] ?? '') as TableAlign) : '·'}
+          {tr("Выравн.:")} {activeCol >= 0 ? alignLabel((model.align[activeCol] ?? '') as TableAlign) : '·'}
         </button>
         {selRange && (
           <>
             <button
               type="button"
               class="table-block__btn"
-              title="Копировать выделенные ячейки (TSV)"
+              title={tr("Копировать выделенные ячейки (TSV)")}
               onClick={() => void doCopy('tsv')}
             >
-              Копировать{selectedCount > 1 ? ` (${selectedCount})` : ''}
+              {tr("Копировать")}{selectedCount > 1 ? ` (${selectedCount})` : ''}
             </button>
             <button
               type="button"
               class="table-block__btn"
-              title="Копировать выделение как Markdown-таблицу"
+              title={tr("Копировать выделение как Markdown-таблицу")}
               onClick={() => void doCopy('markdown')}
             >
               MD
@@ -360,46 +357,42 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             <button
               type="button"
               class="table-block__btn"
-              title="Очистить выделенные ячейки"
+              title={tr("Очистить выделенные ячейки")}
               onClick={() => commit(clearRange(model, selRange))}
             >
-              Очистить
-            </button>
+              {tr("Очистить")} </button>
           </>
         )}
         {filtersActive && (
           <button
             type="button"
             class="table-block__btn"
-            title="Как объединять условия фильтра: все (И) или любое (ИЛИ)"
+            title={tr("Как объединять условия фильтра: все (И) или любое (ИЛИ)")}
             onClick={() => setMode((m) => (m === 'and' ? 'or' : 'and'))}
           >
-            Условия: {mode === 'and' ? 'И' : 'ИЛИ'}
+            {tr("Условия:")} {mode === 'and' ? tr("И") : tr("ИЛИ")}
           </button>
         )}
         {(filtersActive || sort) && (
           <button type="button" class="table-block__btn" onClick={clearFilters}>
-            Сбросить фильтры
-          </button>
+            {tr("Сбросить фильтры")} </button>
         )}
         <span class="table-block__spacer" />
         <button
           type="button"
           class={summaryOpen ? 'table-block__btn is-active' : 'table-block__btn'}
-          title="Итоговая строка: сумма, среднее, минимум, максимум, количество"
+          title={tr("Итоговая строка: сумма, среднее, минимум, максимум, количество")}
           aria-pressed={summaryOpen}
           onClick={() => setSummaryOpen((v) => !v)}
         >
-          Итоги
-        </button>
+          {tr("Итоги")} </button>
         <button
           type="button"
           class={settingsOpen ? 'table-block__btn is-active' : 'table-block__btn'}
           aria-pressed={settingsOpen}
           onClick={() => setSettingsOpen((v) => !v)}
         >
-          Настройки
-        </button>
+          {tr("Настройки")} </button>
       </div>
 
       {settingsOpen && (
@@ -410,34 +403,30 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
               checked={striped}
               onChange={(e) => setStriped(e.currentTarget.checked)}
             />
-            Чередование строк
-          </label>
+            {tr("Чередование строк")} </label>
           <label class="table-block__opt">
             <input
               type="checkbox"
               checked={dense}
               onChange={(e) => setDense(e.currentTarget.checked)}
             />
-            Компактная плотность
-          </label>
+            {tr("Компактная плотность")} </label>
           <label class="table-block__opt">
             <input
               type="checkbox"
               checked={sticky}
               onChange={(e) => setSticky(e.currentTarget.checked)}
             />
-            Закрепить шапку
-          </label>
+            {tr("Закрепить шапку")} </label>
           <label class="table-block__opt">
-            Высота прокрутки
-            <select
+            {tr("Высота прокрутки")} <select
               value={maxHeight}
               onChange={(e) => setMaxHeight(e.currentTarget.value)}
             >
-              <option value="240">Низкая</option>
-              <option value="420">Средняя</option>
-              <option value="640">Высокая</option>
-              <option value="0">Без ограничения</option>
+              <option value="240">{tr("Низкая")}</option>
+              <option value="420">{tr("Средняя")}</option>
+              <option value="640">{tr("Высокая")}</option>
+              <option value="0">{tr("Без ограничения")}</option>
             </select>
           </label>
         </div>
@@ -461,7 +450,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             if (!multi) return;
             e.clipboardData?.setData('text/plain', copyRange(model, selRange, 'tsv'));
             e.preventDefault();
-            flashMsg('Скопировано (TSV)');
+            flashMsg(tr("Скопировано (TSV)"));
           }}
         >
           <thead>
@@ -479,15 +468,15 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                       <input
                         class="table-grid__head-input"
                         value={h}
-                        placeholder={`Столбец ${ci + 1}`}
-                        aria-label={`Заголовок столбца ${ci + 1}`}
+                        placeholder={tr("Столбец {0}", ci + 1)}
+                        aria-label={tr("Заголовок столбца {0}", ci + 1)}
                         onInput={(e) => commit(setCell(model, -1, ci, e.currentTarget.value))}
                         onFocus={() => setActive({ row: -1, col: ci })}
                       />
                       <button
                         type="button"
                         class={sort && sort.col === ci ? 'table-grid__sort is-active' : 'table-grid__sort'}
-                        title="Сортировать по столбцу"
+                        title={tr("Сортировать по столбцу")}
                         onClick={() => toggleSort(ci)}
                       >
                         {sort && sort.col === ci ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
@@ -495,7 +484,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                       <button
                         type="button"
                         class="table-grid__align"
-                        title="Переключить выравнивание столбца"
+                        title={tr("Переключить выравнивание столбца")}
                         onClick={() => cycleColAlign(ci)}
                       >
                         {alignLabel((model.align[ci] ?? '') as TableAlign)}
@@ -504,8 +493,8 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                     <div class="table-grid__tools">
                       <select
                         class="table-grid__type"
-                        title="Тип данных колонки"
-                        aria-label={`Тип столбца ${ci + 1}`}
+                        title={tr("Тип данных колонки")}
+                        aria-label={tr("Тип столбца {0}", ci + 1)}
                         value={model.meta?.types?.[ci] ?? 'text'}
                         onChange={(e) =>
                           commit(setColType(model, ci, e.currentTarget.value as TableColType))
@@ -521,7 +510,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                     <div class="table-grid__filter-row">
                       <select
                         class="table-grid__filter-op"
-                        aria-label={`Условие фильтра ${ci + 1}`}
+                        aria-label={tr("Условие фильтра {0}", ci + 1)}
                         value={cond.op}
                         onChange={(e) => setCond(ci, { op: e.currentTarget.value as FilterOp })}
                       >
@@ -535,15 +524,15 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                         <input
                           class="table-grid__filter"
                           value={cond.value}
-                          placeholder="Фильтр…"
-                          aria-label={`Фильтр по столбцу ${ci + 1}`}
+                          placeholder={tr("Фильтр…")}
+                          aria-label={tr("Фильтр по столбцу {0}", ci + 1)}
                           onInput={(e) => setCond(ci, { value: e.currentTarget.value })}
                         />
                       )}
                     </div>
                     <span
                       class="table-grid__resize"
-                      title="Потяните, чтобы изменить ширину столбца"
+                      title={tr("Потяните, чтобы изменить ширину столбца")}
                       onMouseDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -609,7 +598,7 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                         {isHandle && (
                           <span
                             class="table-grid__fill"
-                            title="Потяните, чтобы заполнить ячейки"
+                            title={tr("Потяните, чтобы заполнить ячейки")}
                             onMouseDown={(e) => {
                               e.preventDefault();
                               e.stopPropagation();
@@ -641,8 +630,8 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                       <div class="table-grid__summary">
                         <select
                           class="table-grid__summary-select"
-                          title="Итоговая функция колонки"
-                          aria-label={`Итог столбца ${ci + 1}`}
+                          title={tr("Итоговая функция колонки")}
+                          aria-label={tr("Итог столбца {0}", ci + 1)}
                           value={fn}
                           onChange={(e) =>
                             commit(setSummary(model, ci, e.currentTarget.value as TableSummary))
@@ -666,27 +655,27 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
         {order.length === 0 && (
           <div class="table-grid__empty">
             {model.rows.length === 0
-              ? 'Строк нет — нажмите «+ строка».'
-              : 'Нет строк, подходящих под фильтр.'}
+              ? tr("Строк нет — нажмите «+ строка».")
+              : tr("Нет строк, подходящих под фильтр.")}
           </div>
         )}
       </div>
 
       <div class="table-block__foot">
         <span>
-          {model.rows.length} {plural(model.rows.length, 'строка', 'строки', 'строк')} ·{' '}
-          {model.header.length} {plural(model.header.length, 'столбец', 'столбца', 'столбцов')}
+          {model.rows.length} {plural(model.rows.length, tr("строка"), tr("строки"), tr("строк"))} ·{' '}
+          {model.header.length} {plural(model.header.length, tr("столбец"), tr("столбца"), tr("столбцов"))}
         </span>
         {filtersActive && (
           <span>
             {' '}
-            · показано {order.length} из {model.rows.length}
+            {tr("· показано")} {order.length} {tr("из")} {model.rows.length}
           </span>
         )}
         {selRange && selectedCount > 1 && (
           <span>
             {' '}
-            · выделено {selRange.r2 - selRange.r1 + 1}×{selRange.c2 - selRange.c1 + 1}
+            {tr("· выделено")} {selRange.r2 - selRange.r1 + 1}×{selRange.c2 - selRange.c1 + 1}
           </span>
         )}
         {flash && <span class="table-block__flash"> · {flash}</span>}

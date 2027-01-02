@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { Page } from '../core/types';
 import {
   activeSidebarFilterCount,
@@ -25,16 +26,16 @@ export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFi
   const activeCount = activeSidebarFilterCount(f);
 
   return (
-    <div class="filterbar" role="search" aria-label="Фильтры страниц">
+    <div class="filterbar" role="search" aria-label={tr("Фильтры страниц")}>
       <div class="filterbar__row">
         <select
           class="filterbar__select"
-          aria-label="Фильтр по тегу"
-          title="Фильтр по тегу"
+          aria-label={tr("Фильтр по тегу")}
+          title={tr("Фильтр по тегу")}
           value={f.tag}
           onChange={(e) => onChange({ ...f, tag: e.currentTarget.value })}
         >
-          <option value="">Все теги</option>
+          <option value="">{tr("Все теги")}</option>
           {tags.map((t) => (
             <option key={t.tag} value={t.tag}>
               #{t.tag} ({t.count})
@@ -46,12 +47,12 @@ export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFi
         </select>
         <select
           class="filterbar__select"
-          aria-label="Фильтр по папке"
-          title="Фильтр по папке или родительской странице"
+          aria-label={tr("Фильтр по папке")}
+          title={tr("Фильтр по папке или родительской странице")}
           value={f.folder}
           onChange={(e) => onChange({ ...f, folder: e.currentTarget.value })}
         >
-          <option value="">Все папки</option>
+          <option value="">{tr("Все папки")}</option>
           {folders.map((folder) => (
             <option key={folder.key} value={folder.key}>
               {folder.label} ({folder.count})
@@ -64,28 +65,26 @@ export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFi
           type="button"
           class={f.pinned === 'pinned' ? 'filterbar__toggle is-active' : 'filterbar__toggle'}
           aria-pressed={f.pinned === 'pinned'}
-          title="Показать только закреплённые и избранные страницы"
+          title={tr("Показать только закреплённые и избранные страницы")}
           onClick={() => onChange({ ...f, pinned: f.pinned === 'pinned' ? 'all' : 'pinned' })}
         >
-          ★ Избранное
-        </button>
+          {tr("★ Избранное")} </button>
         <button
           type="button"
           class="filterbar__toggle"
           aria-pressed={f.pinned === 'unpinned'}
-          title="Показать только обычные страницы (без избранного)"
+          title={tr("Показать только обычные страницы (без избранного)")}
           onClick={() => onChange({ ...f, pinned: f.pinned === 'unpinned' ? 'all' : 'unpinned' })}
         >
-          Обычные
-        </button>
+          {tr("Обычные")} </button>
         {activeCount > 0 && (
           <button
             type="button"
             class="filterbar__reset"
-            title="Сбросить все фильтры"
+            title={tr("Сбросить все фильтры")}
             onClick={onReset}
           >
-            Сбросить ({activeCount})
+            {tr("Сбросить (")}{activeCount})
           </button>
         )}
       </div>

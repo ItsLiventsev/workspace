@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
@@ -30,7 +31,7 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Веб-клипер',
+    label: tr("Веб-клипер"),
   });
 
   if (!open) return null;
@@ -39,19 +40,19 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
     try {
       const text = await navigator.clipboard?.readText?.();
       if (!text) {
-        setError('В буфере обмена нет текста');
+        setError(tr("В буфере обмена нет текста"));
         return;
       }
       setHtml(text);
       setError('');
     } catch {
-      setError('Не удалось прочитать буфер обмена — вставьте HTML вручную');
+      setError(tr("Не удалось прочитать буфер обмена — вставьте HTML вручную"));
     }
   };
 
   const runImport = async () => {
     if (!html.trim()) {
-      setError('Вставьте HTML-код статьи');
+      setError(tr("Вставьте HTML-код статьи"));
       return;
     }
     setBusy(true);
@@ -82,16 +83,15 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Веб-клипер</strong>
-          <button type="button" class="editor__link" aria-label="Закрыть" onClick={onClose}>
+          <strong>{tr("Веб-клипер")}</strong>
+          <button type="button" class="editor__link" aria-label={tr("Закрыть")} onClick={onClose}>
             ×
           </button>
         </div>
         <p class="search__hint">
-          Вставьте HTML статьи — клипер извлечёт заголовок, метаданные и основные блоки без сети.
-        </p>
+          {tr("Вставьте HTML статьи — клипер извлечёт заголовок, метаданные и основные блоки без сети.")} </p>
         <label class="settings__field">
-          <span>URL статьи</span>
+          <span>{tr("URL статьи")}</span>
           <input
             type="url"
             placeholder="https://example.org/article"
@@ -100,7 +100,7 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
           />
         </label>
         <label class="settings__field">
-          <span>HTML статьи</span>
+          <span>{tr("HTML статьи")}</span>
           <textarea
             value={html}
             rows={12}
@@ -111,17 +111,15 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
         </label>
         {error && <p class="search__hint" style={{ color: 'var(--ws-danger, #c33)' }}>{error}</p>}
         {warnings.length > 0 && (
-          <p class="search__hint">Предупреждения: {warnings.slice(0, 3).join('; ')}</p>
+          <p class="search__hint">{tr("Предупреждения:")} {warnings.slice(0, 3).join('; ')}</p>
         )}
         <div class="settings__row">
           <button type="button" class="btn" onClick={() => void pasteFromClipboard()}>
-            Из буфера
-          </button>
+            {tr("Из буфера")} </button>
           <button type="button" class="btn" onClick={onClose}>
-            Отмена
-          </button>
+            {tr("Отмена")} </button>
           <button type="button" class="btn btn--primary" disabled={busy} onClick={() => void runImport()}>
-            {busy ? 'Импортирую…' : 'Импортировать страницу'}
+            {busy ? tr("Импортирую…") : tr("Импортировать страницу")}
           </button>
         </div>
       </div>

@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import {
@@ -22,10 +23,10 @@ export interface SyncConflictDialogProps {
 type ConflictTab = 'local' | 'remote' | 'base' | 'merged';
 
 const TAB_LABELS: Record<ConflictTab, string> = {
-  local: 'Локальная',
-  remote: 'Серверная',
-  base: 'Базовый снимок',
-  merged: 'Объединённая',
+  local: tr("Локальная"),
+  remote: tr("Серверная"),
+  base: tr("Базовый снимок"),
+  merged: tr("Объединённая"),
 };
 
 /** Текст как строки без изменений — для показа base или версии без общего предка. */
@@ -76,7 +77,7 @@ export function SyncConflictDialog({
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open: open && !!info,
     onClose: cancel,
-    label: 'Конфликт синхронизации',
+    label: tr("Конфликт синхронизации"),
   });
 
   if (!open || !info) return null;
@@ -106,24 +107,24 @@ export function SyncConflictDialog({
   const caption =
     tab === 'local'
       ? hasBase
-        ? 'Базовый снимок → локальная версия'
-        : 'Локальная версия (базовый снимок не сохранён)'
+        ? tr("Базовый снимок → локальная версия")
+        : tr("Локальная версия (базовый снимок не сохранён)")
       : tab === 'remote'
         ? hasBase
-          ? 'Базовый снимок → серверная версия'
-          : 'Серверная версия (базовый снимок не сохранён)'
+          ? tr("Базовый снимок → серверная версия")
+          : tr("Серверная версия (базовый снимок не сохранён)")
         : tab === 'base'
-          ? 'Базовый снимок (общий предок)'
-          : 'Базовый снимок → объединённая версия';
+          ? tr("Базовый снимок (общий предок)")
+          : tr("Базовый снимок → объединённая версия");
 
   const emptyText =
     tab === 'base'
-      ? 'Базовый снимок для этого файла не сохранён.'
+      ? tr("Базовый снимок для этого файла не сохранён.")
       : tab === 'merged'
-        ? 'Объединённая версия недоступна — выберите локальную или серверную.'
+        ? tr("Объединённая версия недоступна — выберите локальную или серверную.")
         : tab === 'remote' && info.remote === undefined
-          ? 'Серверная версия недоступна.'
-          : 'Пустой файл.';
+          ? tr("Серверная версия недоступна.")
+          : tr("Пустой файл.");
 
   return (
     <div class="search-backdrop" onMouseDown={cancel}>
@@ -136,17 +137,16 @@ export function SyncConflictDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Конфликт синхронизации</strong>
-          <button type="button" class="editor__link" aria-label="Закрыть" onClick={cancel}>
+          <strong>{tr("Конфликт синхронизации")}</strong>
+          <button type="button" class="editor__link" aria-label={tr("Закрыть")} onClick={cancel}>
             ×
           </button>
         </div>
 
         <p class="search__hint">
-          Файл «{info.path}» изменён и здесь, и на сервере.
-          {hasBase
-            ? ' Правки сливаются через 3-way merge; при пересечении показаны маркеры конфликта.'
-            : ' Базовый снимок не сохранён — выберите, какую версию оставить.'}
+          {tr("Файл «")}{info.path}{tr("» изменён и здесь, и на сервере.")} {hasBase
+            ? tr(" Правки сливаются через 3-way merge; при пересечении показаны маркеры конфликта.")
+            : tr(" Базовый снимок не сохранён — выберите, какую версию оставить.")}
         </p>
 
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -167,14 +167,13 @@ export function SyncConflictDialog({
           <div class="history__diff">
             <div class="history__diff-head">
               <span class="history__diff-caption">
-                Конфликтующие фрагменты: {info.conflicts.length}
+                {tr("Конфликтующие фрагменты:")} {info.conflicts.length}
               </span>
             </div>
             <ul class="search__results" style={{ maxHeight: '18vh', margin: 0, paddingLeft: '18px' }}>
               {info.conflicts.map((c, i) => (
                 <li key={i} class="history__meta">
-                  Строки {c.start + 1}–{Math.max(c.end, c.start + 1)}: локально «{firstLine(c.local)}»,
-                  на сервере «{firstLine(c.remote)}»
+                  {tr("Строки")} {c.start + 1}–{Math.max(c.end, c.start + 1)}{tr(": локально «")}{firstLine(c.local)}{tr("», на сервере «")}{firstLine(c.remote)}»
                 </li>
               ))}
             </ul>
@@ -197,7 +196,7 @@ export function SyncConflictDialog({
 
         {tab === 'merged' && hasMerged && (
           <label class="settings__field">
-            <span>Объединённый результат (можно поправить строки с маркерами)</span>
+            <span>{tr("Объединённый результат (можно поправить строки с маркерами)")}</span>
             <textarea
               value={editedMerged}
               onInput={(e) => setEditedMerged(e.currentTarget.value)}
@@ -216,24 +215,21 @@ export function SyncConflictDialog({
 
         <div class="settings__row dialog__actions" style={{ flexWrap: 'wrap' }}>
           <button type="button" class="btn" onClick={() => onResolve({ choice: 'local' })}>
-            Оставить локальную
-          </button>
+            {tr("Оставить локальную")} </button>
           <button
             type="button"
             class="btn"
             disabled={info.remote === undefined}
             onClick={() => onResolve({ choice: 'remote' })}
           >
-            Взять с сервера
-          </button>
+            {tr("Взять с сервера")} </button>
           <button
             type="button"
             class="btn btn--primary"
             disabled={!hasMerged}
             onClick={() => onResolve({ choice: 'merged', text: mergedText })}
           >
-            Применить объединённую
-          </button>
+            {tr("Применить объединённую")} </button>
         </div>
       </div>
     </div>

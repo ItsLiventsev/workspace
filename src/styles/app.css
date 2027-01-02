@@ -9987,10 +9987,10 @@ html,
   }
 
   :root[data-theme='dark'] {
-    --hn-line: #a8a8a2;
-    --hn-line-2: #c7c7c1;
-    --hn-border: #a8a8a2;
-    --hn-muted: #d2d2cd;
+    --hn-line: #a8a8a8;
+    --hn-line-2: #c7c7c7;
+    --hn-border: #a8a8a8;
+    --hn-muted: #d2d2d2;
   }
 
   .btn,
@@ -10100,4 +10100,380 @@ select:focus-visible,
 .sidebar__mode:focus-visible {
   outline: 2.5px solid var(--hn-focus);
   outline-offset: 2px;
+}
+
+/* ============================================================
+   P3 · Чистая тема: спокойные нейтральные поверхности,
+   белые меню/диалоги, серый сайдбар и единые hover-состояния
+   в духе Notion / Offidia.
+   ============================================================ */
+
+.sidebar-wrap {
+  background: var(--hn-panel);
+  border-right-color: var(--hn-line);
+}
+
+.sidebar__head {
+  min-height: 52px;
+  padding: 8px 10px 6px;
+  background: var(--hn-panel);
+  border-bottom-color: transparent;
+  box-shadow: none;
+}
+
+.brand--side {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  padding: 7px 8px;
+  border-radius: 8px;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.brand--side::before {
+  height: 18px;
+  background: var(--ws-accent);
+}
+
+.brand--side sup {
+  color: var(--ws-accent);
+}
+
+.sidebar__head .sidebar__collapse {
+  border-radius: 8px;
+}
+
+.sidebar__head .sidebar__collapse:hover {
+  background: var(--hn-hover);
+  border-color: transparent;
+}
+
+.sidebar__scroll {
+  padding: 0 8px 10px;
+  gap: 8px;
+}
+
+.sidebar__action {
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: var(--hn-ink-2);
+}
+
+.sidebar__action:hover {
+  background: var(--hn-hover);
+  color: var(--hn-ink);
+}
+
+.sidebar__action--primary {
+  color: var(--hn-ink);
+  font-weight: 550;
+}
+
+.sidebar__search {
+  border-color: transparent;
+  background: var(--hn-surface);
+  border-radius: 8px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  padding: 8px 10px;
+}
+
+.sidebar__search:hover {
+  border-color: var(--hn-line-2);
+  color: var(--hn-ink);
+}
+
+.sidebar__modes {
+  background: var(--hn-line);
+  border-color: transparent;
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.sidebar__h {
+  letter-spacing: 0.04em;
+  font-weight: 600;
+  color: var(--hn-muted);
+}
+
+.sidebar .side__list {
+  gap: 1px;
+}
+
+.sidebar .side__link {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13.5px;
+  transform: none;
+  transition: background-color 120ms var(--hn-ease), color 120ms var(--hn-ease);
+}
+
+.sidebar .side__link:hover {
+  background: var(--hn-hover);
+  border-color: transparent;
+  transform: none;
+}
+
+.sidebar .side__link.is-active {
+  background: var(--hn-active);
+  border-color: transparent;
+  color: var(--hn-ink);
+  font-weight: 550;
+}
+
+.sidebar .tree__row {
+  border-radius: 8px;
+}
+
+.sidebar .tree__row:hover {
+  background: var(--hn-hover);
+}
+
+.sidebar .tree__row.is-active {
+  background: var(--hn-active);
+  box-shadow: none;
+}
+
+.sidebar__template-card,
+.sidebar__theme,
+.sidebar__cta {
+  border-radius: 8px;
+  box-shadow: none;
+  background: var(--hn-surface);
+}
+
+.sidebar__template-card:hover,
+.sidebar__theme:hover,
+.sidebar__cta:hover {
+  border-color: var(--hn-line-2);
+  background: var(--hn-hover);
+  color: var(--hn-ink);
+  transform: none;
+}
+
+.sidebar__foot {
+  background: var(--hn-panel);
+  border-top-color: var(--hn-line);
+  padding: 8px 8px 10px;
+}
+
+.sidebar__foot-link {
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.sidebar__foot-link:hover {
+  background: var(--hn-hover);
+}
+
+/* Контекстные меню, палитра, поиск и диалоги: белая поверхность, мягкая тень */
+.ctx {
+  padding: 6px;
+  min-width: 220px;
+  border-radius: 12px;
+  border-color: var(--hn-line);
+  background: var(--hn-menu);
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.ctx__item {
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--hn-ink);
+}
+
+.ctx__item:hover,
+.ctx__item:focus-visible {
+  background: var(--hn-hover);
+}
+
+.ctx__item.is-danger {
+  color: var(--hn-clay);
+}
+
+.ctx__item.is-danger:hover {
+  background: var(--hn-clay-soft);
+}
+
+.ctx__hint {
+  color: var(--hn-muted);
+}
+
+.search:not(.dialog),
+.palette {
+  background: var(--hn-menu);
+  border-color: var(--hn-line);
+  border-radius: 14px;
+  box-shadow:
+    0 20px 48px rgba(0, 0, 0, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.palette__input,
+.search__input {
+  background: var(--hn-sunk);
+  border-color: transparent;
+  border-radius: 9px;
+}
+
+.palette__input:focus,
+.search__input:focus {
+  background: var(--hn-surface);
+  border-color: var(--ws-accent);
+}
+
+.palette__item {
+  border-radius: 7px;
+}
+
+.palette__item:hover,
+.palette__item.is-active {
+  background: var(--hn-hover);
+}
+
+.palette__group {
+  color: var(--hn-muted);
+  letter-spacing: 0.04em;
+}
+
+.search__hit,
+.search__tag,
+.palette__item-keys,
+.search__hit-badge {
+  border-radius: 7px;
+}
+
+.search__hit:hover,
+.search__hit.is-active {
+  background: var(--hn-hover);
+}
+
+.search__tag {
+  border-color: var(--hn-line);
+  color: var(--hn-ink-2);
+}
+
+.search__tag.is-active {
+  background: var(--hn-ink);
+  border-color: var(--hn-ink);
+  color: var(--hn-bg);
+}
+
+.dialog,
+.settings-modal {
+  background: var(--hn-surface);
+  border-color: var(--hn-line);
+  border-radius: 14px;
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.18),
+    0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.settings-modal__side {
+  background: var(--hn-panel);
+  border-right-color: var(--hn-line);
+}
+
+.settings-nav__item {
+  border-radius: 8px;
+  color: var(--hn-ink-2);
+}
+
+.settings-nav__item:hover {
+  background: var(--hn-hover);
+  color: var(--hn-ink);
+}
+
+.settings-nav__item.is-active {
+  background: var(--hn-active);
+  box-shadow: none;
+}
+
+.settings-modal__close {
+  border-radius: 8px;
+}
+
+.settings-modal__close:hover {
+  background: var(--hn-hover);
+}
+
+.btn,
+.dialog__btn {
+  border-radius: 8px;
+}
+
+.btn--primary,
+.dialog__btn--primary {
+  background: var(--hn-ink);
+  border-color: var(--hn-ink);
+  color: var(--hn-bg);
+}
+
+.btn--primary:hover {
+  opacity: 0.88;
+}
+
+.theme-switch {
+  background: var(--hn-sunk);
+  border-color: var(--hn-line);
+  border-radius: 10px;
+}
+
+.theme-switch button {
+  border-radius: 7px;
+}
+
+.topbar {
+  background: var(--hn-bg);
+}
+
+.topbar__search,
+.topbar__menu,
+.topbar__icon,
+.topbar__settings {
+  border-radius: 8px;
+}
+
+.topbar__search {
+  background: var(--hn-sunk);
+  border-color: transparent;
+}
+
+.topbar__search:hover {
+  background: var(--hn-hover);
+  border-color: var(--hn-line);
+}
+
+.topbar__icon:hover,
+.topbar__menu:hover,
+.topbar__settings:hover {
+  background: var(--hn-hover);
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']),
+textarea,
+select {
+  border-radius: 8px;
+}
+
+input:not([type='checkbox']):not([type='radio']):not([type='range']):focus,
+textarea:focus,
+select:focus {
+  border-color: var(--hn-control-line);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent) 14%, transparent);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--ws-accent) 18%, transparent);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hn-line-2) transparent;
 }

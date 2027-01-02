@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
@@ -21,7 +22,7 @@ export interface CommandPaletteProps {
   onClose: () => void;
 }
 
-const DEFAULT_GROUP = 'Действия';
+const DEFAULT_GROUP = tr("Действия");
 
 interface PaletteGroup {
   label: string;
@@ -59,7 +60,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Палитра команд',
+    label: tr("Палитра команд"),
     initialFocusRef: inputRef,
     focusDelay: 20,
   });
@@ -134,8 +135,8 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           ref={inputRef}
           class="palette__input"
           type="text"
-          placeholder="Команда или действие…"
-          aria-label="Команда или действие"
+          placeholder={tr("Команда или действие…")}
+          aria-label={tr("Команда или действие")}
           value={query}
           onInput={(e) => {
             setQuery(e.currentTarget.value);
@@ -145,7 +146,7 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
         />
 
         <div class="palette__list" ref={listRef}>
-          {filtered.length === 0 && <div class="palette__empty">Ничего не найдено</div>}
+          {filtered.length === 0 && <div class="palette__empty">{tr("Ничего не найдено")}</div>}
 
           {groups.map((group) => (
             <div key={group.label} class="palette__section">

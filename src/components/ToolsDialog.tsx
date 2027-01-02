@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
@@ -49,12 +50,12 @@ export interface ToolsDialogProps {
 type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present';
 
 const TABS: Array<{ id: ToolsTab; label: string }> = [
-  { id: 'trash', label: 'Корзина' },
-  { id: 'capture', label: 'Быстрый захват' },
-  { id: 'import', label: 'Импорт и экспорт' },
-  { id: 'reminders', label: 'Напоминания' },
-  { id: 'crypto', label: 'Шифрование' },
-  { id: 'present', label: 'Презентация' },
+  { id: 'trash', label: tr("Корзина") },
+  { id: 'capture', label: tr("Быстрый захват") },
+  { id: 'import', label: tr("Импорт и экспорт") },
+  { id: 'reminders', label: tr("Напоминания") },
+  { id: 'crypto', label: tr("Шифрование") },
+  { id: 'present', label: tr("Презентация") },
 ];
 
 const FIELD_STYLE = { display: 'flex', flexDirection: 'column', gap: '4px' } as const;
@@ -173,9 +174,9 @@ export function ToolsDialog({
       const restored = restoredPageFromEntry(entry, pages);
       const saved = await onCreatePage(restored);
       onTrashChange(trashAfterRemove(trash, entry.id));
-      toast(`Страница «${saved?.title || restored.title || 'Без названия'}» восстановлена`, 'success');
+      toast(tr("Страница «{0}» восстановлена", saved?.title || restored.title || 'Без названия'), 'success');
     } catch (e) {
-      toast(`Не удалось восстановить страницу: ${errorMessage(e)}`, 'error');
+      toast(tr("Не удалось восстановить страницу: {0}", errorMessage(e)), 'error');
     }
   };
 
@@ -185,7 +186,7 @@ export function ToolsDialog({
     onTrashChange(next);
     setConfirmTrashId(null);
     toast(
-      removed > 0 ? `Удалено старых записей корзины: ${removed}` : 'Записей старше 30 дней нет',
+      removed > 0 ? tr("Удалено старых записей корзины: {0}", removed) : tr("Записей старше 30 дней нет"),
       removed > 0 ? 'success' : 'info',
     );
   };
@@ -193,7 +194,7 @@ export function ToolsDialog({
   const createFromCapture = async () => {
     const res = capturePageFromText(captureText, new Date());
     if (!res.page) {
-      const message = res.capture.error ?? 'Не удалось создать заметку';
+      const message = res.capture.error ?? tr("Не удалось создать заметку");
       setCaptureError(message);
       toast(message, 'error');
       return;
@@ -202,9 +203,9 @@ export function ToolsDialog({
       await onCreatePage(res.page);
       setCaptureText('');
       setCaptureError(null);
-      toast(`Заметка «${res.page.title}» создана`, 'success');
+      toast(tr("Заметка «{0}» создана", res.page.title), 'success');
     } catch (e) {
-      const message = `Не удалось сохранить заметку: ${errorMessage(e)}`;
+      const message = tr("Не удалось сохранить заметку: {0}", errorMessage(e));
       setCaptureError(message);
       toast(message, 'error');
     }
@@ -213,7 +214,7 @@ export function ToolsDialog({
   const runImport = async () => {
     const res = importTextToPage(importText, importTitle, new Date());
     if (!res.page) {
-      const message = res.error ?? 'Не удалось импортировать текст';
+      const message = res.error ?? tr("Не удалось импортировать текст");
       setImportError(message);
       toast(message, 'error');
       return;
@@ -223,9 +224,9 @@ export function ToolsDialog({
       setImportText('');
       setImportTitle('');
       setImportError(null);
-      toast(`Импортирована страница «${saved?.title || res.page.title}»`, 'success');
+      toast(tr("Импортирована страница «{0}»", saved?.title || res.page.title), 'success');
     } catch (e) {
-      const message = `Не удалось сохранить страницу: ${errorMessage(e)}`;
+      const message = tr("Не удалось сохранить страницу: {0}", errorMessage(e));
       setImportError(message);
       toast(message, 'error');
     }
@@ -235,31 +236,31 @@ export function ToolsDialog({
     if (!currentPage) return;
     const html = exportCurrentPageHtml(currentPage);
     downloadText(html, `${safeFileBase(currentPage.title)}.html`, 'text/html;charset=utf-8');
-    toast('HTML текущей страницы скачан', 'success');
+    toast(tr("HTML текущей страницы скачан"), 'success');
   };
 
   const downloadCurrentMd = () => {
     if (!currentPage) return;
     downloadPageMd(currentPage);
-    toast('Markdown текущей страницы скачан', 'success');
+    toast(tr("Markdown текущей страницы скачан"), 'success');
   };
 
   const downloadVaultJson = () => {
     const bundle = exportVaultBundle(pages, new Date());
     downloadText(bundle.json, 'itsnotes-vault.json', 'application/json;charset=utf-8');
-    toast('JSON всего vault скачан', 'success');
+    toast(tr("JSON всего vault скачан"), 'success');
   };
 
   const downloadVaultHtml = () => {
     const bundle = exportVaultBundle(pages, new Date());
     downloadText(bundle.html, 'itsnotes-vault.html', 'text/html;charset=utf-8');
-    toast('HTML-документ всех страниц скачан', 'success');
+    toast(tr("HTML-документ всех страниц скачан"), 'success');
   };
 
   const downloadVaultMarkdownZip = () => {
     const bundle = exportVaultBundle(pages, new Date());
     downloadVaultZip(bundle.markdownZip, 'itsnotes-markdown.zip');
-    toast('Markdown-архив (ZIP) скачан', 'success');
+    toast(tr("Markdown-архив (ZIP) скачан"), 'success');
   };
 
   const submitReminder = () => {
@@ -273,7 +274,7 @@ export function ToolsDialog({
       new Date(),
     );
     if (!res.reminder) {
-      const message = res.error ?? 'Не удалось создать напоминание';
+      const message = res.error ?? tr("Не удалось создать напоминание");
       setReminderError(message);
       toast(message, 'error');
       return;
@@ -283,28 +284,28 @@ export function ToolsDialog({
     setReminderDue('');
     setReminderPriority('');
     setReminderError(null);
-    toast('Напоминание добавлено', 'success');
+    toast(tr("Напоминание добавлено"), 'success');
   };
 
   const downloadIcs = () => {
     if (!reminders.length) return;
     downloadText(buildIcs(reminders), 'itsnotes-reminders.ics', 'text/calendar;charset=utf-8');
-    toast('Календарь ICS скачан', 'success');
+    toast(tr("Календарь ICS скачан"), 'success');
   };
 
   const encryptCurrent = async () => {
     if (!currentPage) return;
     if (!cryptoPass) {
-      toast('Введите парольную фразу', 'error');
+      toast(tr("Введите парольную фразу"), 'error');
       return;
     }
     setCryptoBusy(true);
     try {
       const envelope = await encryptPageEnvelope(currentPage, cryptoPass);
       setCryptoText(envelope);
-      toast('Страница зашифрована — конверт готов', 'success');
+      toast(tr("Страница зашифрована — конверт готов"), 'success');
     } catch (e) {
-      toast(`Не удалось зашифровать: ${errorMessage(e)}`, 'error');
+      toast(tr("Не удалось зашифровать: {0}", errorMessage(e)), 'error');
     } finally {
       setCryptoBusy(false);
     }
@@ -313,16 +314,16 @@ export function ToolsDialog({
   const decryptCurrent = async () => {
     if (!cryptoText.trim()) return;
     if (!cryptoPass) {
-      toast('Введите парольную фразу', 'error');
+      toast(tr("Введите парольную фразу"), 'error');
       return;
     }
     setCryptoBusy(true);
     try {
       const plain = await decryptEnvelopeText(cryptoText, cryptoPass);
       setCryptoText(plain);
-      toast('Текст расшифрован', 'success');
+      toast(tr("Текст расшифрован"), 'success');
     } catch (e) {
-      toast(`Не удалось расшифровать: ${errorMessage(e)}`, 'error');
+      toast(tr("Не удалось расшифровать: {0}", errorMessage(e)), 'error');
     } finally {
       setCryptoBusy(false);
     }
@@ -332,25 +333,25 @@ export function ToolsDialog({
     try {
       const page = pageFromDecryptedText(cryptoText, new Date());
       const saved = await onCreatePage(page);
-      toast(`Создана страница «${saved?.title || page.title}»`, 'success');
+      toast(tr("Создана страница «{0}»", saved?.title || page.title), 'success');
     } catch (e) {
-      toast(`Не удалось создать страницу: ${errorMessage(e)}`, 'error');
+      toast(tr("Не удалось создать страницу: {0}", errorMessage(e)), 'error');
     }
   };
 
   const downloadPresentation = () => {
     if (!presentation) return;
     downloadText(presentation.html, presentation.filename, 'text/html;charset=utf-8');
-    toast(`Презентация сохранена (слайдов: ${presentation.slides})`, 'success');
+    toast(tr("Презентация сохранена (слайдов: {0})", presentation.slides), 'success');
   };
 
   const cryptoIsEnvelope = cryptoText.trim().startsWith('itsnote1.');
   const bucketRows: Array<{ key: keyof typeof buckets; label: string }> = [
-    { key: 'overdue', label: 'Просрочено' },
-    { key: 'today', label: 'Сегодня' },
-    { key: 'soon', label: 'Скоро (7 дней)' },
-    { key: 'later', label: 'Позже' },
-    { key: 'done', label: 'Выполнено' },
+    { key: 'overdue', label: tr("Просрочено") },
+    { key: 'today', label: tr("Сегодня") },
+    { key: 'soon', label: tr("Скоро (7 дней)") },
+    { key: 'later', label: tr("Позже") },
+    { key: 'done', label: tr("Выполнено") },
   ];
 
   return (
@@ -359,7 +360,7 @@ export function ToolsDialog({
         ref={dialogRef}
         class="search dialog"
         tabIndex={-1}
-        {...(dialogAria({ label: 'Инструменты' }) as unknown as Record<string, unknown>)}
+        {...(dialogAria({ label: tr("Инструменты") }) as unknown as Record<string, unknown>)}
         style={{
           width: 'min(94vw, 820px)',
           maxWidth: '820px',
@@ -371,16 +372,15 @@ export function ToolsDialog({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Инструменты</strong>
-          <button type="button" class="editor__link" onClick={onClose} aria-label="Закрыть">
-            Закрыть
-          </button>
+          <strong>{tr("Инструменты")}</strong>
+          <button type="button" class="editor__link" onClick={onClose} aria-label={tr("Закрыть")}>
+            {tr("Закрыть")} </button>
         </div>
 
         <div
           class="settings__row"
           role="group"
-          aria-label="Разделы инструментов"
+          aria-label={tr("Разделы инструментов")}
           style={{ flexWrap: 'wrap', gap: '6px', padding: '4px 0 8px' }}
         >
           {TABS.map((t) => (
@@ -400,11 +400,9 @@ export function ToolsDialog({
           {tab === 'trash' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <p class="search__hint">
-                Удалённые страницы хранятся в корзине и могут быть восстановлены. Записи старше 30
-                дней удаляются очисткой.
-              </p>
+                {tr("Удалённые страницы хранятся в корзине и могут быть восстановлены. Записи старше 30 дней удаляются очисткой.")} </p>
               <div class="settings__row" style={{ flexWrap: 'wrap' }}>
-                <span class="search__hint">Записей в корзине: {trash.length}</span>
+                <span class="search__hint">{tr("Записей в корзине:")} {trash.length}</span>
                 <span style={{ flex: '1 1 auto' }} />
                 <button
                   type="button"
@@ -412,11 +410,10 @@ export function ToolsDialog({
                   disabled={trash.length === 0}
                   onClick={purgeOldTrash}
                 >
-                  Очистить старые (30 дней)
-                </button>
+                  {tr("Очистить старые (30 дней)")} </button>
               </div>
               {trashList.length === 0 && (
-                <p class="search__hint">Корзина пуста — удалённые страницы появятся здесь.</p>
+                <p class="search__hint">{tr("Корзина пуста — удалённые страницы появятся здесь.")}</p>
               )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {trashList.map((entry) => (
@@ -432,9 +429,9 @@ export function ToolsDialog({
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      <strong>{entry.title || 'Без названия'}</strong>
+                      <strong>{entry.title || tr("Без названия")}</strong>
                       <span class="search__hint">
-                        удалено: {formatReminderTime(entry.deletedAt) || entry.deletedAt}
+                        {tr("удалено:")} {formatReminderTime(entry.deletedAt) || entry.deletedAt}
                       </span>
                       <span style={{ flex: '1 1 auto' }} />
                       <button
@@ -442,8 +439,7 @@ export function ToolsDialog({
                         class="sketch__btn"
                         onClick={() => void restoreEntry(entry)}
                       >
-                        Восстановить
-                      </button>
+                        {tr("Восстановить")} </button>
                       {confirmTrashId === entry.id ? (
                         <>
                           <button
@@ -453,18 +449,16 @@ export function ToolsDialog({
                             onClick={() => {
                               onTrashChange(trashAfterRemove(trash, entry.id));
                               setConfirmTrashId(null);
-                              toast('Запись удалена из корзины навсегда', 'info');
+                              toast(tr("Запись удалена из корзины навсегда"), 'info');
                             }}
                           >
-                            Точно удалить?
-                          </button>
+                            {tr("Точно удалить?")} </button>
                           <button
                             type="button"
                             class="sketch__btn"
                             onClick={() => setConfirmTrashId(null)}
                           >
-                            Отмена
-                          </button>
+                            {tr("Отмена")} </button>
                         </>
                       ) : (
                         <button
@@ -472,8 +466,7 @@ export function ToolsDialog({
                           class="sketch__btn"
                           onClick={() => setConfirmTrashId(entry.id)}
                         >
-                          Удалить навсегда
-                        </button>
+                          {tr("Удалить навсегда")} </button>
                       )}
                     </div>
                     <div class="search__hint">
@@ -488,16 +481,15 @@ export function ToolsDialog({
           {tab === 'capture' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <p class="search__hint">
-                Первая строка — заголовок. Токены: <code>#тег</code>, <code>@завтра 10:00</code>,{' '}
-                <code>!high</code>, <code>//Раздел</code>. Следующие строки станут блоками заметки.
-              </p>
+                {tr("Первая строка — заголовок. Токены:")} <code>{tr("#тег")}</code>, <code>{tr("@завтра 10:00")}</code>,{' '}
+                <code>!high</code>, <code>{tr("//Раздел")}</code>{tr(". Следующие строки станут блоками заметки.")} </p>
               <label class="settings__field">
-                <span>Текст быстрого захвата</span>
+                <span>{tr("Текст быстрого захвата")}</span>
                 <textarea
                   rows={5}
                   value={captureText}
                   spellcheck={false}
-                  placeholder={'Купить молоко @завтра #дом !med\n- [ ] Хлеб\n- [ ] Молоко'}
+                  placeholder={tr("Купить молоко @завтра #дом !med\n- [ ] Хлеб\n- [ ] Молоко")}
                   style={{ width: '100%', resize: 'vertical' }}
                   onInput={(e) => {
                     setCaptureText(e.currentTarget.value);
@@ -522,8 +514,7 @@ export function ToolsDialog({
                   disabled={!captureText.trim()}
                   onClick={() => void createFromCapture()}
                 >
-                  Создать заметку
-                </button>
+                  {tr("Создать заметку")} </button>
                 <button
                   type="button"
                   class="btn"
@@ -533,8 +524,7 @@ export function ToolsDialog({
                     setCaptureError(null);
                   }}
                 >
-                  Очистить
-                </button>
+                  {tr("Очистить")} </button>
               </div>
             </div>
           )}
@@ -542,13 +532,13 @@ export function ToolsDialog({
           {tab === 'import' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <strong>Импорт Markdown / текста в новую страницу</strong>
+                <strong>{tr("Импорт Markdown / текста в новую страницу")}</strong>
                 <label class="settings__field">
-                  <span>Название страницы (необязательно)</span>
+                  <span>{tr("Название страницы (необязательно)")}</span>
                   <input
                     type="text"
                     value={importTitle}
-                    placeholder="Например: Импорт из Obsidian"
+                    placeholder={tr("Например: Импорт из Obsidian")}
                     onInput={(e) => {
                       setImportTitle(e.currentTarget.value);
                       setImportError(null);
@@ -556,12 +546,12 @@ export function ToolsDialog({
                   />
                 </label>
                 <label class="settings__field">
-                  <span>Текст заметки (Markdown или обычный текст)</span>
+                  <span>{tr("Текст заметки (Markdown или обычный текст)")}</span>
                   <textarea
                     rows={6}
                     value={importText}
                     spellcheck={false}
-                    placeholder={'# Заголовок\n\nТекст заметки…\n\n- [ ] Задача'}
+                    placeholder={tr("# Заголовок\n\nТекст заметки…\n\n- [ ] Задача")}
                     style={{ width: '100%', resize: 'vertical', fontFamily: 'var(--hn-mono, monospace)' }}
                     onInput={(e) => {
                       setImportText(e.currentTarget.value);
@@ -581,15 +571,14 @@ export function ToolsDialog({
                     disabled={!importText.trim()}
                     onClick={() => void runImport()}
                   >
-                    Импортировать в страницу
-                  </button>
+                    {tr("Импортировать в страницу")} </button>
                 </div>
               </div>
 
               <hr style={{ border: 'none', borderTop: '1px solid var(--hn-border, #ddd)', margin: 0 }} />
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <strong>Экспорт</strong>
+                <strong>{tr("Экспорт")}</strong>
                 <div class="settings__row" style={{ flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -597,16 +586,14 @@ export function ToolsDialog({
                     disabled={!currentPage}
                     onClick={downloadCurrentHtml}
                   >
-                    Текущая страница → HTML
-                  </button>
+                    {tr("Текущая страница → HTML")} </button>
                   <button
                     type="button"
                     class="btn"
                     disabled={!currentPage}
                     onClick={downloadCurrentMd}
                   >
-                    Текущая страница → .md
-                  </button>
+                    {tr("Текущая страница → .md")} </button>
                 </div>
                 <div class="settings__row" style={{ flexWrap: 'wrap' }}>
                   <button
@@ -635,7 +622,7 @@ export function ToolsDialog({
                   </button>
                 </div>
                 {!currentPage && (
-                  <p class="search__hint">Откройте страницу в редакторе, чтобы экспортировать её.</p>
+                  <p class="search__hint">{tr("Откройте страницу в редакторе, чтобы экспортировать её.")}</p>
                 )}
               </div>
             </div>
@@ -645,21 +632,20 @@ export function ToolsDialog({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 <p class="search__hint">
-                  Напоминание привязывается к текущей странице:{' '}
+                  {tr("Напоминание привязывается к текущей странице:")}{' '}
                   {currentPage ? (
-                    <strong>«{currentPage.title || 'Без названия'}»</strong>
+                    <strong>«{currentPage.title || tr("Без названия")}»</strong>
                   ) : (
-                    'страница не открыта (напоминание будет без привязки)'
+                    tr("страница не открыта (напоминание будет без привязки)")
                   )}
-                  . Срок: «завтра 10:00», «2027-02-01», «через 3 дня», «16:30».
-                </p>
+                  {tr(". Срок: «завтра 10:00», «2027-02-01», «через 3 дня», «16:30».")} </p>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 180px 130px', gap: '8px' }}>
                   <label class="settings__field" style={FIELD_STYLE}>
-                    <span>Текст</span>
+                    <span>{tr("Текст")}</span>
                     <input
                       type="text"
                       value={reminderText}
-                      placeholder="Позвонить маме"
+                      placeholder={tr("Позвонить маме")}
                       onInput={(e) => {
                         setReminderText(e.currentTarget.value);
                         setReminderError(null);
@@ -667,11 +653,11 @@ export function ToolsDialog({
                     />
                   </label>
                   <label class="settings__field" style={FIELD_STYLE}>
-                    <span>Когда</span>
+                    <span>{tr("Когда")}</span>
                     <input
                       type="text"
                       value={reminderDue}
-                      placeholder="завтра 10:00"
+                      placeholder={tr("завтра 10:00")}
                       onInput={(e) => {
                         setReminderDue(e.currentTarget.value);
                         setReminderError(null);
@@ -679,7 +665,7 @@ export function ToolsDialog({
                     />
                   </label>
                   <label class="settings__field" style={FIELD_STYLE}>
-                    <span>Приоритет</span>
+                    <span>{tr("Приоритет")}</span>
                     <select
                       value={reminderPriority}
                       onChange={(e) =>
@@ -687,9 +673,9 @@ export function ToolsDialog({
                       }
                     >
                       <option value="">—</option>
-                      <option value="high">Высокий</option>
-                      <option value="med">Средний</option>
-                      <option value="low">Низкий</option>
+                      <option value="high">{tr("Высокий")}</option>
+                      <option value="med">{tr("Средний")}</option>
+                      <option value="low">{tr("Низкий")}</option>
                     </select>
                   </label>
                 </div>
@@ -705,22 +691,20 @@ export function ToolsDialog({
                     disabled={!reminderText.trim() || !reminderDue.trim()}
                     onClick={submitReminder}
                   >
-                    Добавить напоминание
-                  </button>
+                    {tr("Добавить напоминание")} </button>
                   <button
                     type="button"
                     class="btn"
                     disabled={reminders.length === 0}
                     onClick={downloadIcs}
                   >
-                    Скачать ICS
-                  </button>
-                  <span class="search__hint">всего: {reminders.length}</span>
+                    {tr("Скачать ICS")} </button>
+                  <span class="search__hint">{tr("всего:")} {reminders.length}</span>
                 </div>
               </div>
 
               {reminders.length === 0 && (
-                <p class="search__hint">Напоминаний пока нет — добавьте первое выше.</p>
+                <p class="search__hint">{tr("Напоминаний пока нет — добавьте первое выше.")}</p>
               )}
 
               {reminders.length > 0 &&
@@ -750,7 +734,7 @@ export function ToolsDialog({
                             <input
                               type="checkbox"
                               checked={r.done}
-                              aria-label="Выполнено"
+                              aria-label={tr("Выполнено")}
                               onChange={(e) => {
                                 onRemindersChange(setReminderDone(reminders, r.id, e.currentTarget.checked));
                               }}
@@ -765,12 +749,12 @@ export function ToolsDialog({
                             </span>
                             {r.priority && (
                               <span class="tag-chip" style={{ fontSize: '11px' }}>
-                                {r.priority === 'high' ? 'важно' : r.priority === 'med' ? 'средне' : 'низко'}
+                                {r.priority === 'high' ? tr("важно") : r.priority === 'med' ? tr("средне") : tr("низко")}
                               </span>
                             )}
                             <span class="search__hint">
                               {formatReminderTime(r.remindAt ?? r.due)}
-                              {linked ? ` · ${linked.title || 'Без названия'}` : ''}
+                              {linked ? ` · ${linked.title || tr("Без названия")}` : ''}
                             </span>
                             {linked && onOpenPage && (
                               <button
@@ -778,19 +762,17 @@ export function ToolsDialog({
                                 class="sketch__btn"
                                 onClick={() => onOpenPage(r.pageId)}
                               >
-                                Открыть
-                              </button>
+                                {tr("Открыть")} </button>
                             )}
                             <button
                               type="button"
                               class="sketch__btn"
                               onClick={() => {
                                 onRemindersChange(removeReminder(reminders, r.id));
-                                toast('Напоминание удалено', 'info');
+                                toast(tr("Напоминание удалено"), 'info');
                               }}
                             >
-                              Удалить
-                            </button>
+                              {tr("Удалить")} </button>
                           </div>
                         );
                       })}
@@ -803,17 +785,15 @@ export function ToolsDialog({
           {tab === 'crypto' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <p class="search__hint">
-                Страница шифруется парольной фразой (PBKDF2 + AES-256-GCM). Конверт{' '}
-                <code>itsnote1.…</code> можно сохранить в файл, а затем расшифровать и открыть как
-                новую страницу. Шифрование может занять пару секунд.
-              </p>
+                {tr("Страница шифруется парольной фразой (PBKDF2 + AES-256-GCM). Конверт")}{' '}
+                <code>itsnote1.…</code> {tr("можно сохранить в файл, а затем расшифровать и открыть как новую страницу. Шифрование может занять пару секунд.")} </p>
               <label class="settings__field">
-                <span>Парольная фраза</span>
+                <span>{tr("Парольная фраза")}</span>
                 <input
                   type="password"
                   value={cryptoPass}
                   autoComplete="off"
-                  placeholder="Введите пароль"
+                  placeholder={tr("Введите пароль")}
                   onInput={(e) => setCryptoPass(e.currentTarget.value)}
                 />
               </label>
@@ -824,7 +804,7 @@ export function ToolsDialog({
                   disabled={!currentPage || !cryptoPass || cryptoBusy}
                   onClick={() => void encryptCurrent()}
                 >
-                  {cryptoBusy ? 'Обработка…' : 'Зашифровать текущую страницу'}
+                  {cryptoBusy ? tr("Обработка…") : tr("Зашифровать текущую страницу")}
                 </button>
                 <button
                   type="button"
@@ -832,22 +812,19 @@ export function ToolsDialog({
                   disabled={!cryptoText.trim() || !cryptoPass || cryptoBusy}
                   onClick={() => void decryptCurrent()}
                 >
-                  Расшифровать текст
-                </button>
+                  {tr("Расшифровать текст")} </button>
               </div>
               {!currentPage && (
                 <p class="search__hint">
-                  Чтобы зашифровать, откройте страницу в редакторе. Расшифровать конверт можно и без
-                  открытой страницы.
-                </p>
+                  {tr("Чтобы зашифровать, откройте страницу в редакторе. Расшифровать конверт можно и без открытой страницы.")} </p>
               )}
               <label class="settings__field">
-                <span>Конверт itsnote1… или расшифрованный текст</span>
+                <span>{tr("Конверт itsnote1… или расшифрованный текст")}</span>
                 <textarea
                   rows={7}
                   value={cryptoText}
                   spellcheck={false}
-                  placeholder="Вставьте конверт itsnote1.… сюда"
+                  placeholder={tr("Вставьте конверт itsnote1.… сюда")}
                   style={{ width: '100%', resize: 'vertical', fontFamily: 'var(--hn-mono, monospace)', fontSize: '12px' }}
                   onInput={(e) => setCryptoText(e.currentTarget.value)}
                 />
@@ -859,19 +836,17 @@ export function ToolsDialog({
                   disabled={!cryptoText.trim()}
                   onClick={() => {
                     downloadText(cryptoText, 'itsnotes-note.itsnote', 'text/plain;charset=utf-8');
-                    toast('Файл .itsnote скачан', 'success');
+                    toast(tr("Файл .itsnote скачан"), 'success');
                   }}
                 >
-                  Скачать .itsnote
-                </button>
+                  {tr("Скачать .itsnote")} </button>
                 <button
                   type="button"
                   class="btn"
                   disabled={!cryptoText.trim() || cryptoIsEnvelope}
                   onClick={() => void createPageFromCryptoText()}
                 >
-                  Создать страницу из текста
-                </button>
+                  {tr("Создать страницу из текста")} </button>
               </div>
             </div>
           )}
@@ -880,16 +855,11 @@ export function ToolsDialog({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {!currentPage || !presentation ? (
                 <p class="search__hint">
-                  Откройте страницу в редакторе — презентация собирается из её заголовков h1/h2,
-                  разделителей и блоков.
-                </p>
+                  {tr("Откройте страницу в редакторе — презентация собирается из её заголовков h1/h2, разделителей и блоков.")} </p>
               ) : (
                 <>
                   <p class="search__hint">
-                    Страница <strong>«{currentPage.title || 'Без названия'}»</strong> будет разбита
-                    на слайды по заголовкам h1/h2 и разделителям. Блоки-callout с подписью
-                    «notes»/«Заметки» или текстом «Заметки: …» станут заметками спикера.
-                  </p>
+                    {tr("Страница")} <strong>«{currentPage.title || tr("Без названия")}»</strong> {tr("будет разбита на слайды по заголовкам h1/h2 и разделителям. Блоки-callout с подписью «notes»/«Заметки» или текстом «Заметки: …» станут заметками спикера.")} </p>
                   <div
                     style={{
                       border: '1px solid var(--hn-border, #ddd)',
@@ -901,32 +871,29 @@ export function ToolsDialog({
                     }}
                   >
                     <span>
-                      Слайдов: <strong>{presentation.slides}</strong>
+                      {tr("Слайдов:")} <strong>{presentation.slides}</strong>
                     </span>
                     <span>
-                      Блоков: <strong>{presentation.stats.blocks}</strong>
+                      {tr("Блоков:")} <strong>{presentation.stats.blocks}</strong>
                     </span>
                     <span>
-                      Слов: <strong>{presentation.stats.words}</strong>
+                      {tr("Слов:")} <strong>{presentation.stats.words}</strong>
                     </span>
                     <span>
-                      Длительность: ~<strong>{presentation.stats.estimatedMinutes} мин</strong>
+                      {tr("Длительность: ~")}<strong>{presentation.stats.estimatedMinutes} {tr("мин")}</strong>
                     </span>
                     {presentation.stats.slidesWithNotes > 0 && (
                       <span>
-                        С заметками: <strong>{presentation.stats.slidesWithNotes}</strong>
+                        {tr("С заметками:")} <strong>{presentation.stats.slidesWithNotes}</strong>
                       </span>
                     )}
                   </div>
                   <div class="settings__row">
                     <button type="button" class="btn btn--primary" onClick={downloadPresentation}>
-                      Скачать презентацию (HTML)
-                    </button>
+                      {tr("Скачать презентацию (HTML)")} </button>
                   </div>
                   <p class="search__hint">
-                    Файл: <code>{presentation.filename}</code> — открывается в браузере, листается
-                    стрелками и печатается по слайду на страницу.
-                  </p>
+                    {tr("Файл:")} <code>{presentation.filename}</code> {tr("— открывается в браузере, листается стрелками и печатается по слайду на страницу.")} </p>
                 </>
               )}
             </div>

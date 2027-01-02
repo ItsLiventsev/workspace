@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { newId } from '../core/ids';
@@ -78,19 +79,19 @@ export interface SketchCanvasProps {
 }
 
 const TOOLS: { id: SketchTool; label: string; key: string }[] = [
-  { id: 'select', label: 'Выделение', key: 'v' },
-  { id: 'pan', label: 'Рука (панорама)', key: 'h' },
-  { id: 'pen', label: 'Перо', key: 'p' },
-  { id: 'marker', label: 'Маркер', key: 'm' },
-  { id: 'pencil', label: 'Карандаш', key: 'b' },
-  { id: 'line', label: 'Линия', key: 'l' },
-  { id: 'rect', label: 'Прямоугольник', key: 'r' },
-  { id: 'ellipse', label: 'Окружность', key: 'o' },
-  { id: 'arrow', label: 'Стрелка', key: 'a' },
-  { id: 'connector', label: 'Коннектор', key: 'c' },
-  { id: 'text', label: 'Текст', key: 't' },
-  { id: 'note', label: 'Заметка', key: 'n' },
-  { id: 'eraser', label: 'Ластик', key: 'e' },
+  { id: 'select', label: tr("Выделение"), key: 'v' },
+  { id: 'pan', label: tr("Рука (панорама)"), key: 'h' },
+  { id: 'pen', label: tr("Перо"), key: 'p' },
+  { id: 'marker', label: tr("Маркер"), key: 'm' },
+  { id: 'pencil', label: tr("Карандаш"), key: 'b' },
+  { id: 'line', label: tr("Линия"), key: 'l' },
+  { id: 'rect', label: tr("Прямоугольник"), key: 'r' },
+  { id: 'ellipse', label: tr("Окружность"), key: 'o' },
+  { id: 'arrow', label: tr("Стрелка"), key: 'a' },
+  { id: 'connector', label: tr("Коннектор"), key: 'c' },
+  { id: 'text', label: tr("Текст"), key: 't' },
+  { id: 'note', label: tr("Заметка"), key: 'n' },
+  { id: 'eraser', label: tr("Ластик"), key: 'e' },
 ];
 
 type ToolIconId =
@@ -123,17 +124,17 @@ type ToolIconId =
   | 'distribute-v';
 
 const ALIGN_BUTTONS: { id: AlignMode; label: string; icon: ToolIconId }[] = [
-  { id: 'left', label: 'Выровнять по левому краю', icon: 'align-left' },
-  { id: 'center', label: 'Выровнять по центру', icon: 'align-center' },
-  { id: 'right', label: 'Выровнять по правому краю', icon: 'align-right' },
-  { id: 'top', label: 'Выровнять по верху', icon: 'align-top' },
-  { id: 'middle', label: 'Выровнять по середине', icon: 'align-middle' },
-  { id: 'bottom', label: 'Выровнять по низу', icon: 'align-bottom' },
+  { id: 'left', label: tr("Выровнять по левому краю"), icon: 'align-left' },
+  { id: 'center', label: tr("Выровнять по центру"), icon: 'align-center' },
+  { id: 'right', label: tr("Выровнять по правому краю"), icon: 'align-right' },
+  { id: 'top', label: tr("Выровнять по верху"), icon: 'align-top' },
+  { id: 'middle', label: tr("Выровнять по середине"), icon: 'align-middle' },
+  { id: 'bottom', label: tr("Выровнять по низу"), icon: 'align-bottom' },
 ];
 
 const DISTRIBUTE_BUTTONS: { axis: 'h' | 'v'; label: string; icon: ToolIconId }[] = [
-  { axis: 'h', label: 'Распределить по горизонтали', icon: 'distribute-h' },
-  { axis: 'v', label: 'Распределить по вертикали', icon: 'distribute-v' },
+  { axis: 'h', label: tr("Распределить по горизонтали"), icon: 'distribute-h' },
+  { axis: 'v', label: tr("Распределить по вертикали"), icon: 'distribute-v' },
 ];
 
 const HANDLE_CURSOR: Record<ResizeHandle, string> = {
@@ -460,10 +461,10 @@ function ToolIcon({ id }: { id: ToolIconId }) {
 }
 
 const BACKGROUNDS: { id: SketchBackground; label: string }[] = [
-  { id: 'none', label: 'Нет' },
-  { id: 'grid', label: 'Сетка' },
-  { id: 'dots', label: 'Точки' },
-  { id: 'lines', label: 'Линии' },
+  { id: 'none', label: tr("Нет") },
+  { id: 'grid', label: tr("Сетка") },
+  { id: 'dots', label: tr("Точки") },
+  { id: 'lines', label: tr("Линии") },
 ];
 
 type CanvasPoint = { x: number; y: number };
@@ -1746,7 +1747,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
       }}
     >
       <div class="sketch__bar">
-        <div class="sketch__tools" role="group" aria-label="Инструменты">
+        <div class="sketch__tools" role="group" aria-label={tr("Инструменты")}>
           {TOOLS.map((t) => (
             <button
               type="button"
@@ -1767,12 +1768,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
         <span class="sketch__sep" aria-hidden="true" />
 
-        <div class="sketch__export" role="group" aria-label="История">
+        <div class="sketch__export" role="group" aria-label={tr("История")}>
           <button
             type="button"
             class="sketch__btn sk__undo"
-            aria-label="Отменить"
-            title="Отменить (Ctrl+Z)"
+            aria-label={tr("Отменить")}
+            title={tr("Отменить (Ctrl+Z)")}
             disabled={undoStackRef.current.length === 0}
             onClick={undoCanvas}
           >
@@ -1781,8 +1782,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn sk__redo"
-            aria-label="Повторить"
-            title="Повторить (Ctrl+Shift+Z)"
+            aria-label={tr("Повторить")}
+            title={tr("Повторить (Ctrl+Shift+Z)")}
             disabled={redoStackRef.current.length === 0}
             onClick={redoCanvas}
           >
@@ -1796,33 +1797,33 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <input
             type="color"
             class="sketch__color"
-            aria-label="Цвет"
-            title="Цвет"
+            aria-label={tr("Цвет")}
+            title={tr("Цвет")}
             value={color}
             onInput={(e) => setColor(e.currentTarget.value)}
           />
-          <label class="sketch__size" title={`Толщина: ${size}`}>
+          <label class="sketch__size" title={tr("Толщина: {0}", size)}>
             <input
               type="range"
               min="1"
               max="20"
-              aria-label="Толщина"
+              aria-label={tr("Толщина")}
               value={size}
               onInput={(e) => setSize(Number(e.currentTarget.value))}
             />
             <span class="sketch__size-val">{size}</span>
           </label>
           {tool === 'note' && (
-            <div class="sk__swatches" role="group" aria-label="Цвет заметки">
+            <div class="sk__swatches" role="group" aria-label={tr("Цвет заметки")}>
               {NOTE_COLORS.map((c) => (
                 <button
                   type="button"
                   key={c}
                   class={noteColor === c ? 'sk__swatch is-active' : 'sk__swatch'}
                   style={{ background: c }}
-                  aria-label={`Цвет заметки ${c}`}
+                  aria-label={tr("Цвет заметки {0}", c)}
                   aria-pressed={noteColor === c}
-                  title="Цвет заметки (при выделении — перекрасить выделенное)"
+                  title={tr("Цвет заметки (при выделении — перекрасить выделенное)")}
                   onClick={() => applyNoteColor(c)}
                 />
               ))}
@@ -1830,8 +1831,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           )}
           <select
             class="sk__bg"
-            aria-label="Фон"
-            title="Фон холста"
+            aria-label={tr("Фон")}
+            title={tr("Фон холста")}
             value={bg}
             onChange={(e) => commit(setBackground(sketch, e.currentTarget.value as SketchBackground))}
           >
@@ -1844,19 +1845,19 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class={snap ? 'sketch__btn is-active' : 'sketch__btn'}
-            aria-label="Привязка к сетке"
+            aria-label={tr("Привязка к сетке")}
             aria-pressed={snap}
-            title="Привязка к сетке (шаг 24)"
+            title={tr("Привязка к сетке (шаг 24)")}
             onClick={() => setSnap((v) => !v)}
           >
             <ToolIcon id="magnet" />
           </button>
           {(tool === 'connector' || selectedConnectorObj) && (
-            <div class="sketch__connector-opts" role="group" aria-label="Коннектор">
+            <div class="sketch__connector-opts" role="group" aria-label={tr("Коннектор")}>
               <select
                 class="sketch__connector-style"
-                aria-label="Стиль коннектора"
-                title="Стиль коннектора"
+                aria-label={tr("Стиль коннектора")}
+                title={tr("Стиль коннектора")}
                 value={activeConnectorStyle}
                 onChange={(e) => changeConnectorStyle(e.currentTarget.value as ConnectorStyle)}
               >
@@ -1870,9 +1871,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
                 <input
                   type="text"
                   class="sketch__connector-label-input"
-                  aria-label="Подпись коннектора"
-                  placeholder="Подпись…"
-                  title="Подпись коннектора"
+                  aria-label={tr("Подпись коннектора")}
+                  placeholder={tr("Подпись…")}
+                  title={tr("Подпись коннектора")}
                   value={selectedConnectorObj.label ?? ''}
                   onInput={(e) => changeConnectorLabel(e.currentTarget.value)}
                 />
@@ -1883,12 +1884,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
         <span class="sketch__sep" aria-hidden="true" />
 
-        <div class="sketch__export" role="group" aria-label="Холст и слои">
+        <div class="sketch__export" role="group" aria-label={tr("Холст и слои")}>
           <button
             type="button"
             class="sketch__btn sk__img-btn"
-            aria-label="Вставить картинку на холст"
-            title="Вставить картинку на холст"
+            aria-label={tr("Вставить картинку на холст")}
+            title={tr("Вставить картинку на холст")}
             disabled={activeLocked}
             onClick={openImageDialog}
           >
@@ -1897,9 +1898,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class={lassoMode ? 'sketch__btn sk__lasso-btn is-active' : 'sketch__btn sk__lasso-btn'}
-            aria-label="Лассо"
+            aria-label={tr("Лассо")}
             aria-pressed={lassoMode}
-            title="Выделение лассо"
+            title={tr("Выделение лассо")}
             onClick={toggleLasso}
           >
             <ToolIcon id="lasso" />
@@ -1907,9 +1908,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class={activeLocked ? 'sketch__btn is-active' : 'sketch__btn'}
-            aria-label={activeLocked ? 'Разблокировать слой' : 'Заблокировать слой'}
+            aria-label={activeLocked ? tr("Разблокировать слой") : tr("Заблокировать слой")}
             aria-pressed={activeLocked}
-            title={activeLocked ? 'Разблокировать слой' : 'Заблокировать слой'}
+            title={activeLocked ? tr("Разблокировать слой") : tr("Заблокировать слой")}
             onClick={toggleActiveLock}
           >
             <ToolIcon id={activeLocked ? 'lock' : 'unlock'} />
@@ -1917,9 +1918,9 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class={layersOpen ? 'sketch__btn is-active' : 'sketch__btn'}
-            aria-label="Слои"
+            aria-label={tr("Слои")}
             aria-pressed={layersOpen}
-            title="Слои"
+            title={tr("Слои")}
             onClick={() => setLayersOpen((v) => !v)}
           >
             <ToolIcon id="layers" />
@@ -1927,8 +1928,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn"
-            aria-label="Очистить слой"
-            title="Очистить слой"
+            aria-label={tr("Очистить слой")}
+            title={tr("Очистить слой")}
             disabled={activeLocked}
             onClick={clearLayer}
           >
@@ -1937,8 +1938,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn"
-            aria-label="Скачать PNG"
-            title="Скачать PNG"
+            aria-label={tr("Скачать PNG")}
+            title={tr("Скачать PNG")}
             onClick={exportPng}
           >
             <ToolIcon id="png" />
@@ -1946,8 +1947,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn"
-            aria-label="Скачать SVG"
-            title="Скачать SVG"
+            aria-label={tr("Скачать SVG")}
+            title={tr("Скачать SVG")}
             onClick={exportSvg}
           >
             <ToolIcon id="svg" />
@@ -1966,12 +1967,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         {selectedIds.length > 0 && (
           <>
             <span class="sketch__sep" aria-hidden="true" />
-            <div class="sketch__export" role="group" aria-label="Выделение">
+            <div class="sketch__export" role="group" aria-label={tr("Выделение")}>
               <button
                 type="button"
                 class="sketch__btn sk__export-sel-png"
-                aria-label="Экспортировать выделение в PNG"
-                title="Скачать выделение в PNG"
+                aria-label={tr("Экспортировать выделение в PNG")}
+                title={tr("Скачать выделение в PNG")}
                 onClick={exportSelectionPngFile}
               >
                 <ToolIcon id="png" />
@@ -1979,8 +1980,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               <button
                 type="button"
                 class="sketch__btn sk__export-sel-svg"
-                aria-label="Экспортировать выделение в SVG"
-                title="Скачать выделение в SVG"
+                aria-label={tr("Экспортировать выделение в SVG")}
+                title={tr("Скачать выделение в SVG")}
                 onClick={exportSelectionSvgFile}
               >
                 <ToolIcon id="svg" />
@@ -1988,8 +1989,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               <button
                 type="button"
                 class="sketch__btn sk__copy-btn"
-                aria-label="Копировать выделение"
-                title="Копировать (Ctrl+C)"
+                aria-label={tr("Копировать выделение")}
+                title={tr("Копировать (Ctrl+C)")}
                 onClick={copySelection}
               >
                 <ToolIcon id="copy" />
@@ -1997,8 +1998,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               <button
                 type="button"
                 class="sketch__btn sk__z-front"
-                aria-label="На передний план"
-                title="На передний план"
+                aria-label={tr("На передний план")}
+                title={tr("На передний план")}
                 onClick={bringSelectionToFront}
               >
                 <ToolIcon id="front" />
@@ -2006,8 +2007,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               <button
                 type="button"
                 class="sketch__btn sk__z-back"
-                aria-label="На задний план"
-                title="На задний план"
+                aria-label={tr("На задний план")}
+                title={tr("На задний план")}
                 onClick={sendSelectionToBack}
               >
                 <ToolIcon id="back" />
@@ -2045,12 +2046,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
         {selectedConnector && (
           <>
             <span class="sketch__sep" aria-hidden="true" />
-            <div class="sketch__export" role="group" aria-label="Коннектор">
+            <div class="sketch__export" role="group" aria-label={tr("Коннектор")}>
               <button
                 type="button"
                 class="sketch__btn sk__connector-delete"
-                aria-label="Удалить коннектор"
-                title="Удалить коннектор (Delete)"
+                aria-label={tr("Удалить коннектор")}
+                title={tr("Удалить коннектор (Delete)")}
                 onClick={() => deleteRef.current()}
               >
                 <ToolIcon id="trash" />
@@ -2063,8 +2064,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn sk__paste-btn"
-            aria-label="Вставить"
-            title="Вставить (Ctrl+V)"
+            aria-label={tr("Вставить")}
+            title={tr("Вставить (Ctrl+V)")}
             disabled={!hasClipboard || activeLocked}
             onClick={pasteFromClipboard}
           >
@@ -2074,12 +2075,12 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
         <span class="sketch__sep" aria-hidden="true" />
 
-        <div class="sketch__export sk__zoom" role="group" aria-label="Масштаб">
+        <div class="sketch__export sk__zoom" role="group" aria-label={tr("Масштаб")}>
           <button
             type="button"
             class="sketch__btn sk__zoom-out"
-            aria-label="Уменьшить масштаб"
-            title="Уменьшить масштаб"
+            aria-label={tr("Уменьшить масштаб")}
+            title={tr("Уменьшить масштаб")}
             onClick={() => {
               const st = stageRef.current;
               if (!st) return;
@@ -2092,8 +2093,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sk__zoomval"
-            aria-label="Масштаб"
-            title="Сбросить масштаб (100%)"
+            aria-label={tr("Масштаб")}
+            title={tr("Сбросить масштаб (100%)")}
             onClick={() => setZoom(1)}
           >
             {Math.round(scale * 100)}%
@@ -2101,8 +2102,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn sk__zoom-in"
-            aria-label="Увеличить масштаб"
-            title="Увеличить масштаб"
+            aria-label={tr("Увеличить масштаб")}
+            title={tr("Увеличить масштаб")}
             onClick={() => {
               const st = stageRef.current;
               if (!st) return;
@@ -2115,8 +2116,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           <button
             type="button"
             class="sketch__btn sk__fit"
-            aria-label="Вписать в окно"
-            title="Вписать в окно"
+            aria-label={tr("Вписать в окно")}
+            title={tr("Вписать в окно")}
             onClick={fitView}
           >
             <ToolIcon id="fit" />
@@ -2125,7 +2126,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
       </div>
 
       {layersOpen && (
-      <div class="sk__layers" role="group" aria-label="Слои">
+      <div class="sk__layers" role="group" aria-label={tr("Слои")}>
         {sketch.layers.map((layer, i) => {
           const active = i === sketch.activeLayer;
           const locked = layerLocked(layer);
@@ -2148,8 +2149,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               <input
                 type="text"
                 class="sk__layer-name"
-                aria-label={`Имя слоя ${i + 1}`}
-                placeholder={`Слой ${i + 1}`}
+                aria-label={tr("Имя слоя {0}", i + 1)}
+                placeholder={tr("Слой {0}", i + 1)}
                 title={layerName(layer, i)}
                 value={displayName}
                 onInput={(e) => commit(renameLayer(sketch, layer.id, e.currentTarget.value))}
@@ -2161,8 +2162,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
                 max="1"
                 step="0.05"
                 value={opacity}
-                aria-label={`Прозрачность слоя ${i + 1}`}
-                title={`Прозрачность: ${Math.round(opacity * 100)}%`}
+                aria-label={tr("Прозрачность слоя {0}", i + 1)}
+                title={tr("Прозрачность: {0}%", Math.round(opacity * 100))}
                 onInput={(e) => commit(setLayerOpacity(sketch, layer.id, Number(e.currentTarget.value)))}
               />
               <span class="sk__layer-opacity-val" aria-hidden="true">
@@ -2172,8 +2173,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
                 type="button"
                 class={locked ? 'sk__layer-lock is-active' : 'sk__layer-lock'}
                 aria-pressed={locked}
-                aria-label={locked ? 'Разблокировать слой' : 'Заблокировать слой'}
-                title={locked ? 'Разблокировать слой' : 'Заблокировать слой'}
+                aria-label={locked ? tr("Разблокировать слой") : tr("Заблокировать слой")}
+                title={locked ? tr("Разблокировать слой") : tr("Заблокировать слой")}
                 onClick={(e) => {
                   e.stopPropagation();
                   commit(setLayerLocked(sketch, layer.id, !locked));
@@ -2185,8 +2186,8 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
                 type="button"
                 class={visible ? 'sk__layer-eye' : 'sk__layer-eye is-off'}
                 aria-pressed={visible}
-                aria-label={visible ? 'Скрыть слой' : 'Показать слой'}
-                title={visible ? 'Скрыть слой' : 'Показать слой'}
+                aria-label={visible ? tr("Скрыть слой") : tr("Показать слой")}
+                title={visible ? tr("Скрыть слой") : tr("Показать слой")}
                 onClick={(e) => {
                   e.stopPropagation();
                   commit(setLayerVisible(sketch, layer.id, !visible));
@@ -2202,15 +2203,14 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
 
       {activeLocked && (
         <div class="sk__hint" role="status">
-          Слой заблокирован — рисование на нём недоступно. Выберите другой слой или снимите блокировку.
-        </div>
+          {tr("Слой заблокирован — рисование на нём недоступно. Выберите другой слой или снимите блокировку.")} </div>
       )}
 
       {tool === 'connector' && (
         <div class="sketch__connector-hint" role="status">
           {pendingFrom
-            ? 'Коннектор: кликните объект-цель (Esc — отмена)'
-            : 'Коннектор: кликните объект-источник, затем объект-цель (Esc — отмена)'}
+            ? tr("Коннектор: кликните объект-цель (Esc — отмена)")
+            : tr("Коннектор: кликните объект-источник, затем объект-цель (Esc — отмена)")}
         </div>
       )}
 
@@ -2330,7 +2330,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
           {textEdit && textEdit.kind === 'note' && (
             <textarea
               class="sketch__note-input"
-              aria-label="Текст заметки"
+              aria-label={tr("Текст заметки")}
               style={{
                 left: `${textEdit.x * scale}px`,
                 top: `${textEdit.y * scale}px`,
@@ -2339,7 +2339,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               }}
               value={textEdit.value}
               autoFocus
-              placeholder="Текст заметки…"
+              placeholder={tr("Текст заметки…")}
               onInput={(e) => setTextEdit({ ...textEdit, value: e.currentTarget.value })}
               onBlur={commitText}
               onKeyDown={(e) => {
@@ -2362,7 +2362,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
               }}
               value={textEdit.value}
               autoFocus
-              placeholder="Текст…"
+              placeholder={tr("Текст…")}
               onInput={(e) => setTextEdit({ ...textEdit, value: e.currentTarget.value })}
               onBlur={commitText}
               onKeyDown={(e) => {

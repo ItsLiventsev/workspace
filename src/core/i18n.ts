@@ -5,6 +5,8 @@
  * входных данных и никогда не бросают исключений.
  */
 
+import { AUTO_EN } from './i18nAuto';
+
 export type Locale = 'ru' | 'en';
 
 /** Поддерживаемые локали в порядке приоритета. */
@@ -753,6 +755,57 @@ export function formatRelativeTime(locale: unknown, date: DateInput, now?: DateI
   } catch {
     return formatDate(loc, target, { dateStyle: 'medium' });
   }
+}
+
+// ——— Автоматический перевод строк компонентов (tr) ———
+
+function detectRuntimeLocale(): unknown {
+  try {
+    if (typeof localStorage === 'undefined') return DEFAULT_LOCALE;
+    const raw = localStorage.getItem('itsnotes.settings');
+    if (!raw) return DEFAULT_LOCALE;
+    const parsed = JSON.parse(raw) as { general?: { language?: unknown } } | null;
+    const lang = parsed?.general?.language;
+    if (lang === 'en' || lang === 'ru' || isPseudoLocale(lang)) return lang;
+  } catch {
+    /* повреждённые настройки — используем ru */
+  }
+  return DEFAULT_LOCALE;
+}
+
+let runtimeLocale: unknown = detectRuntimeLocale();
+
+/** Задаёт активную локаль для строк, вынесенных через tr(). */
+export function setRuntimeLocale(locale: unknown): void {
+  runtimeLocale = locale;
+}
+
+/** Текущая активная локаль для tr() (для отладки и тестов). */
+export function getRuntimeLocale(): unknown {
+  return runtimeLocale;
+}
+
+/**
+ * Переводит исходную русскую строку компонента по словарю AUTO_EN.
+ * Для локали ru возвращает оригинал, для en — английский перевод (если есть),
+ * для псевдолокали — псевдолокализованный перевод. Аргументы подставляются
+ * в плейсхолдеры {0}, {1}… (одноразово, без повторного разбора).
+ */
+export function tr(source: string, ...args: unknown[]): string {
+  if (typeof source !== 'string' || source.length === 0) return '';
+  let template: string;
+  if (isPseudoLocale(runtimeLocale)) {
+    template = pseudoLocalize(AUTO_EN[source] ?? source);
+  } else if (normalizeLocale(runtimeLocale) === 'en') {
+    template = AUTO_EN[source] ?? source;
+  } else {
+    template = source;
+  }
+  if (args.length === 0) return template;
+  return template.replace(/\{(\d+)\}/g, (whole, index: string) => {
+    const value = args[Number(index)];
+    return value === null || value === undefined ? whole : String(value);
+  });
 }
 
 export interface I18n {

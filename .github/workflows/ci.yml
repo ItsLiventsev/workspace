@@ -24,6 +24,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: node scripts/check-i18n.mjs --max=0
       - run: npm test
       - run: npm run build
       - name: Upload single-file build

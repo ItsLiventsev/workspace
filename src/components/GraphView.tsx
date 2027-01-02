@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 /**
  * GraphView — самостоятельный Preact-компонент графа знаний (P1-22).
  *
@@ -148,12 +149,12 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
           borderBottom: '1px solid var(--hn-line, #d9dde4)',
         }}
       >
-        <strong style={{ fontSize: '14px', whiteSpace: 'nowrap' }}>Граф знаний</strong>
+        <strong style={{ fontSize: '14px', whiteSpace: 'nowrap' }}>{tr("Граф знаний")}</strong>
         <input
           type="search"
           value={search}
-          placeholder="Поиск по страницам…"
-          aria-label="Поиск по графу"
+          placeholder={tr("Поиск по страницам…")}
+          aria-label={tr("Поиск по графу")}
           onInput={(e) => setSearch((e.currentTarget as HTMLInputElement).value)}
           style={{
             flex: '1 1 180px',
@@ -168,7 +169,7 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
         />
         <select
           value={tag}
-          aria-label="Фильтр по тегу"
+          aria-label={tr("Фильтр по тегу")}
           onChange={(e) => setTag((e.currentTarget as HTMLSelectElement).value)}
           style={{
             padding: '5px 8px',
@@ -180,7 +181,7 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
             maxWidth: '200px',
           }}
         >
-          <option value="">Все теги</option>
+          <option value="">{tr("Все теги")}</option>
           {tagOptions.map((t) => (
             <option key={t} value={t}>
               #{t}
@@ -188,14 +189,13 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
           ))}
         </select>
         <span style={{ color: MUTED, fontSize: '12px', whiteSpace: 'nowrap' }}>
-          {totalPages} стр. · {totalEdges} связей
-        </span>
+          {totalPages} {tr("стр. ·")} {totalEdges} {tr("связей")} </span>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            aria-label="Закрыть граф"
-            title="Закрыть"
+            aria-label={tr("Закрыть граф")}
+            title={tr("Закрыть")}
             style={{
               marginLeft: 'auto',
               padding: '4px 10px',
@@ -224,12 +224,11 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
             padding: '24px',
           }}
         >
-          Ничего не найдено
-        </div>
+          {tr("Ничего не найдено")} </div>
       ) : (
         <svg
           role="img"
-          aria-label="Граф знаний"
+          aria-label={tr("Граф знаний")}
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           preserveAspectRatio="xMidYMid meet"
           style={{
@@ -271,14 +270,14 @@ export function GraphView({ pages, currentId, onOpen, onClose }: GraphViewProps)
               const isCurrent = node.id === currentNodeId;
               const isTagNode = node.kind === 'tag';
               const r = nodeRadius(node, isCurrent);
-              const label = isTagNode ? node.title : truncateTitle(node.title || 'Без названия');
+              const label = isTagNode ? node.title : truncateTitle(node.title || tr("Без названия"));
               const clickable = !isTagNode && Boolean(node.page);
               return (
                 <g
                   key={node.id}
                   role={clickable ? 'button' : undefined}
                   tabIndex={clickable ? 0 : undefined}
-                  aria-label={clickable ? `Открыть страницу ${node.title}` : node.title}
+                  aria-label={clickable ? tr("Открыть страницу {0}", node.title) : node.title}
                   onClick={clickable ? () => openNode(node) : undefined}
                   onKeyDown={
                     clickable ? (e) => handleNodeKeyDown(e, node) : undefined

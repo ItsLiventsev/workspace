@@ -44,7 +44,7 @@ import {
 import { Icon, type IconName } from './Icon';
 import { PluginsManager } from './PluginsManager';
 import { StorageSettings } from './StorageSettings';
-import { createI18n, SUPPORTED_LOCALES } from '../core/i18n';
+import { createI18n, SUPPORTED_LOCALES, tr } from '../core/i18n';
 import type { FileChangeEvent } from '../core/watcher';
 import { prefersReducedMotion, tabAria, tablistAria } from '../core/a11y';
 import { useModal } from './Modal';
@@ -61,33 +61,33 @@ type SectionId =
   | 'about';
 
 const SECTIONS: { id: SectionId; label: string; icon: IconName }[] = [
-  { id: 'general', label: 'Основные', icon: 'sliders' },
-  { id: 'storage', label: 'Хранилище', icon: 'file' },
-  { id: 'sync', label: 'Синхронизация', icon: 'cloud' },
-  { id: 'appearance', label: 'Внешний вид', icon: 'palette' },
-  { id: 'ai', label: 'ИИ-помощник', icon: 'sparkles' },
-  { id: 'plugins', label: 'Плагины', icon: 'puzzle' },
-  { id: 'privacy', label: 'Приватность', icon: 'eye' },
-  { id: 'updates', label: 'Обновления', icon: 'download' },
-  { id: 'about', label: 'О программе и право', icon: 'file' },
+  { id: 'general', label: tr("Основные"), icon: 'sliders' },
+  { id: 'storage', label: tr("Хранилище"), icon: 'file' },
+  { id: 'sync', label: tr("Синхронизация"), icon: 'cloud' },
+  { id: 'appearance', label: tr("Внешний вид"), icon: 'palette' },
+  { id: 'ai', label: tr("ИИ-помощник"), icon: 'sparkles' },
+  { id: 'plugins', label: tr("Плагины"), icon: 'puzzle' },
+  { id: 'privacy', label: tr("Приватность"), icon: 'eye' },
+  { id: 'updates', label: tr("Обновления"), icon: 'download' },
+  { id: 'about', label: tr("О программе и право"), icon: 'file' },
 ];
 
 function updateStatusLabel(r: CheckResult): string {
   switch (r.status) {
     case 'available':
-      return `Доступна версия ${r.latest?.version ?? ''}`;
+      return tr("Доступна версия {0}", r.latest?.version ?? '');
     case 'up-to-date':
-      return 'Установлена последняя версия';
+      return tr("Установлена последняя версия");
     case 'skipped':
-      return r.message ?? 'Версия пропущена';
+      return r.message ?? tr("Версия пропущена");
     case 'no-releases':
-      return r.message ?? 'Релизов пока нет';
+      return r.message ?? tr("Релизов пока нет");
     case 'rate-limit':
-      return r.message ?? 'Превышен лимит запросов к GitHub';
+      return r.message ?? tr("Превышен лимит запросов к GitHub");
     case 'unsupported':
-      return r.message ?? 'Проверка недоступна';
+      return r.message ?? tr("Проверка недоступна");
     default:
-      return r.message ?? 'Не удалось проверить обновления';
+      return r.message ?? tr("Не удалось проверить обновления");
   }
 }
 
@@ -251,7 +251,7 @@ export function SettingsDialog({
         status: 'unsupported',
         currentVersion: appVersion,
         checkedAt: Date.now(),
-        message: 'Проверка обновлений доступна в настольной версии (Electron).',
+        message: tr("Проверка обновлений доступна в настольной версии (Electron)."),
       });
       return;
     }
@@ -310,27 +310,27 @@ export function SettingsDialog({
 
   const runCheck = async () => {
     if (!draft.webdavUrl.trim()) {
-      setCheck('Укажите адрес WebDAV');
+      setCheck(tr("Укажите адрес WebDAV"));
       return;
     }
-    setCheck('Проверяю…');
+    setCheck(tr("Проверяю…"));
     const r = await webdavCheck(draft.webdavUrl.trim(), draft.webdavUser, draft.webdavPass);
-    setCheck(r.ok ? `Подключение работает (${r.status})` : `Не удалось подключиться (${r.status || 'сеть'})`);
+    setCheck(r.ok ? tr("Подключение работает ({0})", r.status) : tr("Не удалось подключиться ({0})", r.status || 'сеть'));
   };
 
   const runSync = async () => {
     if (!onSync) return;
     if (!draft.webdavUrl.trim()) {
-      setSyncMsg('Укажите адрес WebDAV');
+      setSyncMsg(tr("Укажите адрес WebDAV"));
       return;
     }
     setSyncing(true);
-    setSyncMsg('Синхронизирую…');
+    setSyncMsg(tr("Синхронизирую…"));
     try {
       const msg = await onSync(draft);
       setSyncMsg(msg);
     } catch (e) {
-      setSyncMsg(`Ошибка синхронизации: ${e instanceof Error ? e.message : String(e)}`);
+      setSyncMsg(tr("Ошибка синхронизации: {0}", e instanceof Error ? e.message : String(e)));
     } finally {
       setSyncing(false);
     }
@@ -338,16 +338,16 @@ export function SettingsDialog({
 
   const runAiCheck = async () => {
     setAiChecking(true);
-    setAiCheck('Проверяю…');
+    setAiCheck(tr("Проверяю…"));
     try {
       const r = await testAiConnection(draft.ai);
       setAiCheck(
         r.ok
-          ? `Ответ получен: ${(r.content || 'ок').slice(0, 60)}`
-          : `Ошибка: ${r.error || 'нет ответа'}`,
+          ? tr("Ответ получен: {0}", (r.content || 'ок').slice(0, 60))
+          : tr("Ошибка: {0}", r.error || 'нет ответа'),
       );
     } catch (e) {
-      setAiCheck(`Ошибка: ${e instanceof Error ? e.message : String(e)}`);
+      setAiCheck(tr("Ошибка: {0}", e instanceof Error ? e.message : String(e)));
     } finally {
       setAiChecking(false);
     }
@@ -397,15 +397,15 @@ export function SettingsDialog({
             <input
               class="settings-search__input"
               type="search"
-              placeholder="Поиск по настройкам…"
-              aria-label="Поиск по настройкам"
+              placeholder={tr("Поиск по настройкам…")}
+              aria-label={tr("Поиск по настройкам")}
               value={search}
               onInput={(e) => setSearch(e.currentTarget.value)}
             />
             {search.trim() !== '' && (
-              <ul class="settings-search__list" role="listbox" aria-label="Найденные настройки">
+              <ul class="settings-search__list" role="listbox" aria-label={tr("Найденные настройки")}>
                 {searchResults.length === 0 && (
-                  <li class="settings-search__empty">Ничего не найдено</li>
+                  <li class="settings-search__empty">{tr("Ничего не найдено")}</li>
                 )}
                 {searchResults.map((it) => (
                   <li key={`${it.section}:${it.label}`}>
@@ -430,7 +430,7 @@ export function SettingsDialog({
           </div>
           <nav
             class="settings-nav"
-            {...(tablistAria({ label: 'Разделы настроек', orientation: 'vertical' }) as unknown as Record<string, unknown>)}
+            {...(tablistAria({ label: tr("Разделы настроек"), orientation: 'vertical' }) as unknown as Record<string, unknown>)}
           >
             {SECTIONS.map((s) => (
               <button
@@ -453,8 +453,8 @@ export function SettingsDialog({
             <button
               type="button"
               class="settings-modal__close"
-              aria-label="Закрыть настройки"
-              title="Закрыть"
+              aria-label={tr("Закрыть настройки")}
+              title={tr("Закрыть")}
               onClick={onClose}
             >
               ×
@@ -482,9 +482,7 @@ export function SettingsDialog({
                 </select>
               </label>
               <p class="search__hint">
-                Язык применяется к основным подписям интерфейса, настройкам и новым инструментам;
-                часть старых экранов может оставаться на русском.
-              </p>
+                {tr("Язык применяется к основным подписям интерфейса, настройкам и новым инструментам; часть старых экранов может оставаться на русском.")} </p>
             </div>
             <div class="settings__group">
               <div class="settings__label">{i18n.t('settings.accessibility')}</div>
@@ -497,9 +495,7 @@ export function SettingsDialog({
                 {i18n.t('settings.reduceMotion')}
               </label>
               <p class="search__hint">
-                Отключает плавные переходы и анимации; системная настройка «уменьшить движение»
-                учитывается по умолчанию.
-              </p>
+                {tr("Отключает плавные переходы и анимации; системная настройка «уменьшить движение» учитывается по умолчанию.")} </p>
             </div>
           </>
         )}
@@ -509,7 +505,7 @@ export function SettingsDialog({
         {tab === 'sync' && (
         <>
         <div class="settings__group">
-          <div class="settings__label">Синхронизация</div>
+          <div class="settings__label">{tr("Синхронизация")}</div>
           <label class="settings__radio">
             <input
               type="radio"
@@ -520,8 +516,7 @@ export function SettingsDialog({
                 setCheck(null);
               }}
             />
-            Папка (Яндекс.Диск / Google Диск)
-          </label>
+            {tr("Папка (Яндекс.Диск / Google Диск)")} </label>
           <label class="settings__radio">
             <input
               type="radio"
@@ -535,15 +530,13 @@ export function SettingsDialog({
             WebDAV
           </label>
           <p class="search__hint">
-            Папка — стор .md-файлов, которую синхронизирует клиент диска. WebDAV — прямая запись на сервер
-            (Яндекс.Диск WebDAV, rclone serve webdav и т.п.).
-          </p>
+            {tr("Папка — стор .md-файлов, которую синхронизирует клиент диска. WebDAV — прямая запись на сервер (Яндекс.Диск WebDAV, rclone serve webdav и т.п.).")} </p>
         </div>
 
         {isDav && (
           <div class="settings__group">
             <label class="settings__field">
-              <span>Адрес WebDAV</span>
+              <span>{tr("Адрес WebDAV")}</span>
               <input
                 type="url"
                 placeholder="https://dav.example.com/itsnotes"
@@ -552,35 +545,33 @@ export function SettingsDialog({
               />
             </label>
             <label class="settings__field">
-              <span>Логин</span>
+              <span>{tr("Логин")}</span>
               <input
                 type="text"
-                placeholder="логин"
+                placeholder={tr("логин")}
                 value={draft.webdavUser}
                 onInput={(e) => setDraft({ ...draft, webdavUser: e.currentTarget.value })}
               />
             </label>
             <label class="settings__field">
-              <span>Пароль</span>
+              <span>{tr("Пароль")}</span>
               <input
                 type="password"
-                placeholder="пароль"
+                placeholder={tr("пароль")}
                 value={draft.webdavPass}
                 onInput={(e) => setDraft({ ...draft, webdavPass: e.currentTarget.value })}
               />
             </label>
             <p class="search__hint">
               {secureSecrets
-                ? 'Пароль хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage.'
-                : 'В веб-версии пароль действует только до перезагрузки страницы (в памяти) и не записывается в localStorage.'}
+                ? tr("Пароль хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage.")
+                : tr("В веб-версии пароль действует только до перезагрузки страницы (в памяти) и не записывается в localStorage.")}
             </p>
             <div class="settings__row">
               <button type="button" class="sketch__btn" onClick={() => void runCheck()}>
-                Проверить подключение
-              </button>
+                {tr("Проверить подключение")} </button>
               <button type="button" class="sketch__btn" disabled={syncing} onClick={() => void runSync()}>
-                Синхронизировать сейчас
-              </button>
+                {tr("Синхронизировать сейчас")} </button>
               {check && <span class="settings__check">{check}</span>}
             </div>
             {syncMsg && <span class="settings__check">{syncMsg}</span>}
@@ -593,8 +584,7 @@ export function SettingsDialog({
                   setDraft((d) => ({ ...d, autoSync: on }));
                 }}
               />
-              Автосинхронизация раз в 5 минут, пока приложение открыто
-            </label>
+              {tr("Автосинхронизация раз в 5 минут, пока приложение открыто")} </label>
           </div>
         )}
         </>
@@ -602,10 +592,10 @@ export function SettingsDialog({
 
         {tab === 'appearance' && (
         <div class="settings__group">
-          <div class="settings__label">Внешний вид</div>
+          <div class="settings__label">{tr("Внешний вид")}</div>
           <div class="settings__field">
-            <span>Акцентная палитра</span>
-            <div class="appearance__accents" role="group" aria-label="Акцентная палитра">
+            <span>{tr("Акцентная палитра")}</span>
+            <div class="appearance__accents" role="group" aria-label={tr("Акцентная палитра")}>
               {ACCENTS.map((a) => (
                 <button
                   type="button"
@@ -622,7 +612,7 @@ export function SettingsDialog({
             </div>
           </div>
           <label class="settings__field">
-            <span>Шрифт текста</span>
+            <span>{tr("Шрифт текста")}</span>
             <select
               value={draft.appearance.font}
               onChange={(e) => patchAppearance({ font: e.currentTarget.value })}
@@ -635,7 +625,7 @@ export function SettingsDialog({
             </select>
           </label>
           <label class="settings__field">
-            <span>Размер текста: {draft.appearance.fontSize} px</span>
+            <span>{tr("Размер текста:")} {draft.appearance.fontSize} px</span>
             <input
               type="range"
               min={FONT_SIZE_MIN}
@@ -649,18 +639,18 @@ export function SettingsDialog({
             />
           </label>
           <label class="settings__field">
-            <span>Плотность интерфейса</span>
+            <span>{tr("Плотность интерфейса")}</span>
             <select
               value={draft.appearance.density}
               onChange={(e) => patchAppearance({ density: e.currentTarget.value as Density })}
             >
-              <option value="compact">Компактная</option>
-              <option value="normal">Обычная</option>
-              <option value="comfortable">Просторная</option>
+              <option value="compact">{tr("Компактная")}</option>
+              <option value="normal">{tr("Обычная")}</option>
+              <option value="comfortable">{tr("Просторная")}</option>
             </select>
           </label>
           <label class="settings__field">
-            <span>Скругление углов: {draft.appearance.radius} px</span>
+            <span>{tr("Скругление углов:")} {draft.appearance.radius} px</span>
             <input
               type="range"
               min={RADIUS_MIN}
@@ -678,29 +668,28 @@ export function SettingsDialog({
 
         {tab === 'ai' && (
         <div class="settings__group">
-          <div class="settings__label">ИИ-помощник</div>
+          <div class="settings__label">{tr("ИИ-помощник")}</div>
           <label class="settings__radio">
             <input
               type="checkbox"
               checked={draft.ai.enabled}
               onChange={(e) => patchAi({ enabled: e.currentTarget.checked })}
             />
-            Включить ИИ (действия в редакторе)
-          </label>
+            {tr("Включить ИИ (действия в редакторе)")} </label>
           <label class="settings__field">
-            <span>Провайдер</span>
+            <span>{tr("Провайдер")}</span>
             <select
               value={draft.ai.provider}
               onChange={(e) => changeProvider(e.currentTarget.value as AiProvider)}
             >
               <option value="openai">OpenAI</option>
               <option value="openrouter">OpenRouter</option>
-              <option value="ollama">Ollama (локально)</option>
-              <option value="custom">Свой OpenAI-совместимый</option>
+              <option value="ollama">{tr("Ollama (локально)")}</option>
+              <option value="custom">{tr("Свой OpenAI-совместимый")}</option>
             </select>
           </label>
           <label class="settings__field">
-            <span>Адрес API (base URL)</span>
+            <span>{tr("Адрес API (base URL)")}</span>
             <input
               type="url"
               placeholder="https://api.openai.com/v1"
@@ -709,7 +698,7 @@ export function SettingsDialog({
             />
           </label>
           <label class="settings__field">
-            <span>Модель</span>
+            <span>{tr("Модель")}</span>
             <input
               type="text"
               placeholder="gpt-4o-mini"
@@ -718,16 +707,16 @@ export function SettingsDialog({
             />
           </label>
           <label class="settings__field">
-            <span>API-ключ</span>
+            <span>{tr("API-ключ")}</span>
             <input
               type="password"
-              placeholder={draft.ai.provider === 'ollama' ? 'для Ollama не нужен' : 'ключ'}
+              placeholder={draft.ai.provider === 'ollama' ? tr("для Ollama не нужен") : tr("ключ")}
               value={draft.ai.apiKey}
               onInput={(e) => patchAi({ apiKey: e.currentTarget.value })}
             />
           </label>
           <label class="settings__field">
-            <span>Температура (0–2)</span>
+            <span>{tr("Температура (0–2)")}</span>
             <input
               type="number"
               min="0"
@@ -742,16 +731,15 @@ export function SettingsDialog({
           </label>
           <div class="settings__row">
             <button type="button" class="sketch__btn" disabled={aiChecking} onClick={() => void runAiCheck()}>
-              Проверить ИИ
-            </button>
+              {tr("Проверить ИИ")} </button>
             {aiCheck && <span class="settings__check">{aiCheck}</span>}
           </div>
           <p class="search__hint">
             {secureSecrets
-              ? 'Ключ хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage. '
-              : 'В веб-версии ключ действует только до перезагрузки страницы (в памяти) и не записывается в localStorage. '}
-            Ключ отправляется напрямую на указанный адрес. Для локальной Ollama ключ не нужен.{' '}
-            {isAiConfigured(draft.ai) ? '' : 'Сейчас ИИ не настроен — действия в редакторе будут недоступны.'}
+              ? tr("Ключ хранится в защищённом хранилище ОС (safeStorage) и не записывается в localStorage. ")
+              : tr("В веб-версии ключ действует только до перезагрузки страницы (в памяти) и не записывается в localStorage. ")}
+            {tr("Ключ отправляется напрямую на указанный адрес. Для локальной Ollama ключ не нужен.")}{' '}
+            {isAiConfigured(draft.ai) ? '' : tr("Сейчас ИИ не настроен — действия в редакторе будут недоступны.")}
           </p>
         </div>
         )}
@@ -759,9 +747,9 @@ export function SettingsDialog({
         {tab === 'plugins' && (
         <>
         <div class="settings__group">
-          <div class="settings__label">Плагины</div>
+          <div class="settings__label">{tr("Плагины")}</div>
           {(!plugins || plugins.length === 0) && (
-            <p class="search__hint">Плагины не зарегистрированы.</p>
+            <p class="search__hint">{tr("Плагины не зарегистрированы.")}</p>
           )}
           {plugins?.map((p) => (
             <label class="plugin-item" key={p.manifest.id}>
@@ -778,7 +766,7 @@ export function SettingsDialog({
             </label>
           ))}
           <p class="search__hint">
-            Открытый API плагинов доступен в консоли как <code>window.itsnotesPlugins</code>:{' '}
+            {tr("Открытый API плагинов доступен в консоли как")} <code>window.itsnotesPlugins</code>:{' '}
             <code>register</code>, <code>commands</code>, <code>slashItems</code>, <code>themes</code>,{' '}
             <code>blockTypes</code>.
           </p>
@@ -798,31 +786,29 @@ export function SettingsDialog({
 
         {tab === 'privacy' && (
         <div class="settings__group">
-          <div class="settings__label">Приватность и блокировка</div>
+          <div class="settings__label">{tr("Приватность и блокировка")}</div>
           {privacyPanel ? (
             privacyPanel
           ) : (
-            <p class="search__hint">Настройки приватности недоступны.</p>
+            <p class="search__hint">{tr("Настройки приватности недоступны.")}</p>
           )}
         </div>
         )}
 
         {tab === 'updates' && (
         <div class="settings__group">
-          <div class="settings__label">Обновления</div>
+          <div class="settings__label">{tr("Обновления")}</div>
           <p class="search__hint">
-            Текущая версия: <strong>{appVersion}</strong>. Проверка только сообщает о новой версии и даёт
-            ссылку на релиз — автоматическая установка не выполняется.
-          </p>
+            {tr("Текущая версия:")} <strong>{appVersion}</strong>{tr(". Проверка только сообщает о новой версии и даёт ссылку на релиз — автоматическая установка не выполняется.")} </p>
           <label class="settings__field">
-            <span>Канал обновлений</span>
+            <span>{tr("Канал обновлений")}</span>
             <select
               value={draft.general.updateChannel}
               onChange={(e) => patchGeneral({ updateChannel: e.currentTarget.value as UpdateChannel })}
             >
               {UPDATE_CHANNELS.map((ch) => (
                 <option key={ch} value={ch}>
-                  {ch === 'stable' ? 'Стабильный' : ch === 'beta' ? 'Бета' : 'Ночной'}
+                  {ch === 'stable' ? tr("Стабильный") : ch === 'beta' ? tr("Бета") : tr("Ночной")}
                 </option>
               ))}
             </select>
@@ -833,8 +819,7 @@ export function SettingsDialog({
               checked={draft.general.autoCheckUpdates}
               onChange={(e) => patchGeneral({ autoCheckUpdates: e.currentTarget.checked })}
             />
-            Проверять обновления при запуске (раз в сутки)
-          </label>
+            {tr("Проверять обновления при запуске (раз в сутки)")} </label>
           <div class="settings__row">
             <button
               type="button"
@@ -842,18 +827,17 @@ export function SettingsDialog({
               disabled={updateChecking || !updatesAvailable}
               onClick={() => void runUpdateCheck()}
             >
-              {updateChecking ? 'Проверяю…' : 'Проверить обновления'}
+              {updateChecking ? tr("Проверяю…") : tr("Проверить обновления")}
             </button>
             {updateState && <span class="settings__check">{updateStatusLabel(updateState)}</span>}
           </div>
           {!updatesAvailable && (
             <p class="search__hint">
-              Проверка обновлений доступна в настольной версии (Electron). В браузере она отключена.
-            </p>
+              {tr("Проверка обновлений доступна в настольной версии (Electron). В браузере она отключена.")} </p>
           )}
           {updateState && updateState.status === 'available' && updateState.latest && (
             <div class="settings__group">
-              <div class="settings__label">Доступна версия {updateState.latest.version}</div>
+              <div class="settings__label">{tr("Доступна версия")} {updateState.latest.version}</div>
               {updateState.latest.title && <p class="search__hint">{updateState.latest.title}</p>}
               {updateState.latest.notes && (
                 <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
@@ -867,8 +851,7 @@ export function SettingsDialog({
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Открыть релиз на GitHub
-                </a>
+                  {tr("Открыть релиз на GitHub")} </a>
                 <button
                   type="button"
                   class="sketch__btn"
@@ -878,26 +861,24 @@ export function SettingsDialog({
                     setUpdateState({
                       ...updateState,
                       status: 'skipped',
-                      message: `Версия ${skipped} пропущена.`,
+                      message: tr("Версия {0} пропущена.", skipped),
                     });
                   }}
                 >
-                  Пропустить версию
-                </button>
+                  {tr("Пропустить версию")} </button>
               </div>
             </div>
           )}
           {updateState && updateState.status !== 'available' && updateState.latest && (
             <p class="search__hint">
-              Последний релиз: {updateState.latest.version} ·{' '}
+              {tr("Последний релиз:")} {updateState.latest.version} ·{' '}
               <a href={updateState.latest.htmlUrl} target="_blank" rel="noopener noreferrer">
-                на GitHub
-              </a>
+                {tr("на GitHub")} </a>
             </p>
           )}
           {draft.general.lastUpdateCheckAt > 0 && (
             <p class="search__hint">
-              Последняя проверка: {new Date(draft.general.lastUpdateCheckAt).toLocaleString('ru-RU')}
+              {tr("Последняя проверка:")} {new Date(draft.general.lastUpdateCheckAt).toLocaleString('ru-RU')}
             </p>
           )}
         </div>
@@ -906,12 +887,12 @@ export function SettingsDialog({
         {tab === 'about' && (
         <>
           <div class="settings__group">
-            <div class="settings__label">О программе</div>
+            <div class="settings__label">{tr("О программе")}</div>
             <p class="search__hint">
-              <strong>{aboutInfo(appVersion).name}</strong> — версия {aboutInfo(appVersion).version}
+              <strong>{aboutInfo(appVersion).name}</strong> {tr("— версия")} {aboutInfo(appVersion).version}
             </p>
             <p class="search__hint">
-              Среда: {typeof navigator !== 'undefined' ? navigator.userAgent : 'неизвестно'}
+              {tr("Среда:")} {typeof navigator !== 'undefined' ? navigator.userAgent : tr("неизвестно")}
             </p>
             {desktopApi()?.openUserData && (
               <div class="settings__row">
@@ -920,13 +901,12 @@ export function SettingsDialog({
                   class="sketch__btn"
                   onClick={() => void desktopApi()?.openUserData?.()}
                 >
-                  Открыть папку данных
-                </button>
+                  {tr("Открыть папку данных")} </button>
               </div>
             )}
           </div>
           <div class="settings__group">
-            <div class="settings__label">Диагностика</div>
+            <div class="settings__label">{tr("Диагностика")}</div>
             <div class="settings__row">
               <button
                 type="button"
@@ -934,7 +914,7 @@ export function SettingsDialog({
                 disabled={diagChecking}
                 onClick={() => void runDiagnosticsCheck()}
               >
-                {diagChecking ? 'Проверяю…' : 'Проверить окружение'}
+                {diagChecking ? tr("Проверяю…") : tr("Проверить окружение")}
               </button>
               {diagnostics && (
                 <button
@@ -948,33 +928,30 @@ export function SettingsDialog({
                     }
                   }}
                 >
-                  Скопировать сведения
-                </button>
+                  {tr("Скопировать сведения")} </button>
               )}
             </div>
             {!diagnostics && (
               <p class="search__hint">
-                Проверяет localStorage, хранение секретов, синхронизацию, ИИ и папку-vault. Значения
-                секретов в отчёт не попадают.
-              </p>
+                {tr("Проверяет localStorage, хранение секретов, синхронизацию, ИИ и папку-vault. Значения секретов в отчёт не попадают.")} </p>
             )}
             {diagnostics?.map((d) => (
               <p class="search__hint" key={d.id} data-status={d.status}>
                 <strong>
-                  {d.status === 'ok' ? '[OK]' : d.status === 'warn' ? '[ВНИМАНИЕ]' : '[ОШИБКА]'}
+                  {d.status === 'ok' ? '[OK]' : d.status === 'warn' ? tr("[ВНИМАНИЕ]") : tr("[ОШИБКА]")}
                 </strong>{' '}
                 {d.label}: {d.detail}
               </p>
             ))}
           </div>
           <div class="settings__group">
-            <div class="settings__label">Лицензия · {aboutInfo(appVersion).license}</div>
+            <div class="settings__label">{tr("Лицензия ·")} {aboutInfo(appVersion).license}</div>
             <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
               {aboutInfo(appVersion).licenseText}
             </p>
           </div>
           <div class="settings__group">
-            <div class="settings__label">Сторонние компоненты</div>
+            <div class="settings__label">{tr("Сторонние компоненты")}</div>
             {aboutInfo(appVersion).components.map((c) => (
               <p class="search__hint" key={c.name}>
                 <strong>{c.name}</strong> — {c.license} ({c.purpose})
@@ -982,7 +959,7 @@ export function SettingsDialog({
             ))}
           </div>
           <div class="settings__group">
-            <div class="settings__label">Политика конфиденциальности</div>
+            <div class="settings__label">{tr("Политика конфиденциальности")}</div>
             {aboutInfo(appVersion).privacy.map((line, i) => (
               <p class="search__hint" key={i}>
                 {line}
@@ -1002,11 +979,9 @@ export function SettingsDialog({
                 onClose();
               }}
             >
-              Сохранить
-            </button>
+              {tr("Сохранить")} </button>
             <button type="button" class="btn" onClick={onClose}>
-              Отмена
-            </button>
+              {tr("Отмена")} </button>
           </div>
         </div>
       </div>

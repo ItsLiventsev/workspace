@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page, PageComment } from '../core/types';
 import {
@@ -58,11 +59,11 @@ export interface DockProps {
 }
 
 const TABS: { id: DockTab; label: string; icon: IconName; hint: string }[] = [
-  { id: 'comments', label: 'Комментарии', icon: 'comment', hint: 'Комментарии к фрагментам текста' },
-  { id: 'outline', label: 'Оглавление', icon: 'list', hint: 'Оглавление страницы' },
-  { id: 'links', label: 'Связи', icon: 'link', hint: 'Ссылки, обратные ссылки и теги' },
-  { id: 'props', label: 'Свойства', icon: 'sliders', hint: 'Свойства страницы из frontmatter' },
-  { id: 'ai', label: 'ИИ', icon: 'sparkles', hint: 'ИИ-помощник' },
+  { id: 'comments', label: tr("Комментарии"), icon: 'comment', hint: tr("Комментарии к фрагментам текста") },
+  { id: 'outline', label: tr("Оглавление"), icon: 'list', hint: tr("Оглавление страницы") },
+  { id: 'links', label: tr("Связи"), icon: 'link', hint: tr("Ссылки, обратные ссылки и теги") },
+  { id: 'props', label: tr("Свойства"), icon: 'sliders', hint: tr("Свойства страницы из frontmatter") },
+  { id: 'ai', label: tr("ИИ"), icon: 'sparkles', hint: tr("ИИ-помощник") },
 ];
 
 /** Редактор дополнительных свойств страницы (ключ → значение из frontmatter .md) с типами. */
@@ -114,7 +115,7 @@ function PropsEditor({
 
   const renderEditor = (k: string, v: string, type: PropType, idx: number) => {
     const listId = `props-opt-${page.id}-${idx}`;
-    const aria = `Значение свойства ${k}`;
+    const aria = tr("Значение свойства {0}", k);
     switch (type) {
       case 'checkbox': {
         const on = v === 'true';
@@ -126,7 +127,7 @@ function PropsEditor({
               aria-label={aria}
               onChange={(e) => setProp(k, e.currentTarget.checked ? 'true' : 'false')}
             />
-            <span>{on ? 'да' : 'нет'}</span>
+            <span>{on ? tr("да") : tr("нет")}</span>
           </label>
         );
       }
@@ -168,8 +169,8 @@ function PropsEditor({
                 href={v}
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Открыть ссылку"
-                aria-label={`Открыть ссылку ${k}`}
+                title={tr("Открыть ссылку")}
+                aria-label={tr("Открыть ссылку {0}", k)}
               >
                 ↗
               </a>
@@ -183,7 +184,7 @@ function PropsEditor({
             <input
               class="props__value"
               list={listId}
-              placeholder="Выберите или введите"
+              placeholder={tr("Выберите или введите")}
               value={v}
               aria-label={aria}
               onInput={(e) => setProp(k, e.currentTarget.value)}
@@ -216,8 +217,8 @@ function PropsEditor({
                 <button
                   type="button"
                   class="props__chip-del"
-                  title="Убрать значение"
-                  aria-label={`Убрать значение ${it}`}
+                  title={tr("Убрать значение")}
+                  aria-label={tr("Убрать значение {0}", it)}
                   onClick={() => setProp(k, toggleMulti(v, it))}
                 >
                   ×
@@ -227,9 +228,9 @@ function PropsEditor({
             <input
               class="props__multi-input"
               list={listId}
-              placeholder="+ значение"
+              placeholder={tr("+ значение")}
               value={draft}
-              aria-label={`Добавить значение свойства ${k}`}
+              aria-label={tr("Добавить значение свойства {0}", k)}
               onInput={(e) => setDrafts((d) => ({ ...d, [k]: e.currentTarget.value }))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
@@ -261,15 +262,12 @@ function PropsEditor({
   return (
     <div class="props">
       <div class="props__hint">
-        Свойства хранятся во frontmatter <code>.md</code>. Тип выбирается у свойства; подсказки
-        значений собираются со всех страниц.
-      </div>
+        {tr("Свойства хранятся во frontmatter")} <code>.md</code>{tr(". Тип выбирается у свойства; подсказки значений собираются со всех страниц.")} </div>
       {entries.length === 0 && (
         <div class="dock-empty">
-          <p>Свойств пока нет.</p>
+          <p>{tr("Свойств пока нет.")}</p>
           <p class="dock-empty__hint">
-            Добавьте, например, «Статус» или «Приоритет» — они попадут в frontmatter.
-          </p>
+            {tr("Добавьте, например, «Статус» или «Приоритет» — они попадут в frontmatter.")} </p>
         </div>
       )}
       <div class="props__list">
@@ -282,8 +280,8 @@ function PropsEditor({
               </span>
               <select
                 class="props__type"
-                title="Тип свойства"
-                aria-label={`Тип свойства ${k}`}
+                title={tr("Тип свойства")}
+                aria-label={tr("Тип свойства {0}", k)}
                 value={type}
                 onChange={(e) => setType(k, e.currentTarget.value as PropType)}
               >
@@ -297,8 +295,8 @@ function PropsEditor({
               <button
                 type="button"
                 class="props__del"
-                title="Удалить свойство"
-                aria-label={`Удалить свойство ${k}`}
+                title={tr("Удалить свойство")}
+                aria-label={tr("Удалить свойство {0}", k)}
                 onClick={() => removeProp(k)}
               >
                 ×
@@ -310,15 +308,15 @@ function PropsEditor({
       <div class="props__add">
         <input
           class="props__new-key"
-          placeholder="Название"
-          aria-label="Название свойства"
+          placeholder={tr("Название")}
+          aria-label={tr("Название свойства")}
           value={newKey}
           onInput={(e) => setNewKey(e.currentTarget.value)}
         />
         <select
           class="props__new-type"
-          title="Тип нового свойства"
-          aria-label="Тип нового свойства"
+          title={tr("Тип нового свойства")}
+          aria-label={tr("Тип нового свойства")}
           value={newType}
           onChange={(e) => setNewType(e.currentTarget.value as PropType)}
         >
@@ -331,9 +329,9 @@ function PropsEditor({
         <input
           class="props__new-val"
           placeholder={
-            newType === 'date' ? '2027-01-05' : newType === 'checkbox' ? 'true / false' : 'Значение'
+            newType === 'date' ? '2027-01-05' : newType === 'checkbox' ? 'true / false' : tr("Значение")
           }
-          aria-label="Значение нового свойства"
+          aria-label={tr("Значение нового свойства")}
           value={newValue}
           onInput={(e) => setNewValue(e.currentTarget.value)}
           onKeyDown={(e) => {
@@ -344,8 +342,7 @@ function PropsEditor({
           }}
         />
         <button type="button" class="props__add-btn" onClick={addProp} disabled={!newKey.trim()}>
-          Добавить
-        </button>
+          {tr("Добавить")} </button>
       </div>
     </div>
   );
@@ -411,10 +408,9 @@ function CommentCard({ comment, active, compact, lost, onSelect, onChange, page 
           {lost && (
             <span
               class="dock-comment__lost"
-              title="Цитата не найдена в тексте после правок — комментарий остался, но фрагмент изменился"
+              title={tr("Цитата не найдена в тексте после правок — комментарий остался, но фрагмент изменился")}
             >
-              цитата не найдена
-            </span>
+              {tr("цитата не найдена")} </span>
           )}
         </blockquote>
       ) : null}
@@ -426,49 +422,46 @@ function CommentCard({ comment, active, compact, lost, onSelect, onChange, page 
             <button
               type="button"
               class="dock-comment__btn"
-              title="Вернуть в работу"
+              title={tr("Вернуть в работу")}
               onClick={(e) => {
                 e.stopPropagation();
                 onChange(setCommentResolved(page, comment.id, false));
               }}
             >
-              Вернуть
-            </button>
+              {tr("Вернуть")} </button>
           ) : (
             <button
               type="button"
               class="dock-comment__btn"
-              title="Отметить решённым"
+              title={tr("Отметить решённым")}
               onClick={(e) => {
                 e.stopPropagation();
                 onChange(setCommentResolved(page, comment.id, true));
               }}
             >
-              Решить
-            </button>
+              {tr("Решить")} </button>
           )}
           <button
             type="button"
             class="dock-comment__btn"
-            title="Скопировать ссылку на комментарий"
+            title={tr("Скопировать ссылку на комментарий")}
             onClick={(e) => {
               e.stopPropagation();
               void copyLink();
             }}
           >
-            {copied ? 'Ссылка ✓' : 'Ссылка'}
+            {copied ? tr("Ссылка ✓") : tr("Ссылка")}
           </button>
           <button
             type="button"
             class="dock-comment__btn dock-comment__btn--danger"
-            title="Удалить комментарий"
+            title={tr("Удалить комментарий")}
             onClick={(e) => {
               e.stopPropagation();
               onChange(deleteComment(page, comment.id));
             }}
           >
-            Удалить
-          </button>
+            {tr("Удалить")} </button>
         </span>
       </div>
 
@@ -482,8 +475,8 @@ function CommentCard({ comment, active, compact, lost, onSelect, onChange, page 
                 <button
                   type="button"
                   class="dock-comment__reply-del"
-                  title="Удалить ответ"
-                  aria-label="Удалить ответ"
+                  title={tr("Удалить ответ")}
+                  aria-label={tr("Удалить ответ")}
                   onClick={(e) => {
                     e.stopPropagation();
                     onChange(deleteReply(page, comment.id, r.id));
@@ -500,7 +493,7 @@ function CommentCard({ comment, active, compact, lost, onSelect, onChange, page 
       {!compact && (
         <input
           class="dock-comment__reply-input"
-          placeholder="Ответить…"
+          placeholder={tr("Ответить…")}
           value={reply}
           onClick={(e) => e.stopPropagation()}
           onInput={(e) => setReply(e.currentTarget.value)}
@@ -604,9 +597,9 @@ export function Dock({
   const tags = pageAllTags(page);
 
   return (
-    <aside class="dock" aria-label="Правая панель">
+    <aside class="dock" aria-label={tr("Правая панель")}>
       <header class="dock__head">
-        <div class="dock__tabs" role="tablist" aria-label="Разделы правой панели">
+        <div class="dock__tabs" role="tablist" aria-label={tr("Разделы правой панели")}>
           {TABS.map((t) => (
             <button
               type="button"
@@ -628,8 +621,8 @@ export function Dock({
         <button
           type="button"
           class="dock__close"
-          title="Закрыть панель"
-          aria-label="Закрыть панель"
+          title={tr("Закрыть панель")}
+          aria-label={tr("Закрыть панель")}
           onClick={onClose}
         >
           ×
@@ -641,20 +634,18 @@ export function Dock({
           <div class="dock-panel dock-panel--comments">
             {open.length === 0 && done.length === 0 && (
               <div class="dock-empty">
-                <p>Комментариев пока нет.</p>
+                <p>{tr("Комментариев пока нет.")}</p>
                 <p class="dock-empty__hint">
-                  Выделите фрагмент текста в заметке и нажмите «Комментировать» — цитата и
-                  комментарий появятся здесь.
-                </p>
+                  {tr("Выделите фрагмент текста в заметке и нажмите «Комментировать» — цитата и комментарий появятся здесь.")} </p>
               </div>
             )}
             {(open.length > 0 || done.length > 0) && (
-              <div class="dock-filter" role="tablist" aria-label="Фильтр комментариев">
+              <div class="dock-filter" role="tablist" aria-label={tr("Фильтр комментариев")}>
                 {(
                   [
-                    ['all', `Все (${open.length + done.length})`],
-                    ['open', `Открытые (${open.length})`],
-                    ['resolved', `Решённые (${done.length})`],
+                    ['all', tr("Все ({0})", open.length + done.length)],
+                    ['open', tr("Открытые ({0})", open.length)],
+                    ['resolved', tr("Решённые ({0})", done.length)],
                   ] as [typeof filter, string][]
                 ).map(([id, label]) => (
                   <button
@@ -686,11 +677,11 @@ export function Dock({
               </div>
             )}
             {filter === 'open' && open.length === 0 && (
-              <p class="dock-empty__hint">Открытых комментариев нет — все решены.</p>
+              <p class="dock-empty__hint">{tr("Открытых комментариев нет — все решены.")}</p>
             )}
             {filter === 'all' && done.length > 0 && (
               <details class="dock-resolved" open>
-                <summary class="dock-resolved__summary">Решённые ({done.length})</summary>
+                <summary class="dock-resolved__summary">{tr("Решённые (")}{done.length})</summary>
                 <div class="dock-comments">
                   {done.map((c) => (
                     <CommentCard
@@ -724,7 +715,7 @@ export function Dock({
                   ))}
                 </div>
               ) : (
-                <p class="dock-empty__hint">Решённых комментариев нет.</p>
+                <p class="dock-empty__hint">{tr("Решённых комментариев нет.")}</p>
               ))}
           </div>
         )}
@@ -733,11 +724,9 @@ export function Dock({
           <div class="dock-panel dock-panel--outline">
             {headings.length === 0 ? (
               <div class="dock-empty">
-                <p>Заголовков пока нет.</p>
+                <p>{tr("Заголовков пока нет.")}</p>
                 <p class="dock-empty__hint">
-                  Добавьте заголовки <code>#</code>, <code>##</code>, <code>###</code> — здесь
-                  появится оглавление страницы.
-                </p>
+                  {tr("Добавьте заголовки")} <code>#</code>, <code>##</code>, <code>###</code> {tr("— здесь появится оглавление страницы.")} </p>
               </div>
             ) : (
               <ol class="dock-outline">
@@ -770,12 +759,10 @@ export function Dock({
         {tab === 'links' && (
           <div class="dock-panel dock-panel--links">
             <section class="dock-section">
-              <h4 class="dock-section__title">Ссылается на</h4>
+              <h4 class="dock-section__title">{tr("Ссылается на")}</h4>
               {outgoing.length === 0 ? (
                 <p class="dock-empty__hint">
-                  Ссылок нет. Наберите <code>@</code> или <code>[[</code> в тексте, чтобы связать
-                  со страницей, и <code>![[</code> — чтобы встроить её содержимое.
-                </p>
+                  {tr("Ссылок нет. Наберите")} <code>@</code> {tr("или")} <code>[[</code> {tr("в тексте, чтобы связать со страницей, и")} <code>![[</code> {tr("— чтобы встроить её содержимое.")} </p>
               ) : (
                 <ul class="dock-links">
                   {outgoing.map((l) => (
@@ -783,7 +770,7 @@ export function Dock({
                       <button
                         type="button"
                         class={l.page ? 'dock-link' : 'dock-link is-new'}
-                        title={l.page ? 'Открыть страницу' : 'Страницы ещё нет — создать'}
+                        title={l.page ? tr("Открыть страницу") : tr("Страницы ещё нет — создать")}
                         onClick={() => (l.page ? onOpenPage(l.page) : onWikiClick(l.title))}
                       >
                         {l.page?.icon ? (
@@ -792,7 +779,7 @@ export function Dock({
                           <Icon name="link" size={14} />
                         )}
                         <span>{l.page ? l.page.title : l.title}</span>
-                        {!l.page && <span class="dock-link__badge">создать</span>}
+                        {!l.page && <span class="dock-link__badge">{tr("создать")}</span>}
                       </button>
                     </li>
                   ))}
@@ -801,9 +788,9 @@ export function Dock({
             </section>
 
             <section class="dock-section">
-              <h4 class="dock-section__title">Упоминается в</h4>
+              <h4 class="dock-section__title">{tr("Упоминается в")}</h4>
               {backlinks.length === 0 ? (
-                <p class="dock-empty__hint">На эту страницу пока никто не ссылается.</p>
+                <p class="dock-empty__hint">{tr("На эту страницу пока никто не ссылается.")}</p>
               ) : (
                 <ul class="dock-links">
                   {backlinks.map((p) => (
@@ -814,7 +801,7 @@ export function Dock({
                         ) : (
                           <Icon name="file" size={14} />
                         )}
-                        <span>{p.title || 'Без названия'}</span>
+                        <span>{p.title || tr("Без названия")}</span>
                       </button>
                     </li>
                   ))}
@@ -823,11 +810,10 @@ export function Dock({
             </section>
 
             <section class="dock-section">
-              <h4 class="dock-section__title">Теги</h4>
+              <h4 class="dock-section__title">{tr("Теги")}</h4>
               {tags.length === 0 ? (
                 <p class="dock-empty__hint">
-                  Тегов нет. Добавьте тег к странице или напишите <code>#тег</code> в тексте.
-                </p>
+                  {tr("Тегов нет. Добавьте тег к странице или напишите")} <code>{tr("#тег")}</code> {tr("в тексте.")} </p>
               ) : (
                 <div class="dock-tags">
                   {tags.map((t) => (
@@ -835,7 +821,7 @@ export function Dock({
                       type="button"
                       key={t}
                       class={`dock-tag ${tagColorClass(t)}`}
-                      title="Найти все страницы с этим тегом"
+                      title={tr("Найти все страницы с этим тегом")}
                       onClick={() => onTagClick?.(t)}
                     >
                       #{t}

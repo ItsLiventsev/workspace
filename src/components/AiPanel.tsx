@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
 import { parseMarkdown } from '../core/md';
@@ -111,12 +112,12 @@ function pageText(page: Page): string {
 
 function pageContextText(page: Page, textOverride?: string): string {
   if (textOverride && textOverride.trim()) {
-    return `Текст выбранного блока:\n${textOverride.trim()}`;
+    return tr("Текст выбранного блока:\n{0}", textOverride.trim());
   }
   const blocks = (page.blocks ?? []).map(
     (b) => `- [${b.id}] (${b.type}): ${(b.text ?? '').replace(/\n/g, ' ')}`,
   );
-  return `Заголовок: ${page.title || 'Без названия'}\nБлоки страницы:\n${blocks.length ? blocks.join('\n') : '(блоков нет)'}`;
+  return tr("Заголовок: {0}\nБлоки страницы:\n{1}", page.title || 'Без названия', blocks.length ? blocks.join('\n') : '(блоков нет)');
 }
 
 function chatSystemPrompt(ai: AiSettings, mode: ChatMode, page: Page, textOverride?: string): string {
@@ -125,20 +126,20 @@ function chatSystemPrompt(ai: AiSettings, mode: ChatMode, page: Page, textOverri
   if (mode === 'review') {
     return (
       `${base}\n\n` +
-      'Режим Review: предложи точечные правки заметки по протоколу propose_edit. ' +
-      'Верни ТОЛЬКО JSON-массив правок, без пояснений вокруг:\n' +
-      '- замена фрагмента: {"blockId":"<id>","find":"точный фрагмент","replace":"новый текст"};\n' +
-      '- замена блока: {"type":"replace","blockId":"<id>","text":"новый текст"};\n' +
-      '- вставка после блока: {"type":"insert","blockId":"<id или end>","text":"текст"};\n' +
-      '- удаление блока: {"type":"delete","blockId":"<id>"}.\n' +
-      'Используй только id блоков из контекста; find должен точно встречаться в тексте блока; ' +
-      'replace — строка (пустая удаляет фрагмент).\n\n' +
+      tr("Режим Review: предложи точечные правки заметки по протоколу propose_edit. ") +
+      tr("Верни ТОЛЬКО JSON-массив правок, без пояснений вокруг:\n") +
+      tr("- замена фрагмента: {\"blockId\":\"<id>\",\"find\":\"точный фрагмент\",\"replace\":\"новый текст\"};\n") +
+      tr("- замена блока: {\"type\":\"replace\",\"blockId\":\"<id>\",\"text\":\"новый текст\"};\n") +
+      tr("- вставка после блока: {\"type\":\"insert\",\"blockId\":\"<id или end>\",\"text\":\"текст\"};\n") +
+      tr("- удаление блока: {\"type\":\"delete\",\"blockId\":\"<id>\"}.\n") +
+      tr("Используй только id блоков из контекста; find должен точно встречаться в тексте блока; ") +
+      tr("replace — строка (пустая удаляет фрагмент).\n\n") +
       ctx
     );
   }
   return (
     `${base}\n\n` +
-    `Контекст текущей заметки (используй для ответа, не пересказывай целиком):\n${ctx}`
+    tr("Контекст текущей заметки (используй для ответа, не пересказывай целиком):\n{0}", ctx)
   );
 }
 
@@ -352,12 +353,12 @@ export function AiPanel({
 
   const run = async (id: AiActionId) => {
     if (!configured) {
-      setError('ИИ не включён или не настроен — откройте настройки.');
+      setError(tr("ИИ не включён или не настроен — откройте настройки."));
       return;
     }
     const text = textOverride && textOverride.trim() ? textOverride.trim() : pageText(page);
     if (!text) {
-      setError('Страница пуста — нечего обрабатывать.');
+      setError(tr("Страница пуста — нечего обрабатывать."));
       return;
     }
     setActionId(id);
@@ -377,13 +378,13 @@ export function AiPanel({
       });
       if (res.ok) {
         if (mountedRef.current) setResult(res.content);
-      } else if (res.error === 'Запрос отменён' && res.content) {
+      } else if (res.error === tr("Запрос отменён") && res.content) {
         if (mountedRef.current) {
           setResult(res.content);
-          setError('Запрос отменён');
+          setError(tr("Запрос отменён"));
         }
       } else if (mountedRef.current) {
-        setError(res.error || 'Ошибка запроса');
+        setError(res.error || tr("Ошибка запроса"));
       }
     } catch (e) {
       if (mountedRef.current) setError(e instanceof Error ? e.message : String(e));
@@ -396,7 +397,7 @@ export function AiPanel({
   const applyActionResult = (applyMode: 'append' | 'replace') => {
     const parsed = parseMarkdown(result);
     if (!parsed.length) {
-      setError('Пустой ответ — нечего вставлять.');
+      setError(tr("Пустой ответ — нечего вставлять."));
       return;
     }
     const next: Page =
@@ -414,7 +415,7 @@ export function AiPanel({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      setError('Не удалось скопировать в буфер обмена.');
+      setError(tr("Не удалось скопировать в буфер обмена."));
     }
   };
 
@@ -448,7 +449,7 @@ export function AiPanel({
     const text = input.trim();
     if (!text || sending) return;
     if (!configured) {
-      setChatError('ИИ не включён или не настроен — откройте настройки.');
+      setChatError(tr("ИИ не включён или не настроен — откройте настройки."));
       return;
     }
     const pageId = page.id;
@@ -504,26 +505,26 @@ export function AiPanel({
               });
             }
           } else if (mountedRef.current) {
-            setChatError(parsed.errors[0] || 'Модель не предложила правок в формате Review.');
+            setChatError(parsed.errors[0] || tr("Модель не предложила правок в формате Review."));
           }
         }
       } else {
-        const errText = res.error === 'Запрос отменён' ? null : res.error || 'Ошибка запроса';
+        const errText = res.error === tr("Запрос отменён") ? null : res.error || tr("Ошибка запроса");
         if (streamed.trim()) {
           store.update(assistant.id, { text: streamed });
-        } else if (res.error === 'Запрос отменён') {
-          store.update(assistant.id, { role: 'system', text: 'Запрос отменён.' });
+        } else if (res.error === tr("Запрос отменён")) {
+          store.update(assistant.id, { role: 'system', text: tr("Запрос отменён.") });
         } else {
           store.update(assistant.id, {
             role: 'system',
-            text: `Ошибка: ${res.error || 'Ошибка запроса'}`,
+            text: tr("Ошибка: {0}", res.error || 'Ошибка запроса'),
           });
         }
         if (mountedRef.current) setChatError(errText);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      store.update(assistant.id, { role: 'system', text: `Ошибка: ${msg}` });
+      store.update(assistant.id, { role: 'system', text: tr("Ошибка: {0}", msg) });
       if (mountedRef.current) setChatError(msg);
     } finally {
       saveChatStore(pageId, store, chatStorageKey);
@@ -554,7 +555,7 @@ export function AiPanel({
     if (!cur) return;
     const res = acceptEdit(cur.page, cur.queue, editId);
     if (!res.applied) {
-      setReview({ ...cur, error: res.reason || 'Правка не применилась.' });
+      setReview({ ...cur, error: res.reason || tr("Правка не применилась.") });
       return;
     }
     let undoStack = cur.undoStack;
@@ -596,7 +597,7 @@ export function AiPanel({
       ? res.failed.map((f) => f.reason).join('; ')
       : res.applied > 0
         ? null
-        : cur.error || 'Ни одна правка не применилась.';
+        : cur.error || tr("Ни одна правка не применилась.");
     setReview({ ...cur, queue: res.queue, page: res.page, baseline, undoStack, error: failText });
   };
 
@@ -615,14 +616,14 @@ export function AiPanel({
     const cur = review;
     if (!cur) return;
     if (!cur.baseline) {
-      setReview({ ...cur, error: 'Нет применённых ИИ-правок для отмены.' });
+      setReview({ ...cur, error: tr("Нет применённых ИИ-правок для отмены.") });
       return;
     }
     const u = applyUndoOnStack(cur.undoStack, cur.page);
     if (!u.changed || !u.state) return;
     const restored = u.state;
     // Один undo на всю пачку принятых ИИ-правок.
-    const rec = createUndoRecord(restored, cur.page, 'ИИ-правка');
+    const rec = createUndoRecord(restored, cur.page, tr("ИИ-правка"));
     const target = applyUndoRecord(rec);
     const restoredQueue: ReviewQueue = {
       items: cur.queue.items.map((it) =>
@@ -645,24 +646,22 @@ export function AiPanel({
     <>
       <style>{PANEL_CSS}</style>
       <div class={embedded ? 'ai-panel__head' : 'history__head'}>
-        <strong>ИИ-помощник</strong>
+        <strong>{tr("ИИ-помощник")}</strong>
         {!embedded && (
           <button type="button" class="editor__link" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
         )}
       </div>
 
       {textOverride && textOverride.trim() ? (
-        <div class="ai-hint">Источник: выбранный блок.</div>
+        <div class="ai-hint">{tr("Источник: выбранный блок.")}</div>
       ) : null}
 
       {!configured && (
         <div class="ai-hint">
-          ИИ ещё не включён или не настроен.{' '}
+          {tr("ИИ ещё не включён или не настроен.")}{' '}
           <button type="button" class="editor__link" onClick={onOpenSettings}>
-            Открыть настройки
-          </button>
+            {tr("Открыть настройки")} </button>
         </div>
       )}
 
@@ -684,10 +683,9 @@ export function AiPanel({
 
       {busy && (
         <div class="ai-status">
-          Запрос к модели{activeLabel ? `: ${activeLabel}` : ''}…{' '}
+          {tr("Запрос к модели")}{activeLabel ? `: ${activeLabel}` : ''}…{' '}
           <button type="button" class="editor__link" onClick={stopAction}>
-            Остановить
-          </button>
+            {tr("Остановить")} </button>
         </div>
       )}
       {error && <div class="ai-error">{error}</div>}
@@ -702,13 +700,11 @@ export function AiPanel({
           />
           <div class="settings__row">
             <button type="button" class="btn btn--primary" onClick={() => applyActionResult('append')}>
-              Вставить в конец
-            </button>
+              {tr("Вставить в конец")} </button>
             <button type="button" class="btn" onClick={() => applyActionResult('replace')}>
-              Заменить страницу
-            </button>
+              {tr("Заменить страницу")} </button>
             <button type="button" class="btn" onClick={() => void copy()}>
-              {copied ? 'Скопировано' : 'Копировать'}
+              {copied ? tr("Скопировано") : tr("Копировать")}
             </button>
           </div>
         </>
@@ -716,14 +712,14 @@ export function AiPanel({
 
       <hr class="ai-chat__divider" />
 
-      <section class="ai-chat" aria-label="Чат с ИИ">
+      <section class="ai-chat" aria-label={tr("Чат с ИИ")}>
         <div class="ai-chat__head">
-          <span class="ai-chat__title">Чат с ИИ</span>
-          <div class="ai-chat__modes" role="group" aria-label="Режим ИИ">
+          <span class="ai-chat__title">{tr("Чат с ИИ")}</span>
+          <div class="ai-chat__modes" role="group" aria-label={tr("Режим ИИ")}>
             <button
               type="button"
               class={mode === 'write' ? 'ai-chat__mode is-active' : 'ai-chat__mode'}
-              title="Write: обычный ответ по заметке"
+              title={tr("Write: обычный ответ по заметке")}
               aria-pressed={mode === 'write'}
               onClick={() => setMode('write')}
             >
@@ -732,7 +728,7 @@ export function AiPanel({
             <button
               type="button"
               class={mode === 'review' ? 'ai-chat__mode is-active' : 'ai-chat__mode'}
-              title="Review: модель предложит правки с принятием по одной"
+              title={tr("Review: модель предложит правки с принятием по одной")}
               aria-pressed={mode === 'review'}
               onClick={() => setMode('review')}
             >
@@ -742,15 +738,14 @@ export function AiPanel({
         </div>
         <div class="ai-chat__hint">
           {mode === 'review'
-            ? 'Review: правки придут списком — примите по одной или все, с одним undo.'
-            : 'Write: задайте вопрос по заметке.'}
+            ? tr("Review: правки придут списком — примите по одной или все, с одним undo.")
+            : tr("Write: задайте вопрос по заметке.")}
         </div>
 
         <div class="ai-chat__scroll">
           {messages.length === 0 && (
             <div class="ai-chat__empty">
-              История чата пуста. Спросите что-нибудь о заметке или попросите её улучшить.
-            </div>
+              {tr("История чата пуста. Спросите что-нибудь о заметке или попросите её улучшить.")} </div>
           )}
           {messages.map((m) => (
             <div
@@ -766,7 +761,7 @@ export function AiPanel({
                   class="ai-chat__open-review"
                   onClick={() => openReviewFromMessage(m)}
                 >
-                  Разобрать правки ({m.pendingEdits.length})
+                  {tr("Разобрать правки (")}{m.pendingEdits.length})
                 </button>
               )}
             </div>
@@ -795,8 +790,8 @@ export function AiPanel({
           <textarea
             class="ai-chat__input"
             rows={2}
-            placeholder="Вопрос или указание для ИИ… (Enter — отправить, Shift+Enter — новая строка)"
-            aria-label="Сообщение для ИИ"
+            placeholder={tr("Вопрос или указание для ИИ… (Enter — отправить, Shift+Enter — новая строка)")}
+            aria-label={tr("Сообщение для ИИ")}
             spellcheck={false}
             value={input}
             disabled={sending}
@@ -810,8 +805,7 @@ export function AiPanel({
           />
           {sending ? (
             <button type="button" class="btn" onClick={stopChat}>
-              Остановить
-            </button>
+              {tr("Остановить")} </button>
           ) : (
             <button
               type="button"
@@ -819,8 +813,7 @@ export function AiPanel({
               disabled={!input.trim() || !configured}
               onClick={() => void send()}
             >
-              Отправить
-            </button>
+              {tr("Отправить")} </button>
           )}
         </div>
         <div class="ai-chat__tools">
@@ -830,8 +823,7 @@ export function AiPanel({
             disabled={sending || messages.length === 0}
             onClick={clearChat}
           >
-            Очистить историю
-          </button>
+            {tr("Очистить историю")} </button>
         </div>
       </section>
     </>

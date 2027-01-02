@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import { useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import { Icon } from './Icon';
@@ -24,7 +25,7 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open: true,
     onClose,
-    label: 'Иконка страницы',
+    label: tr("Иконка страницы"),
     lockScroll: false,
   });
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1000;
@@ -45,7 +46,7 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="icon-picker__section">
-          <div class="icon-picker__title">Эмодзи</div>
+          <div class="icon-picker__title">{tr("Эмодзи")}</div>
           <div class="icon-picker__grid icon-picker__grid--emoji">
             {PAGE_EMOJIS.map((em) => (
               <button
@@ -74,19 +75,18 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
           >
             <input
               class="icon-picker__custom-input"
-              placeholder="Свой эмодзи или символ…"
+              placeholder={tr("Свой эмодзи или символ…")}
               maxLength={8}
               value={custom}
               onInput={(e) => setCustom(e.currentTarget.value)}
             />
             <button type="submit" class="btn" disabled={!custom.trim()}>
-              ОК
-            </button>
+              {tr("ОК")} </button>
           </form>
         </div>
 
         <div class="icon-picker__section">
-          <div class="icon-picker__title">Иконки</div>
+          <div class="icon-picker__title">{tr("Иконки")}</div>
           <div class="icon-picker__grid">
             {PAGE_GLYPHS.map((g) => (
               <button
@@ -107,12 +107,12 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
         </div>
 
         <div class="icon-picker__section">
-          <div class="icon-picker__title">Цвет{glyph ? '' : ' (для иконок)'}</div>
+          <div class="icon-picker__title">{tr("Цвет")}{glyph ? '' : tr(" (для иконок)")}</div>
           <div class="icon-picker__colors">
             <button
               type="button"
               class={!color ? 'icon-picker__swatch icon-picker__swatch--none is-active' : 'icon-picker__swatch icon-picker__swatch--none'}
-              title="Без цвета"
+              title={tr("Без цвета")}
               onClick={() => {
                 onPick(icon, '');
                 onClose();
@@ -127,7 +127,7 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
                 class={color === c ? 'icon-picker__swatch is-active' : 'icon-picker__swatch'}
                 style={{ background: c }}
                 title={c}
-                aria-label={`Цвет ${c}`}
+                aria-label={tr("Цвет {0}", c)}
                 onClick={() => {
                   onPick(icon, c);
                   onClose();
@@ -146,8 +146,7 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
               onClose();
             }}
           >
-            Убрать иконку
-          </button>
+            {tr("Убрать иконку")} </button>
         )}
       </div>
     </>

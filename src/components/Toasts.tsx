@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Toast, ToastStore } from '../core/toasts';
@@ -46,7 +47,7 @@ export function Toasts({ store }: ToastsProps): JSX.Element | null {
             <button
               type="button"
               class="toast__close"
-              aria-label="Закрыть уведомление"
+              aria-label={tr("Закрыть уведомление")}
               onClick={() => store.dismiss(t.id)}
             >
               ×

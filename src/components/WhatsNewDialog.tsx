@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useModal } from './Modal';
 
@@ -13,7 +14,7 @@ export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialog
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Что нового',
+    label: tr("Что нового"),
   });
   if (!open) return null;
   return (
@@ -26,10 +27,9 @@ export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialog
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">
-          <strong>Что нового в {version}</strong>
+          <strong>{tr("Что нового в")} {version}</strong>
           <button type="button" class="editor__link" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
         </div>
         {notes && notes.trim() ? (
           <p class="search__hint" style={{ whiteSpace: 'pre-wrap' }}>
@@ -37,9 +37,7 @@ export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialog
           </p>
         ) : (
           <p class="search__hint">
-            Приложение обновлено до версии {version}. Список изменений и заметки к релизу — на странице
-            релизов GitHub.
-          </p>
+            {tr("Приложение обновлено до версии")} {version}{tr(". Список изменений и заметки к релизу — на странице релизов GitHub.")} </p>
         )}
         <p class="search__hint">
           <a
@@ -47,8 +45,7 @@ export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialog
             target="_blank"
             rel="noopener noreferrer"
           >
-            Открыть релизы на GitHub
-          </a>
+            {tr("Открыть релизы на GitHub")} </a>
         </p>
       </div>
     </div>

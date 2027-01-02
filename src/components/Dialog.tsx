@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
@@ -32,7 +33,7 @@ export interface DialogProps {
 
 const DEFAULT_ACTIONS: DialogAction[] = [
   { label: 'OK', kind: 'primary', value: 'ok' },
-  { label: 'Отмена', value: 'cancel' },
+  { label: tr("Отмена"), value: 'cancel' },
 ];
 
 function actionClass(kind: DialogAction['kind']): string {
@@ -97,7 +98,7 @@ export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | n
       >
         <div class="history__head">
           <strong>{options.title}</strong>
-          <button type="button" class="editor__link" aria-label="Закрыть" onClick={cancel}>
+          <button type="button" class="editor__link" aria-label={tr("Закрыть")} onClick={cancel}>
             ×
           </button>
         </div>

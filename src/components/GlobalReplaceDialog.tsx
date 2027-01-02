@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { Page } from '../core/types';
 import { useEffect, useState } from 'preact/hooks';
 import {
@@ -27,9 +28,9 @@ export interface GlobalReplaceDialogProps {
 }
 
 const SCOPES: { id: GlobalReplaceScope; label: string }[] = [
-  { id: 'all', label: 'Текст и свойства' },
-  { id: 'text', label: 'Только текст' },
-  { id: 'properties', label: 'Только свойства' },
+  { id: 'all', label: tr("Текст и свойства") },
+  { id: 'text', label: tr("Только текст") },
+  { id: 'properties', label: tr("Только свойства") },
 ];
 
 const MAX_PREVIEW_PAGES = 20;
@@ -103,37 +104,36 @@ export function GlobalReplaceDialog({
     <div class="search-backdrop" onMouseDown={onClose}>
       <div class="search replace-dialog" onMouseDown={(e) => e.stopPropagation()}>
         <div class="history__head">
-          <strong>Глобальная замена</strong>
+          <strong>{tr("Глобальная замена")}</strong>
           <button type="button" class="editor__link" onClick={onClose}>
-            Закрыть
-          </button>
+            {tr("Закрыть")} </button>
         </div>
 
         <input
           type="text"
           class="search__input"
-          placeholder="Найти…  (можно /шаблон/flags)"
-          aria-label="Найти"
+          placeholder={tr("Найти…  (можно /шаблон/flags)")}
+          aria-label={tr("Найти")}
           value={state.query}
           onInput={(e) => patch({ query: e.currentTarget.value })}
         />
         <input
           type="text"
           class="search__input"
-          placeholder="Заменить на…"
-          aria-label="Заменить на"
+          placeholder={tr("Заменить на…")}
+          aria-label={tr("Заменить на")}
           value={state.replacement}
           onInput={(e) => patch({ replacement: e.currentTarget.value })}
         />
 
-        <div class="search__options" role="group" aria-label="Опции замены">
+        <div class="search__options" role="group" aria-label={tr("Опции замены")}>
           <label class="search__option">
             <input
               type="checkbox"
               checked={state.caseSensitive}
               onChange={() => patch({ caseSensitive: !state.caseSensitive })}
             />
-            <span>Регистр</span>
+            <span>{tr("Регистр")}</span>
           </label>
           <label class="search__option">
             <input
@@ -141,7 +141,7 @@ export function GlobalReplaceDialog({
               checked={state.wholeWord}
               onChange={() => patch({ wholeWord: !state.wholeWord })}
             />
-            <span>Слово целиком</span>
+            <span>{tr("Слово целиком")}</span>
           </label>
           <label class="search__option">
             <input
@@ -151,7 +151,7 @@ export function GlobalReplaceDialog({
             />
             <span>Regex</span>
           </label>
-          <span class="search__scope" role="group" aria-label="Область замены">
+          <span class="search__scope" role="group" aria-label={tr("Область замены")}>
             {SCOPES.map((s) => (
               <button
                 type="button"
@@ -179,9 +179,9 @@ export function GlobalReplaceDialog({
             {preview.items.slice(0, MAX_PREVIEW_PAGES).map((item) => (
               <li key={item.pageId} class="search__group">
                 <div class="search__group-title">
-                  {item.pageTitle || 'Без названия'}{' '}
+                  {item.pageTitle || tr("Без названия")}{' '}
                   <span class="search__hit-badge">
-                    {item.matches} {plural(item.matches, 'совпадение', 'совпадения', 'совпадений')}
+                    {item.matches} {plural(item.matches, tr("совпадение"), tr("совпадения"), tr("совпадений"))}
                   </span>
                 </div>
                 <ul class="search__matches">
@@ -189,8 +189,8 @@ export function GlobalReplaceDialog({
                     <li key={fi} class="replace-preview__frag">
                       <div class="replace-preview__where">
                         {frag.kind === 'property'
-                          ? `свойство «${frag.propertyKey ?? ''}»`
-                          : 'блок'}
+                          ? tr("свойство «{0}»", frag.propertyKey ?? '')
+                          : tr("блок")}
                         {frag.count > 1 ? ` · ${frag.count}` : ''}
                       </div>
                       <div class="search__hit-snip replace-preview__before">
@@ -203,16 +203,15 @@ export function GlobalReplaceDialog({
                   ))}
                   {item.fragments.length > MAX_FRAGMENTS_PER_PAGE && (
                     <li class="search__empty">
-                      ещё {item.fragments.length - MAX_FRAGMENTS_PER_PAGE} фрагмент(ов)…
-                    </li>
+                      {tr("ещё")} {item.fragments.length - MAX_FRAGMENTS_PER_PAGE} {tr("фрагмент(ов)…")} </li>
                   )}
                 </ul>
               </li>
             ))}
             {preview.items.length > MAX_PREVIEW_PAGES && (
               <li class="search__empty">
-                …и ещё {preview.items.length - MAX_PREVIEW_PAGES}{' '}
-                {plural(preview.items.length - MAX_PREVIEW_PAGES, 'страница', 'страницы', 'страниц')}
+                {tr("…и ещё")} {preview.items.length - MAX_PREVIEW_PAGES}{' '}
+                {plural(preview.items.length - MAX_PREVIEW_PAGES, tr("страница"), tr("страницы"), tr("страниц"))}
               </li>
             )}
           </ul>
@@ -232,23 +231,18 @@ export function GlobalReplaceDialog({
               disabled={!canApply}
               onClick={() => setConfirming(true)}
             >
-              Заменить всё
-            </button>
+              {tr("Заменить всё")} </button>
           ) : (
             <>
               <span class="search__error">
-                Заменить {preview.totalMatches}{' '}
-                {plural(preview.totalMatches, 'совпадение', 'совпадения', 'совпадений')} на{' '}
+                {tr("Заменить")} {preview.totalMatches}{' '}
+                {plural(preview.totalMatches, tr("совпадение"), tr("совпадения"), tr("совпадений"))} {tr("на")}{' '}
                 {preview.affectedPages}{' '}
-                {plural(preview.affectedPages, 'странице', 'страницах', 'страницах')}? Действие
-                изменит страницы без отмены на уровне диалога.
-              </span>
+                {plural(preview.affectedPages, tr("странице"), tr("страницах"), tr("страницах"))}{tr("? Действие изменит страницы без отмены на уровне диалога.")} </span>
               <button type="button" class="sketch__btn is-danger" onClick={doApply}>
-                Подтвердить замену
-              </button>
+                {tr("Подтвердить замену")} </button>
               <button type="button" class="sketch__btn" onClick={() => setConfirming(false)}>
-                Отмена
-              </button>
+                {tr("Отмена")} </button>
             </>
           )}
         </div>

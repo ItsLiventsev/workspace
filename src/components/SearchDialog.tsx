@@ -1,3 +1,4 @@
+import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
@@ -54,8 +55,8 @@ function plural(n: number, one: string, few: string, many: string): string {
 }
 
 function matchLabel(m: SearchMatch): string {
-  if (m.where === 'title') return 'заголовок';
-  if (m.where === 'tag') return `тег: ${m.snippet}`;
+  if (m.where === 'title') return tr("заголовок");
+  if (m.where === 'tag') return tr("тег: {0}", m.snippet);
   return m.snippet;
 }
 
@@ -81,9 +82,9 @@ function Segments({ segments }: { segments: { text: string; match: boolean }[] }
 }
 
 const SCOPE_OPTIONS: { id: SearchScopeFilter; label: string }[] = [
-  { id: 'all', label: 'Везде' },
-  { id: 'pages', label: 'Страницы' },
-  { id: 'blocks', label: 'Блоки' },
+  { id: 'all', label: tr("Везде") },
+  { id: 'pages', label: tr("Страницы") },
+  { id: 'blocks', label: tr("Блоки") },
 ];
 
 export function SearchDialog({
@@ -121,7 +122,7 @@ export function SearchDialog({
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open,
     onClose,
-    label: 'Поиск',
+    label: tr("Поиск"),
     initialFocusRef: inputRef,
     focusDelay: 20,
   });
@@ -256,7 +257,7 @@ export function SearchDialog({
         <input
           ref={inputRef}
           class="search__input"
-          placeholder="Поиск…  # — заголовки, > — команды"
+          placeholder={tr("Поиск…  # — заголовки, > — команды")}
           value={q}
           onInput={(e) => {
             setQ(e.currentTarget.value);
@@ -268,30 +269,30 @@ export function SearchDialog({
         {mode !== 'normal' && (
           <div class="search__mode-hint">
             {mode === 'headings'
-              ? 'Режим #: поиск по заголовкам всех страниц'
-              : 'Режим >: переход к палитре команд (Ctrl+K)'}
+              ? tr("Режим #: поиск по заголовкам всех страниц")
+              : tr("Режим >: переход к палитре команд (Ctrl+K)")}
           </div>
         )}
 
         {mode === 'normal' && showAdvanced && (
-          <div class="search__options" role="group" aria-label="Опции поиска">
+          <div class="search__options" role="group" aria-label={tr("Опции поиска")}>
             <label class="search__option">
               <input
                 type="checkbox"
                 checked={ui.caseSensitive}
                 onChange={() => toggle('caseSensitive')}
               />
-              <span>Регистр</span>
+              <span>{tr("Регистр")}</span>
             </label>
             <label class="search__option">
               <input type="checkbox" checked={ui.word} onChange={() => toggle('word')} />
-              <span>Слово целиком</span>
+              <span>{tr("Слово целиком")}</span>
             </label>
             <label class="search__option">
               <input type="checkbox" checked={ui.regex} onChange={() => toggle('regex')} />
               <span>Regex</span>
             </label>
-            <span class="search__scope" role="group" aria-label="Область поиска">
+            <span class="search__scope" role="group" aria-label={tr("Область поиска")}>
               {SCOPE_OPTIONS.map((opt) => (
                 <button
                   type="button"
@@ -310,8 +311,8 @@ export function SearchDialog({
             <input
               type="text"
               class="search__props-input"
-              placeholder="Свойства: ключ=значение, ключ!=значение"
-              aria-label="Фильтр по свойствам"
+              placeholder={tr("Свойства: ключ=значение, ключ!=значение")}
+              aria-label={tr("Фильтр по свойствам")}
               value={ui.properties}
               onInput={(e) => {
                 setUi((prev) => ({ ...prev, properties: e.currentTarget.value }));
@@ -324,12 +325,12 @@ export function SearchDialog({
         {mode === 'normal' && view.regexError && (
           <div class="search__error" role="alert">
             {view.regexError}
-            {view.usedSubstringFallback && ' — поиск выполнен как подстрока.'}
+            {view.usedSubstringFallback && tr(" — поиск выполнен как подстрока.")}
           </div>
         )}
 
         {mode === 'normal' && tags.length > 0 && (
-          <div class="search__tags" role="group" aria-label="Фильтр по тегам">
+          <div class="search__tags" role="group" aria-label={tr("Фильтр по тегам")}>
             {tags.map((t) => (
               <button
                 type="button"
@@ -350,21 +351,21 @@ export function SearchDialog({
         {mode === 'normal' && (modeQuery !== '' || ui.only !== 'all' || ui.properties.trim() !== '') && (
           <div class="search__meta">
             {total === 0
-              ? 'Ничего не найдено'
-              : `${total} ${plural(total, 'совпадение', 'совпадения', 'совпадений')} на ${groups.length} ${plural(
+              ? tr("Ничего не найдено")
+              : tr("{0} {1} на {2} {3}", total, plural(total, 'совпадение', 'совпадения', 'совпадений'), groups.length, plural(
                   groups.length,
                   'странице',
                   'страницах',
                   'страницах',
-                )}`}
+                ))}
           </div>
         )}
 
         {mode === 'headings' && (
           <div class="search__meta">
             {modeQuery === ''
-              ? 'Введите название заголовка'
-              : `${headingHits.length} ${plural(headingHits.length, 'заголовок', 'заголовка', 'заголовков')}`}
+              ? tr("Введите название заголовка")
+              : `${headingHits.length} ${plural(headingHits.length, tr("заголовок"), tr("заголовка"), tr("заголовков"))}`}
           </div>
         )}
 
@@ -377,8 +378,7 @@ export function SearchDialog({
                 onMouseEnter={() => setActive(0)}
                 onClick={() => pick(0)}
               >
-                Открыть палитру команд (Ctrl+K)
-              </button>
+                {tr("Открыть палитру команд (Ctrl+K)")} </button>
             </li>
           </ul>
         )}
@@ -387,7 +387,7 @@ export function SearchDialog({
           <ul class="search__results">
             {headingHits.length === 0 && (
               <li class="search__empty">
-                {modeQuery === '' ? 'Введите название заголовка' : 'Заголовки не найдены'}
+                {modeQuery === '' ? tr("Введите название заголовка") : tr("Заголовки не найдены")}
               </li>
             )}
             {headingHits.map((h, i) => (
@@ -400,7 +400,7 @@ export function SearchDialog({
                 >
                   <span class="search__heading-level">{h.level.toUpperCase()}</span>
                   <span class="search__heading-text">{h.text}</span>
-                  <span class="search__heading-page">{h.page.title || 'Без названия'}</span>
+                  <span class="search__heading-page">{h.page.title || tr("Без названия")}</span>
                 </button>
               </li>
             ))}
@@ -417,14 +417,14 @@ export function SearchDialog({
                   onMouseEnter={() => setActive(0)}
                   onClick={() => pick(0)}
                 >
-                  ＋ Создать страницу «{rows[0].title}»
+                  {tr("＋ Создать страницу «")}{rows[0].title}»
                 </button>
               </li>
             )}
-            {rows.length === 0 && <li class="search__empty">Ничего не найдено</li>}
+            {rows.length === 0 && <li class="search__empty">{tr("Ничего не найдено")}</li>}
             {groupStarts.map(({ group, start }) => (
               <li key={keyOf(group.page)} class="search__group">
-                <div class="search__group-title">{group.page.title || 'Без названия'}</div>
+                <div class="search__group-title">{group.page.title || tr("Без названия")}</div>
                 <ul class="search__matches">
                   {group.matches.map((m, mi) => {
                     const i = start + mi;
@@ -445,7 +445,7 @@ export function SearchDialog({
                           ) : (
                             <span class="search__hit-snip">{matchLabel(m)}</span>
                           )}
-                          {showBlockBadge && <span class="search__hit-badge">блок</span>}
+                          {showBlockBadge && <span class="search__hit-badge">{tr("блок")}</span>}
                         </button>
                       </li>
                     );
@@ -466,8 +466,7 @@ export function SearchDialog({
                 onClose();
               }}
             >
-              Заменить по всем страницам…
-            </button>
+              {tr("Заменить по всем страницам…")} </button>
           </div>
         )}
       </div>

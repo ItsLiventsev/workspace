@@ -160,7 +160,7 @@ import {
   saveTrashEntries,
   trashAfterDelete,
 } from './core/toolsUi';
-import { createI18n } from './core/i18n';
+import { createI18n, setRuntimeLocale, tr } from './core/i18n';
 import { prefersReducedMotion } from './core/a11y';
 import { normalizeEvent, type FileChangeEvent } from './core/watcher';
 
@@ -194,9 +194,9 @@ function loadPluginState(): Record<string, boolean> {
 
 const MODES: ThemeMode[] = ['light', 'dark', 'system'];
 const LABELS: Record<ThemeMode, string> = {
-  light: 'Светлая',
-  dark: 'Тёмная',
-  system: 'Системная',
+  light: tr("Светлая"),
+  dark: tr("Тёмная"),
+  system: tr("Системная"),
 };
 
 function loadTheme(): ThemeMode {
@@ -304,6 +304,7 @@ export function App() {
   const resetSidebarFilter = () => setSidebarFilter(EMPTY_SIDEBAR_FILTER);
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const i18n = useMemo(() => createI18n(settings.general.language), [settings.general.language]);
+  setRuntimeLocale(settings.general.language);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(loadSidebarOpen);
   const [dockOpen, setDockOpen] = useState<boolean>(loadDockOpen);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() =>
@@ -562,7 +563,7 @@ export function App() {
       /* ignore */
     }
     bumpPlugins((v) => v + 1);
-    notify(enabled ? `Плагин «${id}» включён` : `Плагин «${id}» выключен`);
+    notify(enabled ? tr("Плагин «{0}» включён", id) : tr("Плагин «{0}» выключен", id));
   };
 
   const loadPlugins2 = async () => {
@@ -608,9 +609,9 @@ export function App() {
     notify(
       ok
         ? enabled
-          ? `Плагин «${id}» включён`
-          : `Плагин «${id}» выключен`
-        : `Не удалось загрузить плагин «${id}»`,
+          ? tr("Плагин «{0}» включён", id)
+          : tr("Плагин «{0}» выключен", id)
+        : tr("Не удалось загрузить плагин «{0}»", id),
       ok ? 'info' : 'error',
     );
   };
@@ -626,7 +627,7 @@ export function App() {
     }
     setPlugins2(loader.list());
     bumpPlugins((v) => v + 1);
-    notify(`Плагин «${id}» убран из списка`);
+    notify(tr("Плагин «{0}» убран из списка", id));
   };
 
   useEffect(() => {
@@ -1162,7 +1163,7 @@ export function App() {
       (p) => keyOf(p) === move.key || p.id === move.key,
     );
     if (page) openPage(page, { skipHistory: true });
-    else notify('Страница не найдена');
+    else notify(tr("Страница не найдена"));
   };
 
   useEffect(() => {
@@ -1206,7 +1207,7 @@ export function App() {
   /** Создать доску — страницу только с канвасом на всю страницу. */
   const openNewBoard = () => {
     const now = new Date().toISOString();
-    const p = createBoardPage('Новая доска');
+    const p = createBoardPage(tr("Новая доска"));
     p.created = now;
     p.edited = now;
     applyTabs(openTab(rememberScroll(), { key: keyOf(p), title: p.title }));
@@ -1314,7 +1315,7 @@ export function App() {
     if (view !== 'editor') return;
     const key = keyOf(doc.page);
     const tab = getTab(tabsStateRef.current, key);
-    const title = (doc.page.title || '').trim() || 'Без названия';
+    const title = (doc.page.title || '').trim() || tr("Без названия");
     if (tab && tab.title !== title) {
       applyTabs(updateTab(tabsStateRef.current, key, { title }));
     }
@@ -1340,13 +1341,13 @@ export function App() {
       return;
     }
     const now = new Date().toISOString();
-    const p = createPage(title.trim() || 'Без названия');
+    const p = createPage(title.trim() || tr("Без названия"));
     p.created = now;
     p.edited = now;
     const saved = await storeRef.current!.savePage(p);
     await reloadPages();
     openPage(saved);
-    notify(`Создана страница «${p.title || 'Без названия'}» по ссылке`, 'success');
+    notify(tr("Создана страница «{0}» по ссылке", p.title || 'Без названия'), 'success');
   };
 
   // ——— Операции над страницами (контекстное меню) ———
@@ -1357,27 +1358,27 @@ export function App() {
     const saved = await storeRef.current!.savePage(child);
     await reloadPages();
     openPage(saved);
-    notify('Создана подстраница', 'success');
+    notify(tr("Создана подстраница"), 'success');
   };
 
   const renamePage = async (p: Page) => {
     const res = await askDialog({
-      title: 'Переименовать страницу',
-      input: { label: 'Новое название', initial: p.title, placeholder: 'Название страницы' },
+      title: tr("Переименовать страницу"),
+      input: { label: tr("Новое название"), initial: p.title, placeholder: tr("Название страницы") },
       actions: [
-        { label: 'Сохранить', kind: 'primary', value: 'ok' },
-        { label: 'Отмена', value: 'cancel' },
+        { label: tr("Сохранить"), kind: 'primary', value: 'ok' },
+        { label: tr("Отмена"), value: 'cancel' },
       ],
     });
     if (!res || res.value !== 'ok') return;
-    const t = (res.input ?? '').trim() || 'Без названия';
+    const t = (res.input ?? '').trim() || tr("Без названия");
     if (t === (p.title || '')) return;
     await storeRef.current!.savePage({ ...p, title: t, edited: new Date().toISOString() });
     await reloadPages();
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
       setDoc((s) => ({ ...s, page: { ...s.page, title: t } }));
     }
-    notify('Страница переименована', 'success');
+    notify(tr("Страница переименована"), 'success');
   };
 
   const togglePinPage = async (p: Page) => {
@@ -1387,7 +1388,7 @@ export function App() {
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
       setDoc((s) => ({ ...s, page: { ...s.page, pinned } }));
     }
-    notify(pinned ? 'Добавлено в избранное' : 'Убрано из избранного');
+    notify(pinned ? tr("Добавлено в избранное") : tr("Убрано из избранного"));
   };
 
   const movePage = async (p: Page, parentKey: string | null) => {
@@ -1401,17 +1402,17 @@ export function App() {
       setDoc((s) => ({ ...s, page: { ...s.page, parent: parentKey ?? '' } }));
     }
     setMoveTarget(null);
-    notify('Страница перемещена', 'success');
+    notify(tr("Страница перемещена"), 'success');
   };
 
   const deletePage = async (p: Page) => {
-    const title = p.title || 'Без названия';
+    const title = p.title || tr("Без названия");
     const res = await askDialog({
-      title: 'Удалить страницу',
-      message: `Удалить страницу «${title}»? Действие нельзя отменить.`,
+      title: tr("Удалить страницу"),
+      message: tr("Удалить страницу «{0}»? Действие нельзя отменить.", title),
       actions: [
-        { label: 'Удалить', kind: 'danger', value: 'delete' },
-        { label: 'Отмена', value: 'cancel' },
+        { label: tr("Удалить"), kind: 'danger', value: 'delete' },
+        { label: tr("Отмена"), value: 'cancel' },
       ],
     });
     if (!res || res.value !== 'delete') return;
@@ -1423,7 +1424,7 @@ export function App() {
     await storeRef.current!.deletePage(p);
     await reloadPages();
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
-    notify('Страница удалена — её можно восстановить в «Инструментах → Корзина»');
+    notify(tr("Страница удалена — её можно восстановить в «Инструментах → Корзина»"));
   };
 
   const duplicatePage = async (p: Page) => {
@@ -1432,7 +1433,7 @@ export function App() {
       ...p,
       id: newId('p'),
       fileName: undefined,
-      title: `${p.title || 'Без названия'} (копия)`,
+      title: tr("{0} (копия)", p.title || 'Без названия'),
       pinned: false,
       created: now,
       edited: now,
@@ -1445,25 +1446,25 @@ export function App() {
     const saved = await storeRef.current!.savePage(copy);
     await reloadPages();
     openPage(saved);
-    notify('Создана копия страницы', 'success');
+    notify(tr("Создана копия страницы"), 'success');
   };
 
   const ctxItems: CtxItem[] = ctx
     ? [
-        { label: 'Открыть', onClick: () => openPage(ctx.page) },
-        { label: 'Новая подстраница', onClick: () => void createChild(ctx.page) },
+        { label: tr("Открыть"), onClick: () => openPage(ctx.page) },
+        { label: tr("Новая подстраница"), onClick: () => void createChild(ctx.page) },
         {
-          label: 'Переименовать…',
+          label: tr("Переименовать…"),
           onClick: () => void renamePage(ctx.page),
         },
         {
-          label: ctx.page.pinned ? 'Убрать из избранного' : 'В избранное',
+          label: ctx.page.pinned ? tr("Убрать из избранного") : tr("В избранное"),
           onClick: () => void togglePinPage(ctx.page),
         },
-        { label: 'Переместить в…', onClick: () => setMoveTarget(ctx.page) },
-        { label: 'Дублировать', onClick: () => void duplicatePage(ctx.page) },
-        { label: 'Скачать .md', onClick: () => downloadPageMd(ctx.page) },
-        { label: 'Удалить', danger: true, onClick: () => void deletePage(ctx.page) },
+        { label: tr("Переместить в…"), onClick: () => setMoveTarget(ctx.page) },
+        { label: tr("Дублировать"), onClick: () => void duplicatePage(ctx.page) },
+        { label: tr("Скачать .md"), onClick: () => downloadPageMd(ctx.page) },
+        { label: tr("Удалить"), danger: true, onClick: () => void deletePage(ctx.page) },
       ]
     : [];
 
@@ -1486,7 +1487,7 @@ export function App() {
   const exportStandaloneSite = () => {
     const html = exportStandaloneHtml(pages, { title: 'itsnotes' });
     downloadText(html, 'itsnotes-site.html', 'text/html;charset=utf-8');
-    notify('HTML-сайт сохранён', 'success');
+    notify(tr("HTML-сайт сохранён"), 'success');
   };
 
   /** Сохраняет новую страницу из диалога «Инструменты», обновляет список и открывает её. */
@@ -1507,7 +1508,7 @@ export function App() {
       (p) => p.id === pageId || p.fileName === pageId || keyOf(p) === pageId,
     );
     if (!page) {
-      notify('Страница напоминания не найдена', 'error');
+      notify(tr("Страница напоминания не найдена"), 'error');
       return;
     }
     setToolsOpen(false);
@@ -1521,9 +1522,9 @@ export function App() {
       const saved = await storeRef.current!.savePage(next);
       await reloadPages();
       openPage(saved);
-      notify('Страница из веб-клипера создана', 'success');
+      notify(tr("Страница из веб-клипера создана"), 'success');
     } catch (e) {
-      notify(`Не удалось сохранить страницу: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      notify(tr("Не удалось сохранить страницу: {0}", e instanceof Error ? e.message : String(e)), 'error');
     }
   };
 
@@ -1541,17 +1542,17 @@ export function App() {
           }),
       });
       await reloadPages();
-      const parts = [`загружено ${res.uploaded}`, `скачано ${res.downloaded}`];
-      if (res.skipped) parts.push(`без изменений ${res.skipped}`);
-      if (res.merged) parts.push(`объединено ${res.merged}`);
-      if (res.conflicts) parts.push(`конфликтов ${res.conflicts}`);
-      if (res.errors.length) parts.push(`ошибок ${res.errors.length}: ${res.errors[0]}`);
+      const parts = [tr("загружено {0}", res.uploaded), tr("скачано {0}", res.downloaded)];
+      if (res.skipped) parts.push(tr("без изменений {0}", res.skipped));
+      if (res.merged) parts.push(tr("объединено {0}", res.merged));
+      if (res.conflicts) parts.push(tr("конфликтов {0}", res.conflicts));
+      if (res.errors.length) parts.push(tr("ошибок {0}: {1}", res.errors.length, res.errors[0]));
       setCloudState(res.errors.length ? 'error' : 'ok');
       setLastSync(new Date().toISOString());
-      return `Синхронизация: ${parts.join(', ')}`;
+      return tr("Синхронизация: {0}", parts.join(', '));
     } catch (e) {
       setCloudState('error');
-      return `Ошибка синхронизации: ${e instanceof Error ? e.message : String(e)}`;
+      return tr("Ошибка синхронизации: {0}", e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -1588,7 +1589,7 @@ export function App() {
         id: `plugin:${c.id}`,
         title: c.title,
         hint: c.hint,
-        group: 'Плагины',
+        group: tr("Плагины"),
         run: c.run,
       }))
     : [];
@@ -1598,7 +1599,7 @@ export function App() {
       id: `plugin2:${c.pluginId}:${c.id}`,
       title: c.title,
       hint: c.hint,
-      group: 'Плагины',
+      group: tr("Плагины"),
       run: c.run,
     }),
   );
@@ -1622,7 +1623,7 @@ export function App() {
       }
       const other = s.tabs.find((t) => t.key !== s.active);
       if (other) applyTabs(toggleSplit(s, other.key));
-      else notify('Откройте ещё одну вкладку, чтобы разделить экран');
+      else notify(tr("Откройте ещё одну вкладку, чтобы разделить экран"));
     },
     'nav-back': () => goHistory('back'),
     'nav-forward': () => goHistory('forward'),
@@ -1645,7 +1646,7 @@ export function App() {
     'git-export': () => setGitExportOpen(true),
     'sync-now': () => {
       void runSync(settings).then((msg) =>
-        notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
+        notify(msg, msg.startsWith(tr("Ошибка")) ? 'error' : 'success'),
       );
     },
   };
@@ -1668,29 +1669,29 @@ export function App() {
     ...TEMPLATES.map(
       (t): PaletteCommand => ({
         id: `tpl-${t.id}`,
-        title: `Шаблон: ${applyTemplatePlaceholders(t.title, { now: new Date() })}`,
+        title: tr("Шаблон: {0}", applyTemplatePlaceholders(t.title, { now: new Date() })),
         hint: t.hint,
-        group: 'Шаблоны',
-        keywords: `новый создать ${t.tags.join(' ')}`,
+        group: tr("Шаблоны"),
+        keywords: tr("новый создать {0}", t.tags.join(' ')),
         run: () => openNew(t.id),
       }),
     ),
     {
       id: 'export-site',
-      title: 'Скачать HTML-сайт',
-      hint: 'Все страницы одним автономным HTML-файлом',
-      group: 'Файл',
-      keywords: 'экспорт скачать html сайт публикация',
+      title: tr("Скачать HTML-сайт"),
+      hint: tr("Все страницы одним автономным HTML-файлом"),
+      group: tr("Файл"),
+      keywords: tr("экспорт скачать html сайт публикация"),
       run: exportStandaloneSite,
     },
     {
       id: 'tools',
-      title: 'Инструменты…',
-      hint: 'Корзина, быстрый захват, импорт/экспорт, напоминания, шифрование, презентация',
-      group: 'Файл',
-      path: 'Файл',
+      title: tr("Инструменты…"),
+      hint: tr("Корзина, быстрый захват, импорт/экспорт, напоминания, шифрование, презентация"),
+      group: tr("Файл"),
+      path: tr("Файл"),
       keywords:
-        'инструменты корзина восстановить удалённые импорт экспорт напоминания шифрование презентация быстрый захват',
+        tr("инструменты корзина восстановить удалённые импорт экспорт напоминания шифрование презентация быстрый захват"),
       run: () => setToolsOpen(true),
     },
     ...pluginCommands,
@@ -1735,7 +1736,7 @@ export function App() {
         } else {
           const other = s.tabs.find((t) => t.key !== s.active);
           if (other) applyTabs(toggleSplit(s, other.key));
-          else notify('Откройте ещё одну вкладку, чтобы разделить экран');
+          else notify(tr("Откройте ещё одну вкладку, чтобы разделить экран"));
         }
         break;
       }
@@ -1756,7 +1757,7 @@ export function App() {
         break;
       case 'sync-now':
         void runSync(settingsRef.current).then((msg) =>
-          notify(msg, msg.startsWith('Ошибка') ? 'error' : 'success'),
+          notify(msg, msg.startsWith(tr("Ошибка")) ? 'error' : 'success'),
         );
         break;
       case 'open-vault': {
@@ -1773,7 +1774,7 @@ export function App() {
         }
         void reloadPages();
         void loadPlugins2();
-        notify('Папка заметок открыта', 'success');
+        notify(tr("Папка заметок открыта"), 'success');
         break;
       }
       default:
@@ -1814,8 +1815,8 @@ export function App() {
     const text = [share.title, share.text, share.url].filter(Boolean).join('\n').trim();
     if (!text) return;
     void (async () => {
-      const title = (share.title || text.split('\n')[0] || 'Поделились').trim().slice(0, 60);
-      const page = createPage(title || 'Поделились');
+      const title = (share.title || text.split('\n')[0] || tr("Поделились")).trim().slice(0, 60);
+      const page = createPage(title || tr("Поделились"));
       const nowIso = new Date().toISOString();
       page.created = nowIso;
       page.edited = nowIso;
@@ -1824,7 +1825,7 @@ export function App() {
       const saved = await storeRef.current!.savePage(page);
       await reloadPages();
       openPage(saved);
-      notify('Заметка добавлена из Android', 'success');
+      notify(tr("Заметка добавлена из Android"), 'success');
     })();
   };
 
@@ -1897,8 +1898,8 @@ export function App() {
         <button
           type="button"
           class="topbar__menu"
-          aria-label="Показать/скрыть навигацию"
-          title="Показать/скрыть панель (Ctrl+Shift+B)"
+          aria-label={tr("Показать/скрыть навигацию")}
+          title={tr("Показать/скрыть панель (Ctrl+Shift+B)")}
           onClick={() => setSidebarOpen((v) => !v)}
         >
           <Icon name="panel" />
@@ -1912,8 +1913,8 @@ export function App() {
           aria-live="polite"
           title={
             saveState === 'error'
-              ? 'Не удалось сохранить изменения'
-              : 'Изменения сохраняются автоматически'
+              ? tr("Не удалось сохранить изменения")
+              : tr("Изменения сохраняются автоматически")
           }
         >
           <span class="save-status__dot" aria-hidden="true" />
@@ -1934,22 +1935,22 @@ export function App() {
             onClick={() => void runSync(settings)}
             title={
               cloudState === 'ok' && lastSync
-                ? `Синхронизировано в ${new Date(lastSync).toLocaleTimeString('ru-RU', {
+                ? tr("Синхронизировано в {0} — нажмите, чтобы синхронизировать снова", new Date(lastSync).toLocaleTimeString('ru-RU', {
                     hour: '2-digit',
                     minute: '2-digit',
-                  })} — нажмите, чтобы синхронизировать снова`
-                : 'Синхронизация с облаком (WebDAV)'
+                  }))
+                : tr("Синхронизация с облаком (WebDAV)")
             }
           >
             <Icon name="cloud" size={16} />
             <span>
               {cloudState === 'syncing'
-                ? 'Синхронизация…'
+                ? tr("Синхронизация…")
                 : cloudState === 'ok'
-                  ? 'В облаке'
+                  ? tr("В облаке")
                   : cloudState === 'error'
-                    ? 'Ошибка облака'
-                    : 'В облако'}
+                    ? tr("Ошибка облака")
+                    : tr("В облако")}
             </span>
           </button>
         )}
@@ -1957,8 +1958,8 @@ export function App() {
         <button
           type="button"
           class="topbar__icon"
-          aria-label="Инструменты"
-          title="Инструменты: корзина, захват, импорт и экспорт, напоминания"
+          aria-label={tr("Инструменты")}
+          title={tr("Инструменты: корзина, захват, импорт и экспорт, напоминания")}
           onClick={() => setToolsOpen(true)}
         >
           <Icon name="archive" />
@@ -1966,8 +1967,8 @@ export function App() {
         <button
           type="button"
           class="topbar__icon"
-          aria-label="Справка и горячие клавиши"
-          title="Справка и горячие клавиши"
+          aria-label={tr("Справка и горячие клавиши")}
+          title={tr("Справка и горячие клавиши")}
           onClick={() => setHelpOpen(true)}
         >
           <Icon name="help" />
@@ -1975,13 +1976,13 @@ export function App() {
         <button
           type="button"
           class="topbar__icon"
-          aria-label="Поиск"
-          title="Поиск (Ctrl+P)"
+          aria-label={tr("Поиск")}
+          title={tr("Поиск (Ctrl+P)")}
           onClick={() => openSearch()}
         >
           <Icon name="search" />
         </button>
-        <div class="theme-switch" role="group" aria-label="Оформление" data-mode={mode}>
+        <div class="theme-switch" role="group" aria-label={tr("Оформление")} data-mode={mode}>
           <span class="theme-switch__thumb" aria-hidden="true" />
           {MODES.map((m) => (
             <button
@@ -2046,7 +2047,7 @@ export function App() {
             min={SIDEBAR_WIDTH_MIN}
             max={SIDEBAR_WIDTH_MAX}
             defaultWidth={SIDEBAR_WIDTH_DEFAULT}
-            label="Ширина левой панели"
+            label={tr("Ширина левой панели")}
             onChange={changeSidebarWidth}
             onCommit={commitSidebarWidth}
             onReset={resetSidebarWidth}
@@ -2080,19 +2081,15 @@ export function App() {
                 <sup>its</sup>notes
               </h1>
               <p class="start__lead">
-                Заметки, сканы и рисунки от руки. Открытые <code>.md</code>-файлы с frontmatter —
-                синхронизация через Яндекс.Диск или WebDAV.
-              </p>
+                {tr("Заметки, сканы и рисунки от руки. Открытые")} <code>.md</code>{tr("-файлы с frontmatter — синхронизация через Яндекс.Диск или WebDAV.")} </p>
               <div class="start__actions">
                 <button type="button" class="btn btn--primary" onClick={() => openNew()}>
-                  Новая страница
-                </button>
+                  {tr("Новая страница")} </button>
                 <button type="button" class="btn" onClick={() => openNewBoard()}>
-                  Новая доска
-                </button>
+                  {tr("Новая доска")} </button>
               </div>
               <div class="start__templates">
-                <span class="start__templates-label">Шаблоны:</span>
+                <span class="start__templates-label">{tr("Шаблоны:")}</span>
                 {TEMPLATES.map((t) => (
                   <button
                     type="button"
@@ -2106,12 +2103,7 @@ export function App() {
                 ))}
               </div>
               <p class="start__hint">
-                Ctrl+P — поиск, Ctrl+K — палитра команд. Слева: дерево страниц (перетаскивайте
-                страницы для вложенности), библиотека, избранные и недавние. Правая кнопка мыши на
-                странице — меню действий. В редакторе: Ctrl+F — поиск и замена, «Просмотр» — рендер
-                markdown, <code>[[Страница]]</code> — wiki-ссылка, <code>| a | b |</code> —
-                таблица.
-              </p>
+                {tr("Ctrl+P — поиск, Ctrl+K — палитра команд. Слева: дерево страниц (перетаскивайте страницы для вложенности), библиотека, избранные и недавние. Правая кнопка мыши на странице — меню действий. В редакторе: Ctrl+F — поиск и замена, «Просмотр» — рендер markdown,")} <code>{tr("[[Страница]]")}</code> {tr("— wiki-ссылка,")} <code>| a | b |</code> {tr("— таблица.")} </p>
               <TodayPanel
                 pages={pages}
                 recentKeys={recent}
@@ -2180,23 +2172,22 @@ export function App() {
                 )}
               </div>
               {splitPage && (
-                <aside class="split-pane split-pane--secondary" aria-label="Вторая панель">
+                <aside class="split-pane split-pane--secondary" aria-label={tr("Вторая панель")}>
                   <div class="split-pane__head">
                     <span class="split-pane__title">
-                      {splitPage.title || 'Без названия'}
+                      {splitPage.title || tr("Без названия")}
                     </span>
                     <button
                       type="button"
                       class="editor__link"
                       onClick={() => activateTabByKey(keyOf(splitPage))}
                     >
-                      Перейти
-                    </button>
+                      {tr("Перейти")} </button>
                     <button
                       type="button"
                       class="editor__link"
-                      aria-label="Закрыть вторую панель"
-                      title="Закрыть разделение экрана"
+                      aria-label={tr("Закрыть вторую панель")}
+                      title={tr("Закрыть разделение экрана")}
                       onClick={() => applyTabs(clearSplit(tabsStateRef.current))}
                     >
                       ×
@@ -2221,7 +2212,7 @@ export function App() {
             min={DOCK_WIDTH_MIN}
             max={DOCK_WIDTH_MAX}
             defaultWidth={DOCK_WIDTH_DEFAULT}
-            label="Ширина правой панели"
+            label={tr("Ширина правой панели")}
             onChange={changeDockWidth}
             onCommit={commitDockWidth}
             onReset={resetDockWidth}
@@ -2280,7 +2271,7 @@ export function App() {
         }}
         onCreate={(title) => {
           const now = new Date().toISOString();
-          const p = createPage(title.trim() || 'Без названия');
+          const p = createPage(title.trim() || tr("Без названия"));
           p.created = now;
           p.edited = now;
           setSearchOpen(false);
@@ -2317,13 +2308,19 @@ export function App() {
               sidebarCollapsedWidth,
             },
           };
+          const languageChanged = nextSettings.general.language !== settings.general.language;
           setSettings(nextSettings);
           settingsRef.current = nextSettings;
           void saveSecretsToStore(store, nextSettings);
           saveSettings(nextSettings);
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
           applyAppearance(nextSettings.appearance ?? defaultAppearance(), resolveTheme(mode, systemDark));
-          notify('Настройки сохранены', 'success');
+          if (languageChanged) {
+            // модульные подписи и tr-строки перечитываются при загрузке — перезагружаем после смены языка
+            window.location.reload();
+            return;
+          }
+          notify(tr("Настройки сохранены"), 'success');
         }}
         onSync={runSync}
         plugins={registryRef.current ? registryRef.current.list() : []}
@@ -2382,7 +2379,7 @@ export function App() {
               const files = await storeRef.current!.dump();
               const env = await encryptVaultBackup(files, passphrase);
               downloadText(env, 'itsnotes-backup.itsenc', 'text/plain;charset=utf-8');
-              return 'Шифрованный бэкап скачан';
+              return tr("Шифрованный бэкап скачан");
             }}
           />
         }
@@ -2452,7 +2449,7 @@ export function App() {
           class="graph-overlay"
           role="dialog"
           aria-modal="true"
-          aria-label="Граф связей"
+          aria-label={tr("Граф связей")}
           onMouseDown={() => setGraphOpen(false)}
         >
           <div class="graph-overlay__panel" onMouseDown={(e) => e.stopPropagation()}>
@@ -2477,10 +2474,9 @@ export function App() {
         <div class="search-backdrop" onMouseDown={() => setMoveTarget(null)}>
           <div class="search" onMouseDown={(e) => e.stopPropagation()}>
             <div class="history__head">
-              <strong>Переместить «{moveTarget.title || 'Без названия'}»</strong>
+              <strong>{tr("Переместить «")}{moveTarget.title || tr("Без названия")}»</strong>
               <button type="button" class="editor__link" onClick={() => setMoveTarget(null)}>
-                Закрыть
-              </button>
+                {tr("Закрыть")} </button>
             </div>
             <ul class="move__list">
               <li>
@@ -2489,8 +2485,7 @@ export function App() {
                   class="move__item"
                   onClick={() => void movePage(moveTarget, null)}
                 >
-                  — В корень —
-                </button>
+                  {tr("— В корень —")} </button>
               </li>
               {moveOptions.map((p) => (
                 <li key={keyOf(p)}>
@@ -2499,7 +2494,7 @@ export function App() {
                     class="move__item"
                     onClick={() => void movePage(moveTarget, keyOf(p))}
                   >
-                    {p.title || 'Без названия'}
+                    {p.title || tr("Без названия")}
                   </button>
                 </li>
               ))}
