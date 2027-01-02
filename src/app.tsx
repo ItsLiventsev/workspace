@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { isThemeMode, resolveTheme, type ThemeMode } from './core/theme';
+import { resolveTheme, type ThemeMode } from './core/theme';
 import { createPage } from './core/blocks';
 import { createBoardPage } from './core/board';
 import { newId } from './core/ids';
-import { createHistory, pushHistory, redo, undo, type HistoryState } from './core/history';
+import { createHistory, pushHistory, redo, undo } from './core/history';
 import type { Page } from './core/types';
 import { makeDemoPage, type Store } from './core/store';
 import { createIdbLocalStore } from './core/idbLocalStore';
@@ -186,115 +186,32 @@ import {
 import { createI18n, setRuntimeLocale, tr } from './core/i18n';
 import { prefersReducedMotion } from './core/a11y';
 import { normalizeEvent, type FileChangeEvent } from './core/watcher';
-import { QUICK_CAPTURE_COMMAND, QUICK_CAPTURE_HINT } from './core/quickCapture';
-
-const THEME_KEY = 'itsnotes.theme';
-const PLUGINS2_KEY = 'itsnotes.plugins2';
-const NAV_KEY = 'itsnotes.navmode';
-const SORT_KEY = 'itsnotes.sort';
-const SIDEBAR_KEY = 'itsnotes.sidebar';
-const DOCK_KEY = 'itsnotes.dock';
-const DOCK_TAB_KEY = 'itsnotes.docktab';
-const PLUGINS_KEY = 'itsnotes.plugins';
-const TABS_VISIBLE_KEY = 'itsnotes.tabsvisible';
-
-function loadTabsVisible(): boolean {
-  try {
-    return localStorage.getItem(TABS_VISIBLE_KEY) !== '0';
-  } catch {
-    return true;
-  }
-}
-
-function loadPluginState(): Record<string, boolean> {
-  try {
-    const raw = localStorage.getItem(PLUGINS_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
-  } catch {
-    return {};
-  }
-}
-
-const MODES: ThemeMode[] = ['light', 'dark', 'system'];
-const LABELS: Record<ThemeMode, string> = {
-  light: tr("Светлая"),
-  dark: tr("Тёмная"),
-  system: tr("Системная"),
-};
-
-function loadTheme(): ThemeMode {
-  try {
-    const raw = localStorage.getItem(THEME_KEY);
-    if (isThemeMode(raw)) return raw;
-  } catch {
-    /* localStorage может быть недоступен */
-  }
-  return 'system';
-}
-
-function loadNavMode(): 'tree' | 'library' {
-  try {
-    return localStorage.getItem(NAV_KEY) === 'library' ? 'library' : 'tree';
-  } catch {
-    return 'tree';
-  }
-}
-
-function loadSort(): SortMode {
-  try {
-    const v = localStorage.getItem(SORT_KEY);
-    if (v === 'edited' || v === 'created' || v === 'title') return v;
-  } catch {
-    /* ignore */
-  }
-  return 'title';
-}
-
-function loadSidebarOpen(): boolean {
-  try {
-    const v = localStorage.getItem(SIDEBAR_KEY);
-    if (v === '0') return false;
-    if (v === '1') return true;
-  } catch {
-    /* ignore */
-  }
-  return typeof window === 'undefined' ? true : window.innerWidth > 760;
-}
-
-function loadDockOpen(): boolean {
-  try {
-    const v = localStorage.getItem(DOCK_KEY);
-    if (v === '0') return false;
-    if (v === '1') return true;
-  } catch {
-    /* ignore */
-  }
-  return typeof window === 'undefined' ? false : window.innerWidth > 1150;
-}
-
-function loadDockTab(): DockTab {
-  try {
-    const v = localStorage.getItem(DOCK_TAB_KEY);
-    if (v === 'comments' || v === 'outline' || v === 'links' || v === 'props' || v === 'ai') return v;
-  } catch {
-    /* ignore */
-  }
-  return 'comments';
-}
-
-function systemPrefersDark(): boolean {
-  try {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  } catch {
-    return false;
-  }
-}
-
-interface DocState {
-  page: Page;
-  history: HistoryState<Page>;
-}
+import {
+  DOCK_KEY,
+  DOCK_TAB_KEY,
+  NAV_KEY,
+  PLUGINS2_KEY,
+  PLUGINS_KEY,
+  SIDEBAR_KEY,
+  SORT_KEY,
+  TABS_VISIBLE_KEY,
+  THEME_KEY,
+  loadDockOpen,
+  loadDockTab,
+  loadNavMode,
+  loadPluginState,
+  loadSidebarOpen,
+  loadSort,
+  loadTabsVisible,
+  loadTheme,
+  systemPrefersDark,
+  type DocState,
+} from './components/app/prefs';
+import { createAppKeydownHandler } from './components/app/hotkeys';
+import { buildMenuActions, buildPaletteCommands } from './components/app/palette';
+import { Topbar } from './components/app/Topbar';
+import { GraphOverlay, MoveDialog } from './components/app/overlays';
+import { buildPageContextItems } from './components/app/pageMenu';
 
 export function App() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme);
@@ -917,126 +834,33 @@ export function App() {
   }, [sidebarWidth, dockWidth, sidebarCollapsedWidth, sidebarOpen, dockOpen]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const typing =
-        !!target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable);
-
-      // Alt+← / Alt+→ — история переходов (в полях ввода не перехватываем).
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing) {
-          e.preventDefault();
-          tabActionsRef.current.nav(e.key === 'ArrowLeft' ? 'back' : 'forward');
-          return;
-        }
-      }
-
-      if (e.key === 'Escape') {
-        if (e.defaultPrevented) return;
-        if (graphOpenRef.current) {
-          e.preventDefault();
-          setGraphOpen(false);
-          return;
-        }
-        if (moveTargetRef.current) {
-          e.preventDefault();
-          setMoveTarget(null);
-          return;
-        }
-        // Открытый диалог, меню или попап редактора закрывается своим обработчиком
-        // (useModal, ContextMenu, панель редактора) — не перехватываем Esc у них.
-        if (
-          typeof document !== 'undefined' &&
-          document.querySelector(
-            '.search-backdrop, .ctx, .icon-picker, .block-color-picker, .slash-panel, .mention-menu, .comment-pop, .sel-toolbar, .ref-picker, .findbar, .tags__suggest, .filterbar__panel',
-          )
-        ) {
-          return;
-        }
-        if (
-          zenRef.current &&
-          !paletteOpen &&
-          !searchOpen &&
-          !settingsOpen &&
-          !helpOpen &&
-          dialogState === null
-        ) {
-          setZenMode(false);
-          return;
-        }
-        if (dockOpenRef.current && !typing) {
-          e.preventDefault();
-          setDockOpen(false);
-          return;
-        }
-      }
-
-      const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const k = e.key.toLowerCase();
-      if (k === 'p' && !e.shiftKey) {
-        e.preventDefault();
-        setSearchTag(undefined);
-        setSearchOpen(true);
-        return;
-      }
-      if (k === 'k' && !e.shiftKey) {
-        e.preventDefault();
-        setPaletteOpen(true);
-        return;
-      }
-      if (k === ' ' && e.shiftKey) {
-        e.preventDefault();
-        setToolsInitialTab('capture');
-        setToolsOpen(true);
-        return;
-      }
-      if (k === 'b' && e.shiftKey) {
-        e.preventDefault();
-        setSidebarOpen((v) => !v);
-        return;
-      }
-      if (k === 'd' && e.shiftKey) {
-        e.preventDefault();
-        setDockOpen((v) => !v);
-        return;
-      }
-      if (k === 't' && e.shiftKey) {
-        e.preventDefault();
-        toggleTabsVisible();
-        return;
-      }
-      if (k === 'f' && e.shiftKey) {
-        e.preventDefault();
-        setZenMode((v) => !v);
-        return;
-      }
-      if (k === 'g' && e.shiftKey) {
-        e.preventDefault();
-        setGraphOpen((v) => !v);
-        return;
-      }
-      if (k === 'w' && !e.shiftKey && !e.altKey) {
-        if (view === 'editor' && tabsStateRef.current.active) {
-          e.preventDefault();
-          tabActionsRef.current.closeActive();
-        }
-        return;
-      }
-      if (view !== 'editor') return;
-      if (k === 'z') {
-        e.preventDefault();
-        if (e.shiftKey) redoOnce();
-        else undoOnce();
-      } else if (k === 'y') {
-        e.preventDefault();
-        redoOnce();
-      }
-    };
+    const onKey = createAppKeydownHandler({
+      view,
+      paletteOpen,
+      searchOpen,
+      settingsOpen,
+      helpOpen,
+      dialogState,
+      graphOpenRef,
+      moveTargetRef,
+      zenRef,
+      dockOpenRef,
+      tabsStateRef,
+      tabActionsRef,
+      setGraphOpen,
+      setMoveTarget,
+      setZenMode,
+      setDockOpen,
+      setSearchTag,
+      setSearchOpen,
+      setPaletteOpen,
+      setToolsInitialTab,
+      setToolsOpen,
+      setSidebarOpen,
+      toggleTabsVisible,
+      undoOnce,
+      redoOnce,
+    });
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [view, paletteOpen, searchOpen, settingsOpen, helpOpen, dialogState]);
@@ -1558,38 +1382,18 @@ export function App() {
     notify(tr("Иконка страницы обновлена"), 'success');
   };
 
-  const ctxItems: CtxItem[] = ctx
-    ? [
-        { label: tr("Открыть"), onClick: () => openPage(ctx.page) },
-        {
-          label: tr("Эмодзи…"),
-          onClick: () => {
-            setPageIconPicker({ x: ctx.x, y: ctx.y, page: ctx.page, section: 'emoji' });
-            setCtx(null);
-          },
-        },
-        {
-          label: tr("Иконка…"),
-          onClick: () => {
-            setPageIconPicker({ x: ctx.x, y: ctx.y, page: ctx.page, section: 'glyph' });
-            setCtx(null);
-          },
-        },
-        { label: tr("Новая подстраница"), onClick: () => void createChild(ctx.page) },
-        {
-          label: tr("Переименовать…"),
-          onClick: () => void renamePage(ctx.page),
-        },
-        {
-          label: ctx.page.pinned ? tr("Убрать из избранного") : tr("В избранное"),
-          onClick: () => void togglePinPage(ctx.page),
-        },
-        { label: tr("Переместить в…"), onClick: () => setMoveTarget(ctx.page) },
-        { label: tr("Дублировать"), onClick: () => void duplicatePage(ctx.page) },
-        { label: tr("Скачать .md"), onClick: () => downloadPageMd(ctx.page) },
-        { label: tr("Удалить"), danger: true, onClick: () => void deletePage(ctx.page) },
-      ]
-    : [];
+  const ctxItems: CtxItem[] = buildPageContextItems({
+    ctx,
+    openPage,
+    setPageIconPicker,
+    setCtx,
+    createChild,
+    renamePage,
+    togglePinPage,
+    setMoveTarget,
+    duplicatePage,
+    deletePage,
+  });
 
   const moveOptions = moveTarget
     ? pages.filter((p) => canMoveTo(pages, moveTarget, keyOf(p)))
@@ -1729,112 +1533,42 @@ export function App() {
 
   // Палитра Ctrl+K строится из модели меню (core/menu.ts): у каждой команды есть
   // путь по разделам («Вид → Тема») и клавиши быстрого вызова.
-  const menuActions: Record<string, () => void> = {
-    'new-page': () => openNew(),
-    search: () => openSearch(),
-    settings: () => setSettingsOpen(true),
-    'toggle-sidebar': () => setSidebarOpen((v) => !v),
-    'toggle-dock': () => setDockOpen((v) => !v),
-    'toggle-tabs': () => toggleTabsVisible(),
-    'toggle-focus': () => setZenMode((v) => !v),
-    'open-graph': () => setGraphOpen(true),
-    'toggle-split': () => {
-      const s = tabsStateRef.current;
-      if (s.splitKey) {
-        applyTabs(clearSplit(s));
-        return;
-      }
-      const other = s.tabs.find((t) => t.key !== s.active);
-      if (other) applyTabs(toggleSplit(s, other.key));
-      else notify(tr("Откройте ещё одну вкладку, чтобы разделить экран"));
-    },
-    'nav-back': () => goHistory('back'),
-    'nav-forward': () => goHistory('forward'),
-    'sidebar-width-increase': () => nudgeSidebarWidth(RESIZE_STEP),
-    'sidebar-width-decrease': () => nudgeSidebarWidth(-RESIZE_STEP),
-    'sidebar-width-reset': resetSidebarWidth,
-    'dock-width-increase': () => nudgeDockWidth(RESIZE_STEP),
-    'dock-width-decrease': () => nudgeDockWidth(-RESIZE_STEP),
-    'dock-width-reset': resetDockWidth,
-    'dock-comments': () => openDock('comments'),
-    'dock-outline': () => openDock('outline'),
-    'dock-links': () => openDock('links'),
-    'dock-props': () => openDock('props'),
-    'dock-ai': () => openDock('ai'),
-    'theme-light': () => applyTheme('light'),
-    'theme-dark': () => applyTheme('dark'),
-    'theme-system': () => applyTheme('system'),
-    'web-clip': () => setWebClipOpen(true),
-    'publish-site': () => setPublishOpen(true),
-    'git-export': () => setGitExportOpen(true),
-    'sync-now': () => {
-      void runSync(settings).then((msg) =>
-        notify(msg, msg.startsWith(tr("Ошибка")) ? 'error' : 'success'),
-      );
-    },
-  };
+  const menuActions = buildMenuActions({
+    openNew,
+    openSearch,
+    setSettingsOpen,
+    setSidebarOpen,
+    setDockOpen,
+    toggleTabsVisible,
+    setZenMode,
+    setGraphOpen,
+    tabsStateRef,
+    applyTabs,
+    notify,
+    goHistory,
+    nudgeSidebarWidth,
+    resetSidebarWidth,
+    nudgeDockWidth,
+    resetDockWidth,
+    openDock,
+    applyTheme,
+    setWebClipOpen,
+    setPublishOpen,
+    setGitExportOpen,
+    runSync,
+    settings,
+  });
 
-  const paletteCommands: PaletteCommand[] = [
-    ...paletteEntries()
-      .filter((e) => !!menuActions[e.command])
-      .filter((e) => e.command !== 'sync-now' || cloudEnabled)
-      .map(
-        (e): PaletteCommand => ({
-          id: e.id,
-          title: e.title,
-          group: e.group,
-          keywords: e.keywords,
-          path: e.path,
-          keys: e.keys,
-          run: menuActions[e.command],
-        }),
-      ),
-    ...TEMPLATES.map(
-      (t): PaletteCommand => ({
-        id: `tpl-${t.id}`,
-        title: tr("Шаблон: {0}", applyTemplatePlaceholders(t.title, { now: new Date() })),
-        hint: t.hint,
-        group: tr("Шаблоны"),
-        keywords: tr("новый, создать, {0}", t.tags.join(' ')),
-        run: () => openNew(t.id),
-      }),
-    ),
-    {
-      id: 'export-site',
-      title: tr("Скачать HTML-сайт"),
-      hint: tr("Все страницы одним автономным HTML-файлом"),
-      group: tr("Файл"),
-      keywords: tr("экспорт скачать html сайт публикация"),
-      run: exportStandaloneSite,
-    },
-    {
-      id: QUICK_CAPTURE_COMMAND.id,
-      title: QUICK_CAPTURE_COMMAND.title,
-      hint: QUICK_CAPTURE_HINT,
-      group: tr("Файл"),
-      path: tr("Файл"),
-      keywords: 'quick capture',
-      run: () => {
-        setToolsInitialTab('capture');
-        setToolsOpen(true);
-      },
-    },
-    {
-      id: 'tools',
-      title: tr("Инструменты…"),
-      hint: tr("Корзина, быстрый захват, импорт/экспорт, напоминания, шифрование, презентация"),
-      group: tr("Файл"),
-      path: tr("Файл"),
-      keywords:
-        tr("инструменты корзина восстановить удалённые импорт экспорт напоминания шифрование презентация быстрый захват"),
-      run: () => {
-        setToolsInitialTab(undefined);
-        setToolsOpen(true);
-      },
-    },
-    ...pluginCommands,
-    ...plugin2Commands,
-  ];
+  const paletteCommands = buildPaletteCommands({
+    menuActions,
+    openNew,
+    exportStandaloneSite,
+    setToolsInitialTab,
+    setToolsOpen,
+    pluginCommands,
+    plugin2Commands,
+    cloudEnabled,
+  });
 
   // Обработчики Electron: меню, watcher, Android share (через ref, чтобы не пересоздавать подписки).
   menuActionRef.current = (action, payload) => {
@@ -2036,143 +1770,25 @@ export function App() {
         }
       }}
     >
-      <header class="topbar">
-        <div class="topbar__left">
-          <button
-            type="button"
-            class="topbar__menu"
-            aria-label={tr("Показать/скрыть навигацию")}
-            title={tr("Показать/скрыть панель (Ctrl+Shift+B)")}
-            onClick={() => setSidebarOpen((v) => !v)}
-          >
-            <Icon name="panel" />
-          </button>
-          <button
-            type="button"
-            class="topbar__icon topbar__home"
-            aria-label={tr("Домой — Сегодня")}
-            title={tr("Домой — Сегодня")}
-            onClick={goHome}
-          >
-            <Icon name="home" />
-          </button>
-        </div>
-        <span class="topbar__spacer" />
-
-        <div class="topbar__right">
-          <div
-            class="save-status"
-            data-state={saveState}
-            role="status"
-            aria-live="polite"
-            title={
-              saveState === 'error'
-                ? tr("Не удалось сохранить изменения")
-                : tr("Изменения сохраняются автоматически")
-            }
-          >
-            <span class="save-status__dot" aria-hidden="true" />
-            <span class="save-status__text">
-              {saveState === 'saving'
-                ? i18n.t('common.saving')
-                : saveState === 'error'
-                  ? i18n.t('save.failed')
-                  : i18n.t('common.saved')}
-            </span>
-          </div>
-
-          {cloudEnabled && (
-            <button
-              type="button"
-              class={`cloud-btn cloud-btn--${cloudState}`}
-              disabled={cloudState === 'syncing'}
-              onClick={() => void runSync(settings)}
-              title={
-                cloudState === 'ok' && lastSync
-                  ? tr("Синхронизировано в {0} — нажмите, чтобы синхронизировать снова", new Date(lastSync).toLocaleTimeString('ru-RU', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    }))
-                  : tr("Синхронизация с облаком (WebDAV)")
-              }
-            >
-              <Icon name="cloud" size={16} />
-              <span class="cloud-btn__label">
-                {cloudState === 'syncing'
-                  ? tr("Синхронизация…")
-                  : cloudState === 'ok'
-                    ? tr("В облаке")
-                    : cloudState === 'error'
-                      ? tr("Ошибка облака")
-                      : tr("В облако")}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            class="topbar__search"
-            title={tr("Поиск (Ctrl+P)")}
-            aria-keyshortcuts="Control+P"
-            onClick={() => openSearch()}
-          >
-            <Icon name="search" size={16} />
-            <span class="topbar__search-label">{i18n.t('common.search')}</span>
-            <kbd class="topbar__kbd" aria-hidden="true">Ctrl P</kbd>
-          </button>
-
-          <div class="topbar__group">
-            <button
-              type="button"
-              class="topbar__icon topbar__icon--subtle"
-              aria-label={tr("Инструменты")}
-              title={tr("Инструменты: корзина, захват, импорт и экспорт, напоминания")}
-              onClick={() => {
-                setToolsInitialTab(undefined);
-                setToolsOpen(true);
-              }}
-            >
-              <Icon name="archive" />
-            </button>
-            <button
-              type="button"
-              class="topbar__icon topbar__icon--subtle"
-              aria-label={tr("Справка и горячие клавиши")}
-              title={tr("Справка и горячие клавиши")}
-              onClick={() => setHelpOpen(true)}
-            >
-              <Icon name="help" />
-            </button>
-          </div>
-
-          <div class="theme-switch theme-switch--compact" role="group" aria-label={tr("Оформление")} data-mode={mode}>
-            <span class="theme-switch__thumb" aria-hidden="true" />
-            {MODES.map((m) => (
-              <button
-                type="button"
-                key={m}
-                class={mode === m ? 'theme-switch__btn is-active' : 'theme-switch__btn'}
-                aria-pressed={mode === m}
-                aria-label={LABELS[m]}
-                title={LABELS[m]}
-                onClick={() => applyTheme(m)}
-              >
-                <Icon name={m === 'light' ? 'sun' : m === 'dark' ? 'moon' : 'system'} size={15} />
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            class="topbar__icon topbar__icon--subtle"
-            aria-label={i18n.t('settings.title')}
-            title={i18n.t('settings.title')}
-            onClick={() => setSettingsOpen(true)}
-          >
-            <Icon name="sliders" />
-          </button>
-        </div>
-      </header>
+      <Topbar
+        onToggleSidebar={() => setSidebarOpen((v) => !v)}
+        goHome={goHome}
+        saveState={saveState}
+        i18n={i18n}
+        cloudEnabled={cloudEnabled}
+        cloudState={cloudState}
+        lastSync={lastSync}
+        onSyncNow={() => void runSync(settings)}
+        onOpenSearch={() => openSearch()}
+        onOpenTools={() => {
+          setToolsInitialTab(undefined);
+          setToolsOpen(true);
+        }}
+        onOpenHelp={() => setHelpOpen(true)}
+        mode={mode}
+        onApplyTheme={applyTheme}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <div class="workspace">
         <div class={sidebarOpen ? 'sidebar-wrap is-open' : 'sidebar-wrap'}>
@@ -2593,25 +2209,14 @@ export function App() {
       />
 
       {graphOpen && (
-        <div class="graph-overlay" onMouseDown={() => setGraphOpen(false)}>
-          <div
-            ref={graphDialogRef}
-            class="graph-overlay__panel"
-            tabIndex={-1}
-            {...graphModal.dialogProps}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <GraphView
-              pages={pages}
-              currentId={view === 'editor' ? keyOf(doc.page) : undefined}
-              onOpen={(p) => {
-                setGraphOpen(false);
-                openPage(p);
-              }}
-              onClose={() => setGraphOpen(false)}
-            />
-          </div>
-        </div>
+        <GraphOverlay
+          pages={pages}
+          currentId={view === 'editor' ? keyOf(doc.page) : undefined}
+          panelRef={graphDialogRef}
+          dialogProps={graphModal.dialogProps}
+          onOpen={(p) => openPage(p)}
+          onClose={() => setGraphOpen(false)}
+        />
       )}
 
       <Toasts store={toastStoreRef.current} />
@@ -2631,44 +2236,14 @@ export function App() {
       )}
 
       {moveTarget && (
-        <div class="search-backdrop" onMouseDown={() => setMoveTarget(null)}>
-          <div
-            ref={moveDialogRef}
-            class="search"
-            tabIndex={-1}
-            {...moveModal.dialogProps}
-            onMouseDown={(e) => e.stopPropagation()}
-          >
-            <div class="history__head">
-              <strong>
-                {tr("Переместить страницу «{0}»", moveTarget.title || tr("Без названия"))}
-              </strong>
-              <button type="button" class="editor__link" onClick={() => setMoveTarget(null)}>
-                {tr("Закрыть")} </button>
-            </div>
-            <ul class="move__list">
-              <li>
-                <button
-                  type="button"
-                  class="move__item"
-                  onClick={() => void movePage(moveTarget, null)}
-                >
-                  {tr("— В корень —")} </button>
-              </li>
-              {moveOptions.map((p) => (
-                <li key={keyOf(p)}>
-                  <button
-                    type="button"
-                    class="move__item"
-                    onClick={() => void movePage(moveTarget, keyOf(p))}
-                  >
-                    {p.title || tr("Без названия")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+        <MoveDialog
+          page={moveTarget}
+          options={moveOptions}
+          panelRef={moveDialogRef}
+          dialogProps={moveModal.dialogProps}
+          onMove={(parentKey) => void movePage(moveTarget, parentKey)}
+          onClose={() => setMoveTarget(null)}
+        />
       )}
     </div>
   );
