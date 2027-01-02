@@ -176,3 +176,19 @@
 - writedown — https://github.com/NayamAmarshe/writedown
 
 > Статусы и приоритеты — предложение; перед реализацией каждого пункта стоит сверяться с текущим `docs/ROADMAP.md` и нашим состоянием кода.
+
+---
+
+## 8. Дополнение Wave 0 (2027-01-02): новые референсы
+
+Разобраны референсы, которых не было в таблице выше (полный аудит — `docs/AUDIT.md`, раздел 2 и отчёт research-агента):
+
+| Проект | Лицензия | Что взяли (паттерн, не код) | Что отбросили и почему |
+|---|---|---|---|
+| **MRNote** (`mrnote-ai/MRNote`) | AGPL-3.0 + NOTICE → только идеи | MCP-инструменты с отказом при невидимых правках (сверить с `propose_edit`/`aiEdit.ts`); memory graph людей/проектов/решений; AI-правки in-place с undo | Сервисный AI, офисные форматы |
+| **claude-obsidian** (`AgriciDaniel/claude-obsidian`) | **MIT** | Транзакционная запись vault (SHA-256 отпечаток → план → apply → журнал/recover) поверх `snapshots.ts`/`merge3.ts`; `wiki-lint` (health-check графа) над `graph.ts`/`wiki.ts` | Нужен AI-хост/Python; нет PDF/EPUB |
+| **AppFlowy** (`AppFlowy-IO/AppFlowy`) | AGPL-3.0 → только идеи | Паттерн «MCP-сервер + skill» как упаковка AI-плагина (`appflowy-ai-plugins`); локальный AI (Ollama) — уже есть в `ai.ts` | Flutter/Rust, сервер, self-hosted платный |
+| **Yoopta-Editor** (`yoopta-editor/Yoopta-Editor`) | **MIT** | AI Plugin Generator (описать блок → manifest + код + live-preview) под `plugins2.ts`/`pluginLoader.ts`; события `block:copy`/`path-change`, `batchOperations` | React/Slate, облачный Yoo AI, JSON ≠ `.md` |
+
+**Покрытие волн Wave 2–5 кодом репозитория (по grep):** RAG ✅ (`rag.ts`, `askNotes.ts`), MCP ✅ (`mcp.ts`, `mcpServer.ts`), web-clipper ✅ (`webClipper.ts`), импорт Notion ✅ (`importers.ts`), publish/standalone ✅; частично — CRDT/3-way (`sync.ts`, `merge3.ts`, `syncMerge.ts`), synced blocks (`blockRefs.ts`), health-check (`graph.ts`), plugins/AI-плагины (`plugins2.ts`, `pluginSandbox.ts`, `skills.ts` — test-only), CLI (`mcp.ts`); **нет** — Confluence-импорт, AI-действия над канвасом/БД, настоящий CRDT, AI Plugin Generator, memory graph.
+
