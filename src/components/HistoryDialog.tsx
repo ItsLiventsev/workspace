@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import { deleteSnapshot, snapshotsFor, type Snapshot } from '../core/snapshots';
 import { diffLines, diffSummary, renderDiffHtml } from '../core/diff';
 
@@ -30,6 +31,12 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
     setShowDiff(true);
   }, [open, fileName]);
 
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'История версий',
+  });
+
   if (!open) return null;
 
   const refresh = () => {
@@ -42,7 +49,13 @@ export function HistoryDialog({ open, fileName, onClose, onRestore, currentMd }:
 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
-      <div class="search" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        class="search"
+        tabIndex={-1}
+        {...dialogProps}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <div class="history__head">
           <strong>История версий</strong>
           <button type="button" class="editor__link" onClick={onClose}>

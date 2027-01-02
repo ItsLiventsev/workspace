@@ -1,9 +1,13 @@
 /**
- * Конфигурация E2E-каркаса Playwright (см. e2e/smoke.e2e.ts).
- * Не подключается к vitest/tsc; запускается после установки @playwright/test.
+ * Конфигурация E2E-тестов Playwright (см. e2e/smoke.e2e.ts).
+ * Запускается после сборки: npm run build && npm run e2e.
+ * В CI используется Chromium: npx playwright install --with-deps chromium.
+ * Локально можно указать браузер через PLAYWRIGHT_CHANNEL=msedge (или chrome).
  *
  * @ts-nocheck
  */
+const channel = process.env.PLAYWRIGHT_CHANNEL || undefined;
+
 export default {
   testDir: './e2e',
   testMatch: /.*\.e2e\.ts/,
@@ -13,5 +17,7 @@ export default {
   use: {
     headless: true,
     viewport: { width: 1280, height: 800 },
+    ...(channel ? { channel } : {}),
+    trace: 'retain-on-failure',
   },
 };

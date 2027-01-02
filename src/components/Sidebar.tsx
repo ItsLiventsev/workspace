@@ -1,6 +1,8 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { Page } from '../core/types';
+import { createI18n, type I18n } from '../core/i18n';
+import { loadSettings } from '../core/settings';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
 import { collectTagIndex } from '../core/tagSync';
@@ -40,6 +42,11 @@ export interface SidebarProps {
   onFilterChange?: (next: SidebarFilterState) => void;
   /** Полный сброс фильтров. */
   onFilterReset?: () => void;
+  /**
+   * Интернационализация (необязательно). Без пропса язык берётся из
+   * сохранённых настроек (general.language), а при недоступности — ru.
+   */
+  i18n?: I18n;
 }
 
 const SIDE_TEMPLATES = TEMPLATES.slice(0, 3);
@@ -62,7 +69,17 @@ export function Sidebar({
   filter,
   onFilterChange,
   onFilterReset,
+  i18n: i18nProp,
 }: SidebarProps) {
+  const i18n = useMemo(() => {
+    if (i18nProp) return i18nProp;
+    try {
+      return createI18n(loadSettings().general.language);
+    } catch {
+      return createI18n(undefined);
+    }
+  }, [i18nProp]);
+  const t = i18n.t;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
@@ -170,7 +187,7 @@ export function Sidebar({
           <button
             type="button"
             class={hasChildren ? 'tree__chev' : 'tree__chev is-empty'}
-            aria-label={isCollapsed ? 'Развернуть' : 'Свернуть'}
+            aria-label={isCollapsed ? t('sidebar.expandNode') : t('sidebar.collapseNode')}
             tabIndex={hasChildren ? 0 : -1}
             onClick={() => hasChildren && toggleNode(k)}
           >
@@ -181,7 +198,7 @@ export function Sidebar({
           <button
             type="button"
             class="tree__label"
-            title={p.title || 'Без названия'}
+            title={p.title || t('tabs.untitled')}
             draggable={onDropPage ? true : undefined}
             onClick={() => onOpen(p)}
             onContextMenu={(e) => openMenu(e, p)}
@@ -195,7 +212,7 @@ export function Sidebar({
             ) : (
               <Icon name="file" size={14} class="row-icon" />
             )}
-            <span class="tree__title">{p.title || 'Без названия'}</span>
+            <span class="tree__title">{p.title || t('tabs.untitled')}</span>
           </button>
         </div>
         {hasChildren && !isCollapsed && (
@@ -206,7 +223,7 @@ export function Sidebar({
   };
 
   return (
-    <aside class="sidebar" aria-label="Навигация">
+    <aside class="sidebar" aria-label={t('sidebar.nav')}>
       <div class="sidebar__head">
         <span class="brand brand--side" aria-label="itsnotes">
           <sup>its</sup>notes
@@ -215,40 +232,40 @@ export function Sidebar({
           type="button"
           class="sidebar__collapse"
           onClick={onCollapse}
-          title="Свернуть панель (Ctrl+Shift+B)"
-          aria-label="Свернуть панель"
+          title={t('sidebar.collapsePanelHint')}
+          aria-label={t('sidebar.collapsePanel')}
         >
           <Icon name="panel" />
         </button>
       </div>
 
       <div class="sidebar__scroll">
-        <nav class="sidebar__actions" aria-label="Быстрые действия">
+        <nav class="sidebar__actions" aria-label={t('common.quickActions')}>
           <button
             type="button"
             class="sidebar__action sidebar__action--primary"
             onClick={onNew}
-            title="Новая страница"
+            title={t('menu.file.new')}
           >
             <Icon name="plus" size={16} />
-            <span class="sidebar__action-label">Новая страница</span>
+            <span class="sidebar__action-label">{t('menu.file.new')}</span>
           </button>
           {onNewBoard && (
             <button
               type="button"
               class="sidebar__action sidebar__action--board"
               onClick={onNewBoard}
-              title="Новая доска — страница с канвасом на всю страницу"
+              title={t('sidebar.newBoardHint')}
             >
               <Icon name="board" size={16} />
-              <span class="sidebar__action-label">Новая доска</span>
+              <span class="sidebar__action-label">{t('sidebar.newBoard')}</span>
             </button>
           )}
         </nav>
 
         {pinned.length > 0 && (
           <section class="sidebar__section">
-            <h3 class="sidebar__h">Закреплённые</h3>
+            <h3 class="sidebar__h">{t('sidebar.pinned')}</h3>
             <ul class="side__list">
               {pinned.map((p) => (
                 <li key={keyOf(p)} class="side__item">
@@ -265,7 +282,7 @@ export function Sidebar({
                     ) : (
                       <Icon name="star" size={15} class="row-icon row-icon--star" />
                     )}
-                    <span class="side__link-title">{p.title || 'Без названия'}</span>
+                    <span class="side__link-title">{p.title || t('tabs.untitled')}</span>
                   </button>
                 </li>
               ))}
@@ -275,19 +292,19 @@ export function Sidebar({
 
         <section class="sidebar__section">
           <div class="sidebar__section-head">
-            <h3 class="sidebar__h">Страницы</h3>
+            <h3 class="sidebar__h">{t('sidebar.pages')}</h3>
             <span class="sidebar__section-actions">
               {mode === 'library' && (
                 <select
                   class="sidebar__sort-select"
-                  title="Сортировка"
-                  aria-label="Сортировка"
+                  title={t('sidebar.sort')}
+                  aria-label={t('sidebar.sort')}
                   value={sortMode}
                   onChange={(e) => onSortChange(e.currentTarget.value as SortMode)}
                 >
-                  <option value="title">По названию</option>
-                  <option value="edited">По изменению</option>
-                  <option value="created">По созданию</option>
+                  <option value="title">{t('sidebar.sort.title')}</option>
+                  <option value="edited">{t('sidebar.sort.edited')}</option>
+                  <option value="created">{t('sidebar.sort.created')}</option>
                 </select>
               )}
               <button
@@ -295,10 +312,10 @@ export function Sidebar({
                 class="sidebar__viewbtn"
                 title={
                   mode === 'tree'
-                    ? 'Вид: дерево — переключить на список'
-                    : 'Вид: список — переключить на дерево'
+                    ? t('sidebar.view.treeToList')
+                    : t('sidebar.view.listToTree')
                 }
-                aria-label="Переключить вид"
+                aria-label={t('sidebar.view.toggle')}
                 onClick={() => onModeChange(mode === 'tree' ? 'library' : 'tree')}
               >
                 <Icon name={mode === 'tree' ? 'tree' : 'list'} size={16} />
@@ -317,32 +334,30 @@ export function Sidebar({
 
           {pages.length === 0 ? (
             <div class="sidebar__empty-state">
-              <p class="sidebar__empty-text">
-                Страниц пока нет. Создайте первую или начните с шаблона.
-              </p>
+              <p class="sidebar__empty-text">{t('sidebar.empty')}</p>
               {onNewFromTemplate && (
                 <div class="sidebar__templates">
                   {onNewBoard && (
                     <button
                       type="button"
                       class="sidebar__template-card"
-                      title="Новая доска — пустой холст на всю страницу"
+                      title={t('sidebar.newBoardEmptyHint')}
                       onClick={onNewBoard}
                     >
                       <Icon name="board" size={16} />
-                      <span>Доска</span>
+                      <span>{t('sidebar.board')}</span>
                     </button>
                   )}
-                  {SIDE_TEMPLATES.map((t) => (
+                  {SIDE_TEMPLATES.map((tpl) => (
                     <button
                       type="button"
-                      key={t.id}
+                      key={tpl.id}
                       class="sidebar__template-card"
-                      title={t.hint}
-                      onClick={() => onNewFromTemplate(t.id)}
+                      title={tpl.hint}
+                      onClick={() => onNewFromTemplate(tpl.id)}
                     >
                       <Icon name="file" size={16} />
-                      <span>{applyTemplatePlaceholders(t.title, { now: new Date() })}</span>
+                      <span>{applyTemplatePlaceholders(tpl.title, { now: new Date() })}</span>
                     </button>
                   ))}
                 </div>
@@ -350,13 +365,13 @@ export function Sidebar({
             </div>
           ) : filteredPages.length === 0 && filterActive ? (
             <div class="sidebar__filter-empty" role="status">
-              <p class="sidebar__empty">Ничего не найдено по выбранным фильтрам</p>
+              <p class="sidebar__empty">{t('sidebar.filterEmpty')}</p>
               <button type="button" class="sidebar__filter-reset" onClick={resetFilter}>
-                Сбросить фильтры
+                {t('sidebar.filterReset')}
               </button>
             </div>
           ) : unpinned.length === 0 && pinned.length > 0 ? (
-            filterActive ? null : <p class="sidebar__empty">Других страниц нет</p>
+            filterActive ? null : <p class="sidebar__empty">{t('sidebar.otherPagesEmpty')}</p>
           ) : unpinned.length === 0 && filterActive ? null : mode === 'tree' ? (
             <ul
               class={dragKey !== null ? 'tree__list is-droptarget' : 'tree__list'}
@@ -401,7 +416,7 @@ export function Sidebar({
                     ) : (
                       <Icon name="file" size={15} class="row-icon" />
                     )}
-                    <span class="side__link-title">{p.title || 'Без названия'}</span>
+                    <span class="side__link-title">{p.title || t('tabs.untitled')}</span>
                     <span class="side__meta">{shortDate(p.edited)}</span>
                   </button>
                 </li>
@@ -412,23 +427,21 @@ export function Sidebar({
 
         {tags.length > 0 && onTagClick && (
           <section class="sidebar__section sidebar__section--tags">
-            <h3 class="sidebar__h">Теги</h3>
+            <h3 class="sidebar__h">{t('sidebar.tags')}</h3>
             {filterActive && (
-              <p class="sidebar__filter-hint">
-                Фильтры активны — используйте «Сбросить» в разделе «Страницы».
-              </p>
+              <p class="sidebar__filter-hint">{t('sidebar.filterHint')}</p>
             )}
-            <div class="sidebar__tags" role="group" aria-label="Теги страниц">
-              {tags.map((t) => (
+            <div class="sidebar__tags" role="group" aria-label={t('sidebar.tagsLabel')}>
+              {tags.map((tag) => (
                 <button
                   type="button"
-                  key={t.tag}
-                  class={`tag-chip tag-chip--clickable ${tagColorClass(t.tag)}`}
-                  title={`Показать все страницы с тегом #${t.tag} (${t.count})`}
-                  onClick={() => onTagClick(t.tag)}
+                  key={tag.tag}
+                  class={`tag-chip tag-chip--clickable ${tagColorClass(tag.tag)}`}
+                  title={t('sidebar.tagHint', { tag: tag.tag, count: tag.count })}
+                  onClick={() => onTagClick(tag.tag)}
                 >
-                  <span class="tag-chip__name">#{t.tag}</span>
-                  <span class="tag-chip__count">{t.count}</span>
+                  <span class="tag-chip__name">#{tag.tag}</span>
+                  <span class="tag-chip__count">{tag.count}</span>
                 </button>
               ))}
             </div>

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
 import { buildPublishSite } from '../core/publish';
 import { downloadText, downloadVaultZip } from '../core/export';
-import { dialogAria } from '../core/a11y';
+import { useModal } from './Modal';
 
 export interface PublishDialogProps {
   open: boolean;
@@ -23,6 +23,12 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
     if (!open) return;
     setError('');
   }, [open]);
+
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Публикация сайта',
+  });
 
   const result = useMemo(() => {
     if (!open) return null;
@@ -59,8 +65,10 @@ export function PublishDialog({ open, pages, onClose }: PublishDialogProps): JSX
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search dialog"
-        {...(dialogAria({ label: 'Публикация сайта' }) as unknown as Record<string, unknown>)}
+        tabIndex={-1}
+        {...dialogProps}
         style={{ width: 'min(760px, 96vw)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >

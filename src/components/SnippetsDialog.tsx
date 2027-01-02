@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import type { Block } from '../core/types';
 import { parseMarkdown, serializeBlock } from '../core/md';
 import {
@@ -64,6 +65,12 @@ export function SnippetsDialog({
     setError(null);
     setDeleteId(null);
   }, [open]);
+
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Сниппеты',
+  });
 
   const filtered = useMemo(() => {
     const q = query.trim();
@@ -150,10 +157,10 @@ export function SnippetsDialog({
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Сниппеты"
+        tabIndex={-1}
+        {...dialogProps}
         style={{
           width: 'min(94vw, 780px)',
           maxWidth: '780px',

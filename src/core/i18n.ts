@@ -61,6 +61,7 @@ const RU = {
   'common.no': 'Нет',
   'common.all': 'Все',
   'common.more': 'Ещё',
+  'common.quickActions': 'Быстрые действия',
   'status.selectedOfTotal': 'Выбрано {selected} из {total}',
 
   // Меню
@@ -153,6 +154,61 @@ const RU = {
   'error.unsupportedFormat': 'Неподдерживаемый формат',
   'error.unknown': 'Неизвестная ошибка',
   'error.offline': 'Устройство не в сети',
+
+  // Сайдбар
+  'sidebar.nav': 'Навигация',
+  'sidebar.collapsePanel': 'Свернуть панель',
+  'sidebar.collapsePanelHint': 'Свернуть панель (Ctrl+Shift+B)',
+  'sidebar.newBoard': 'Новая доска',
+  'sidebar.newBoardHint': 'Новая доска — страница с канвасом на всю страницу',
+  'sidebar.newBoardEmptyHint': 'Новая доска — пустой холст на всю страницу',
+  'sidebar.board': 'Доска',
+  'sidebar.pinned': 'Закреплённые',
+  'sidebar.pages': 'Страницы',
+  'sidebar.sort': 'Сортировка',
+  'sidebar.sort.title': 'По названию',
+  'sidebar.sort.edited': 'По изменению',
+  'sidebar.sort.created': 'По созданию',
+  'sidebar.view.toggle': 'Переключить вид',
+  'sidebar.view.treeToList': 'Вид: дерево — переключить на список',
+  'sidebar.view.listToTree': 'Вид: список — переключить на дерево',
+  'sidebar.expandNode': 'Развернуть',
+  'sidebar.collapseNode': 'Свернуть',
+  'sidebar.empty': 'Страниц пока нет. Создайте первую или начните с шаблона.',
+  'sidebar.filterEmpty': 'Ничего не найдено по выбранным фильтрам',
+  'sidebar.filterReset': 'Сбросить фильтры',
+  'sidebar.otherPagesEmpty': 'Других страниц нет',
+  'sidebar.tags': 'Теги',
+  'sidebar.tagsLabel': 'Теги страниц',
+  'sidebar.filterHint': 'Фильтры активны — используйте «Сбросить» в разделе «Страницы».',
+  'sidebar.tagHint': 'Показать все страницы с тегом #{tag} ({count})',
+
+  // Панель «Сегодня»
+  'today.title': 'Сегодня',
+  'today.summaryLabel': 'Сводка задач',
+  'today.overdue': 'Просрочено',
+  'today.done': 'Выполнено',
+  'today.doneToday': 'Выполнено сегодня',
+  'today.notDone': 'Не выполнено',
+  'today.checkTask': 'Выполнить: {text}',
+  'today.uncheckTask': 'Снять отметку: {text}',
+  'today.priority.high': 'высокий',
+  'today.priority.med': 'средний',
+  'today.priority.low': 'низкий',
+  'today.templates': 'Шаблоны:',
+  'today.empty':
+    'Пока нет страниц и задач. Создайте первую страницу или шаблон — сводка появится здесь.',
+  'today.tasksToday': 'Задачи на сегодня',
+  'today.tasksEmpty':
+    'На сегодня задач нет. Добавьте дату @{date} к задаче — она появится здесь.',
+  'today.datePlaceholder': 'ГГГГ-ММ-ДД',
+  'today.recent': 'Недавние',
+  'today.noPages': 'Пока нет страниц.',
+  'today.favorites': 'Избранное',
+  'today.tags': 'Теги',
+  'today.tagHint': 'Страницы с тегом «{tag}»',
+  'today.totals':
+    'Всего задач: {total} · открыто {open} · выполнено {done} · с датой {withDue} · без даты {withoutDue}',
 } as const;
 
 /** Ключи словаря; английский словарь обязан содержать их все. */
@@ -191,6 +247,7 @@ const EN: Record<TranslationKey, string> = {
   'common.no': 'No',
   'common.all': 'All',
   'common.more': 'More',
+  'common.quickActions': 'Quick actions',
   'status.selectedOfTotal': '{selected} of {total} selected',
 
   // Menu
@@ -283,6 +340,61 @@ const EN: Record<TranslationKey, string> = {
   'error.unsupportedFormat': 'Unsupported format',
   'error.unknown': 'Unknown error',
   'error.offline': 'Device is offline',
+
+  // Sidebar
+  'sidebar.nav': 'Navigation',
+  'sidebar.collapsePanel': 'Collapse sidebar',
+  'sidebar.collapsePanelHint': 'Collapse sidebar (Ctrl+Shift+B)',
+  'sidebar.newBoard': 'New board',
+  'sidebar.newBoardHint': 'New board — a page with a full-page canvas',
+  'sidebar.newBoardEmptyHint': 'New board — a blank full-page canvas',
+  'sidebar.board': 'Board',
+  'sidebar.pinned': 'Pinned',
+  'sidebar.pages': 'Pages',
+  'sidebar.sort': 'Sort',
+  'sidebar.sort.title': 'By title',
+  'sidebar.sort.edited': 'By edited',
+  'sidebar.sort.created': 'By created',
+  'sidebar.view.toggle': 'Switch view',
+  'sidebar.view.treeToList': 'View: tree — switch to list',
+  'sidebar.view.listToTree': 'View: list — switch to tree',
+  'sidebar.expandNode': 'Expand',
+  'sidebar.collapseNode': 'Collapse',
+  'sidebar.empty': 'No pages yet. Create one or start from a template.',
+  'sidebar.filterEmpty': 'Nothing matches the selected filters',
+  'sidebar.filterReset': 'Reset filters',
+  'sidebar.otherPagesEmpty': 'No other pages',
+  'sidebar.tags': 'Tags',
+  'sidebar.tagsLabel': 'Page tags',
+  'sidebar.filterHint': 'Filters are active — use “Reset” in the Pages section.',
+  'sidebar.tagHint': 'Show all pages tagged #{tag} ({count})',
+
+  // Today panel
+  'today.title': 'Today',
+  'today.summaryLabel': 'Task summary',
+  'today.overdue': 'Overdue',
+  'today.done': 'Done',
+  'today.doneToday': 'Done today',
+  'today.notDone': 'Not done',
+  'today.checkTask': 'Mark as done: {text}',
+  'today.uncheckTask': 'Mark as not done: {text}',
+  'today.priority.high': 'high',
+  'today.priority.med': 'medium',
+  'today.priority.low': 'low',
+  'today.templates': 'Templates:',
+  'today.empty':
+    'No pages or tasks yet. Create your first page or template and the summary will appear here.',
+  'today.tasksToday': 'Tasks for today',
+  'today.tasksEmpty':
+    'No tasks for today. Add a due date @{date} to a task — it will appear here.',
+  'today.datePlaceholder': 'YYYY-MM-DD',
+  'today.recent': 'Recent',
+  'today.noPages': 'No pages yet.',
+  'today.favorites': 'Favorites',
+  'today.tags': 'Tags',
+  'today.tagHint': 'Pages tagged “{tag}”',
+  'today.totals':
+    'Total tasks: {total} · open {open} · done {done} · with due date {withDue} · without due date {withoutDue}',
 };
 
 /** Словари переводов, доступные только для чтения. */
@@ -294,6 +406,102 @@ export const DICTIONARIES: Readonly<Record<Locale, Readonly<Record<string, strin
 /** Список ключей словаря для локали (неизвестная локаль даёт ru). */
 export function dictionaryKeys(locale?: unknown): string[] {
   return Object.keys(DICTIONARIES[normalizeLocale(locale)]);
+}
+
+// ——— Псевдолокаль для отладки длины строк и вёрстки ———
+
+/**
+ * Имя псевдолокали для отладки интерфейса. Намеренно не входит в тип Locale:
+ * псевдолокаль не словарь, а преобразование готовых строк.
+ */
+export const PSEUDO_LOCALE = 'x-pseudo' as const;
+
+/** Узнаёт псевдолокаль: «x-pseudo», «x-pseudo-en», «X_PSEUDO» и т.п. */
+export function isPseudoLocale(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim().toLowerCase().replace(/_/g, '-');
+  return trimmed === PSEUDO_LOCALE || trimmed.startsWith(PSEUDO_LOCALE + '-');
+}
+
+const PSEUDO_LATIN_LOWER = 'abcdefghijklmnopqrstuvwxyz';
+const PSEUDO_LATIN_LOWER_MAP = 'áƀçðéƒĝĥíĵķļɱñóþǫŕšţúṽŵẋýž';
+const PSEUDO_LATIN_UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const PSEUDO_LATIN_UPPER_MAP = 'ÁƁÇÐÉƑĜĤÍĴĶĻṀÑÓÞǪŔŠŢÚṼŴẊÝŽ';
+const CYRILLIC_CHAR = /[\u0400-\u04FF]/;
+
+function pseudoChar(ch: string): string {
+  const lower = PSEUDO_LATIN_LOWER.indexOf(ch);
+  if (lower >= 0) return PSEUDO_LATIN_LOWER_MAP[lower] ?? ch;
+  const upper = PSEUDO_LATIN_UPPER.indexOf(ch);
+  if (upper >= 0) return PSEUDO_LATIN_UPPER_MAP[upper] ?? ch;
+  if (CYRILLIC_CHAR.test(ch)) return ch + '\u0307';
+  return ch;
+}
+
+export interface PseudoLocalizeOptions {
+  /** Обрамлять непустую строку маркерами ⟦…⟧ (по умолчанию true). */
+  markers?: boolean;
+  /**
+   * Расширение длины для проверки переполнения: 0 — без расширения,
+   * 0.4 — примерно +40% букв, 1 — каждая буква повторяется дважды.
+   */
+  expand?: number;
+}
+
+/**
+ * Превращает строку в псевдолокаль: латинские буквы получают диакритику,
+ * кириллица — точку сверху, плейсхолдеры {name} остаются нетронутыми,
+ * необязательные маркеры ⟦…⟧ и расширение помогают заметить обрезку текста.
+ * Неизвестные типы дают '', функция не бросает исключений.
+ */
+export function pseudoLocalize(value: unknown, options?: PseudoLocalizeOptions | null): string {
+  if (typeof value !== 'string' || value.length === 0) return '';
+  const raw = options && typeof options === 'object' && !Array.isArray(options) ? options : undefined;
+  const markers = raw?.markers !== false;
+  const rawExpand = typeof raw?.expand === 'number' && Number.isFinite(raw.expand) ? raw.expand : 0;
+  const expand = Math.min(2, Math.max(0, rawExpand));
+
+  let out = '';
+  let carry = 0;
+  const append = (chunk: string) => {
+    for (let i = 0; i < chunk.length; i += 1) {
+      const ch = chunk[i] ?? '';
+      if (!ch) continue;
+      const mapped = pseudoChar(ch);
+      out += mapped;
+      if (expand > 0 && ch.toLowerCase() !== ch.toUpperCase()) {
+        carry += expand;
+        while (carry >= 1) {
+          out += mapped;
+          carry -= 1;
+        }
+      }
+    }
+  };
+
+  const token = /\{[A-Za-z0-9_]+\}/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = token.exec(value)) !== null) {
+    append(value.slice(last, match.index));
+    out += match[0];
+    last = match.index + match[0].length;
+  }
+  append(value.slice(last));
+
+  if (!out) return '';
+  if (!markers || out.trim().length === 0) return out;
+  return `⟦${out}⟧`;
+}
+
+/** Псевдолокализованная копия словаря локали (для отладки вёрстки). */
+export function pseudoDictionary(locale?: unknown): Record<string, string> {
+  const dict = DICTIONARIES[normalizeLocale(locale)];
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(dict)) {
+    result[key] = pseudoLocalize(value);
+  }
+  return result;
 }
 
 export type TranslationVars = Record<string, string | number | boolean | bigint | null | undefined>;

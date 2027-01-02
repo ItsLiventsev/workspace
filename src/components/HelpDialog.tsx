@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useModal } from './Modal';
 
 export interface HelpDialogProps {
   open: boolean;
@@ -24,14 +25,19 @@ const SHORTCUTS: [string, string][] = [
 
 /** Окно справки с горячими клавишами и краткой шпаргалкой по разметке. */
 export function HelpDialog({ open, onClose }: HelpDialogProps): JSX.Element | null {
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Справка',
+  });
   if (!open) return null;
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search help"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Справка"
+        tabIndex={-1}
+        {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">

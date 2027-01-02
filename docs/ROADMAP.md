@@ -1,6 +1,6 @@
 # itsnotes — анализ и роудмап развития
 
-Обновлено: 2027-01-01. Дополняет [TZ.md](TZ.md).
+Обновлено: 2027-01-02 (актуализировано после P0–P2: 2488 тестов в 107 файлах, сборка ≈ 1,39 МБ). Дополняет [TZ.md](TZ.md).
 
 ## 1. Что уже есть
 
@@ -96,18 +96,19 @@
 - **PWA** — сделано (манифест, service worker, иконка); проверка на реальном https-хостинге — остаётся.
 
 ### 2.6. Дизайн и UX
-- **Сделано**: чистое меню без дублей, иконочный тулбар редактора и канваса, правая панель-док (Комментарии/Оглавление/Связи/ИИ), иконки и цвета тегов, модальные диалоги `Dialog`/`askDialog`, тосты, справка, View Transitions, микро-анимации с `prefers-reduced-motion`, настройки в две колонки с иконками разделов.
-- **Motion-система**: токены длительностей/кривых, FLIP для панелей/дока/дерева, `usePresence`, hover-reveal контролов (`Textus\src\ui\motion\{motion-tokens.css,flip.ts,usePresence.ts}`, `Lydie\packages\ui\src\motion.ts`, MIT).
-- **Настройки с поиском** по разделам и deep-link (`Textus\src\panels\settings\settings-search.ts`); язык RU/EN.
+- **Сделано**: чистое меню без дублей, иконочный тулбар редактора и канваса, правая панель-док (Комментарии/Оглавление/Связи/ИИ), иконки и цвета тегов, модальные диалоги на общем `Modal` (focus-trap, возврат фокуса, `aria-modal`, Escape/overlay), тосты, справка, View Transitions, микро-анимации с `prefers-reduced-motion`, настройки в две колонки с иконками разделов, container queries, touch-правила (44px, safe-area), `prefers-contrast`/`forced-colors`, `docs/DESIGN_SYSTEM.md` и автотест контраста токенов.
+- **Motion-система** (готово): токены длительностей/кривых, FLIP/`usePresence` для списков, вкладок и тостов, View Transitions с fallback, анимации через `transform`/`opacity`/`clip-path`, hover-reveal контролов (`Textus\src\ui\motion\{motion-tokens.css,flip.ts,usePresence.ts}`, `Lydie\packages\ui\src\motion.ts`, MIT).
+- **Настройки с поиском** по разделам и deep-link (`Textus\src\panels\settings\settings-search.ts`); язык RU/EN, псевдолокаль.
 - **Подсветка текущего раздела в оглавлении** при прокрутке (`Textus\src\panels\files\outline-current.ts`).
 - **Палитра команд**: подключить `slashItems()` плагинов и темы к меню редактора/палитре.
 - **Анимации**: ripple/переходы, drag-indicator и drop-indicator (`AFFiNE ...\components\src\{drop-indicator,block-selection}`).
-- **Доступность**: aria-атрибуты, фокус-ловушки в диалогах, клавиатурная навигация меню (`Eidos\packages\eidos-file-ui\src\ui\menu-navigation.ts`).
+- **Доступность**: aria-атрибуты, общий focus-trap в диалогах, клавиатурная навигация меню; остаётся пройти полный чек-лист WCAG 2.2 (focus-not-obscured, dragging alternatives, target size, consistent help, redundant entry) (`Eidos\packages\eidos-file-ui\src\ui\menu-navigation.ts`).
 
 ### 2.7. Качество
-- **E2E-тесты** (Playwright) для ключевых сценариев; визуальные скриншоты панелей (`Textus playwright.shots.config.ts`).
-- **Бенчмарки** набора/скролла/больших документов (`Textus\bench\*`).
-- **Проверка на реальном WebDAV-сервере**; **i18n**; импорт Samsung Notes.
+- **E2E-тесты** (Playwright) ✅ — smoke + axe WCAG 2.2 в `e2e/smoke.e2e.ts`; ⏳ полный набор сценариев и визуальные скриншоты панелей (`Textus playwright.shots.config.ts`).
+- **Бенчмарки** набора/скролла/больших документов (`Textus\bench\*`) — ⏳.
+- **Проверка на реальном WebDAV-сервере** — ⏳; **i18n** — каркас RU/EN, псевдолокаль и 57 ключей готовы ✅, остаётся вынести строки (1689 вхождений в 35 файлах) ⏳; импорт Samsung Notes — ⏳.
+- **CI и релиз** ✅ — `.github/workflows/ci.yml` (typecheck + test + build + e2e), `.github/workflows/release.yml`, `CHANGELOG.md`, `docs/RELEASING.md`, `npm run package:electron`; ⏳ тег `v0.1.0` и публикация GitHub Release.
 
 ### 2.8. ИИ, базы данных, плагины — развитие
 - **БД v2**: типы `relation`/`lookup`/`formula`/`rating`/`progress`/`file`/`createdTime`, связи между базами, представление «Лента» и «Форма», сохраняемые view с filter/sorts/hidden/statistics, итоговая строка по колонкам, шаблоны записей, CSV-импорт с типами и экспорт текущего view (`Eidos\packages\eidos-file\src\{types,formula,query,csv}.ts`, `eidos-file-ui\number-format-bar.tsx`, `Lydie\plugins\databases\src\{tabs-model,templates}.ts`, `table\{SummaryRow,table-import}.tsx`).
@@ -143,7 +144,7 @@
 - Ревью-ветки `.md` (draft → diff → approve).
 
 **Доработать (качество):**
-- Roundtrip-корпус `.md` и тесты сохранения; виртуализация длинных страниц/таблиц; motion-токены и FLIP; e2e и бенчмарки; клавиатурная навигация меню; подсветка текущего раздела в оглавлении.
+- Roundtrip-корпус `.md` и тесты сохранения; виртуализация длинных страниц/таблиц; Web Worker для поиска/подсветки; ленивая загрузка тяжёлых диалогов; бенчмарки и visual regression; полный чек-лист WCAG 2.2; клавиатурная навигация меню; подсветка текущего раздела в оглавлении (motion-токены, FLIP и E2E smoke уже внедрены).
 
 **Итог по лицензиям:** перенимать код — только MIT/Apache-2.0 (AFFiNE core, Textus, Oxynote, MIT-пакеты Eidos и Lydie) с сохранением copyright; из AGPL-проектов (Docmost, Eidos-app, Lydie-app, PrivacyNotes, writedown) — только идеи и паттерны; `@tiptap-pro/*` и `packages/ee` не копировать.
 
@@ -245,6 +246,7 @@
 - ⏳ Впереди UI-подключение: чат в доке с SSE и принятием правок по одной, загрузка плагинов из vault и их `slashItems()`/темы в меню и палитре, коннекторы/сетка/undo-redo/resize в `SketchCanvas`.
 - Итог: `tsc --noEmit` чисто, **735 тестов в 40 файлах** (было 596 в 32), сборка `dist/itsnotes.html` ≈ 683 КБ.
 
-### v1.0 — «Экспорт, качество, релиз»
-- Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view; импорт Samsung Notes.
-- E2E (Playwright), бенчмарки набора/скролла/больших документов, визуальные скриншоты панелей; motion-токены и анимации внедрены (motion v2: токены `--motion-*`, кривые out/in-out/spring/snap, keyframes `m-*`, hover/press для кнопок и иконок, вход/выход тостов, оверлеи, панели, блоки, таблицы, reduced-motion), FLIP — впереди; доступность и клавиатурная навигация; i18n (RU/EN).
+### v1.0 — «Экспорт, качество, релиз» (в работе)
+- Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view ✅; импорт Samsung Notes — ⏳.
+- E2E (Playwright) smoke + axe ✅, бенчмарки набора/скролла/больших документов и visual regression — ⏳; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств и reduced-motion ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke ✅, полный чек-лист WCAG 2.2 — ⏳; i18n: каркас RU/EN и псевдолокаль ✅, вынос оставшихся строк — ⏳.
+- Инфраструктура: **2488 тестов в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,39 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release `v0.1.0` — ⏳ после push тега.

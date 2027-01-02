@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
 import { clipHtmlToPage } from '../core/webClipper';
-import { dialogAria } from '../core/a11y';
+import { useModal } from './Modal';
 
 export interface WebClipDialogProps {
   open: boolean;
@@ -26,6 +26,12 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
     setWarnings([]);
     setBusy(false);
   }, [open]);
+
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Веб-клипер',
+  });
 
   if (!open) return null;
 
@@ -68,8 +74,10 @@ export function WebClipDialog({ open, onClose, onImport }: WebClipDialogProps): 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search dialog"
-        {...(dialogAria({ label: 'Веб-клипер' }) as unknown as Record<string, unknown>)}
+        tabIndex={-1}
+        {...dialogProps}
         style={{ width: 'min(760px, 96vw)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >

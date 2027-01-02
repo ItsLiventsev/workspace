@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { AppSettings } from '../core/settings';
 import { webdavCheck } from '../core/webdav';
@@ -46,14 +46,8 @@ import { PluginsManager } from './PluginsManager';
 import { StorageSettings } from './StorageSettings';
 import { createI18n, SUPPORTED_LOCALES } from '../core/i18n';
 import type { FileChangeEvent } from '../core/watcher';
-import {
-  dialogAria,
-  prefersReducedMotion,
-  tabAria,
-  tablistAria,
-  trapFocusKey,
-} from '../core/a11y';
-import { useRef } from 'preact/hooks';
+import { prefersReducedMotion, tabAria, tablistAria } from '../core/a11y';
+import { useModal } from './Modal';
 
 type SectionId =
   | 'general'
@@ -142,7 +136,11 @@ export function SettingsDialog({
 }: SettingsDialogProps) {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const i18n = createI18n(draft.general.language);
-  const modalRef = useRef<HTMLDivElement | null>(null);
+  const { panelRef: modalRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: i18n.t('settings.title'),
+  });
   const [reduceMotion, setReduceMotion] = useState(() => {
     try {
       const saved = localStorage.getItem('itsnotes.reduceMotion');
@@ -384,32 +382,13 @@ export function SettingsDialog({
     }
   };
 
-  const onModalKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
-    if (e.key !== 'Tab') return;
-    const root = modalRef.current;
-    if (!root) return;
-    const nodes = Array.from(
-      root.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((el) => el.offsetParent !== null);
-    if (!nodes.length) return;
-    const indices = nodes.map((_, i) => i);
-    const current = Math.max(0, nodes.indexOf(document.activeElement as HTMLElement));
-    const next = trapFocusKey(e.key, current, indices, { shift: e.shiftKey, loop: true });
-    if (next >= 0) {
-      e.preventDefault();
-      nodes[next]?.focus();
-    }
-  };
-
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
         ref={modalRef}
         class="settings-modal"
-        {...(dialogAria({ label: i18n.t('settings.title') }) as unknown as Record<string, unknown>)}
-        onKeyDown={onModalKeyDown}
+        tabIndex={-1}
+        {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="settings-modal__side">

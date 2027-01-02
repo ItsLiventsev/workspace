@@ -65,6 +65,8 @@
   --hn-line: #e7e5df;
   --hn-line-2: #cfcdc5;
   --hn-control-line: #8b8b86;
+  /* Алиас границ: исторически в app.css использовался --hn-border. */
+  --hn-border: var(--hn-line);
   --hn-focus: #161616;
   --hn-shadow-1: 0 1px 2px rgba(22, 22, 22, 0.04), 0 6px 22px rgba(22, 22, 22, 0.06);
   --hn-shadow-2: 0 20px 44px -24px rgba(22, 22, 22, 0.26);
@@ -103,6 +105,8 @@
   --hn-font: "Golos Text", sans-serif;
   --hn-display: "Unbounded", "Golos Text", sans-serif;
   --hn-mono: "JetBrains Mono", monospace;
+  /* Алиас моноширинного шрифта для старых правил. */
+  --hn-font-mono: var(--hn-mono);
   --hn-fs-h2: clamp(1.6rem, 1.15rem + 1.6vw, 2.25rem);
   --hn-fs-h3: clamp(1.2rem, 1.08rem + 0.6vw, 1.5rem);
   --hn-fs-h4: 17px;

@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useModal } from './Modal';
 
 export interface WhatsNewDialogProps {
   open: boolean;
@@ -9,14 +10,19 @@ export interface WhatsNewDialogProps {
 
 /** Диалог «Что нового» после обновления приложения. */
 export function WhatsNewDialog({ open, version, notes, onClose }: WhatsNewDialogProps): JSX.Element | null {
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Что нового',
+  });
   if (!open) return null;
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search help"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Что нового"
+        tabIndex={-1}
+        {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">

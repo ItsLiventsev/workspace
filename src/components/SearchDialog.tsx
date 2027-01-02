@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import type { Page } from '../core/types';
 import {
   allTags,
@@ -113,10 +114,17 @@ export function SearchDialog({
       setTag(initialTag ?? '');
       setActive(0);
       setUi({ ...DEFAULT_SEARCH_UI_STATE, ...(defaultSearchUi ?? {}) });
-      setTimeout(() => inputRef.current?.focus(), 20);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialTag]);
+
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Поиск',
+    initialFocusRef: inputRef,
+    focusDelay: 20,
+  });
 
   if (!open) return null;
 
@@ -238,7 +246,13 @@ export function SearchDialog({
 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
-      <div class="search" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        class="search"
+        tabIndex={-1}
+        {...dialogProps}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <input
           ref={inputRef}
           class="search__input"

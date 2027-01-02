@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_LOCALE,
   DICTIONARIES,
+  PSEUDO_LOCALE,
   SUPPORTED_LOCALES,
   createI18n,
   dictionaryKeys,
   formatDate,
   formatNumber,
   formatRelativeTime,
+  isPseudoLocale,
   normalizeLocale,
   plural,
+  pseudoDictionary,
+  pseudoLocalize,
   t,
   type Locale,
   type PluralForms,
@@ -89,8 +93,44 @@ describe('словари', () => {
     for (const value of Object.values(DICTIONARIES.ru)) {
       expect(cyrillic.test(value), value).toBe(true);
     }
+    /**
+     * Явный список исключений для EN-значений, где кириллица допустима
+     * (имена собственные, примеры). Сейчас таких ключей нет.
+     */
+    const cyrillicAllowedInEn = new Set<string>([]);
     for (const [key, value] of Object.entries(DICTIONARIES.en)) {
+      if (cyrillicAllowedInEn.has(key)) continue;
       expect(cyrillic.test(value), key).toBe(false);
+    }
+  });
+
+  it('паритет ключей RU/EN: каждый ключ RU переведён в EN и наоборот', () => {
+    const ruKeys = Object.keys(DICTIONARIES.ru).sort();
+    const enKeys = Object.keys(DICTIONARIES.en).sort();
+    const missingInEn = ruKeys.filter((key) => !(key in DICTIONARIES.en));
+    const extraInEn = enKeys.filter((key) => !(key in DICTIONARIES.ru));
+    expect(missingInEn).toEqual([]);
+    expect(extraInEn).toEqual([]);
+    expect(enKeys).toEqual(ruKeys);
+  });
+
+  it('ключи сайдбара и панели «Сегодня» присутствуют и переведены', () => {
+    const required = [
+      'sidebar.nav',
+      'sidebar.pinned',
+      'sidebar.pages',
+      'sidebar.tags',
+      'today.title',
+      'today.tasksToday',
+      'today.recent',
+      'today.favorites',
+    ];
+    for (const key of required) {
+      expect(Object.prototype.hasOwnProperty.call(DICTIONARIES.ru, key), key).toBe(true);
+      expect(Object.prototype.hasOwnProperty.call(DICTIONARIES.en, key), key).toBe(true);
+      expect(t('ru', key)).not.toBe(key);
+      expect(t('en', key)).not.toBe(key);
+      expect(t('en', key)).not.toBe(t('ru', key));
     }
   });
 
@@ -595,5 +635,131 @@ describe('createI18n', () => {
     const target = new Date(now.getTime() - 5 * 60 * 1000);
     expect(createI18n('ru').formatRelativeTime(target, now)).toBe('5 минут назад');
     expect(createI18n('en').formatRelativeTime(target, now)).toBe('5 minutes ago');
+  });
+});
+
+describe('форматирование и плюрализация строк интерфейса', () => {
+  it('подставляет переменные в новые ключи сайдбара и «Сегодня»', () => {
+    expect(t('ru', 'sidebar.tagHint', { tag: 'ideas', count: 3 })).toBe(
+      'Показать все страницы с тегом #ideas (3)',
+    );
+    expect(t('en', 'sidebar.tagHint', { tag: 'ideas', count: 3 })).toBe(
+      'Show all pages tagged #ideas (3)',
+    );
+    expect(t('ru', 'today.checkTask', { text: 'Купить хлеб' })).toBe('Выполнить: Купить хлеб');
+    expect(t('en', 'today.uncheckTask', { text: 'Buy bread' })).toBe('Mark as not done: Buy bread');
+    expect(t('ru', 'today.tasksEmpty', { date: '2027-01-02' })).toContain('@2027-01-02');
+    expect(t('en', 'today.tasksEmpty', { date: '2027-01-02' })).toContain('@2027-01-02');
+  });
+
+  it('сводка задач форматируется с числами в обеих локалях', () => {
+    const vars = { total: 10, open: 4, done: 5, withDue: 7, withoutDue: 3 };
+    const ru = t('ru', 'today.totals', vars);
+    const en = t('en', 'today.totals', vars);
+    expect(ru).toBe('Всего задач: 10 · открыто 4 · выполнено 5 · с датой 7 · без даты 3');
+    expect(en).toBe('Total tasks: 10 · open 4 · done 5 · with due date 7 · without due date 3');
+    expect(ru.split('·')).toHaveLength(5);
+    expect(en.split('·')).toHaveLength(5);
+  });
+
+  it('форматирование даты и числа согласно локали', () => {
+    const date = new Date(Date.UTC(2027, 0, 2, 9, 0));
+    expect(formatDate('ru', date, { dateStyle: 'short', timeZone: 'UTC' })).toBe('02.01.2027');
+    expect(formatDate('en', date, { dateStyle: 'short', timeZone: 'UTC' })).toBe('1/2/27');
+    expect(nbspToSpace(formatNumber('ru', 12345.5))).toBe('12 345,5');
+    expect(formatNumber('en', 12345.5)).toBe('12,345.5');
+  });
+
+  it('plural и t вместе дают согласованную фразу', () => {
+    const ruFiles = plural('ru', 5, RU_FORMS);
+    expect(t('ru', 'status.selectedOfTotal', { selected: 5, total: 10 }) + ' ' + ruFiles).toBe(
+      'Выбрано 5 из 10 файлов',
+    );
+    expect(
+      t('en', 'status.selectedOfTotal', { selected: 5, total: 10 }) + ' ' + plural('en', 5, EN_FORMS),
+    ).toBe('5 of 10 selected files');
+    for (const n of [1, 2, 5, 21]) {
+      expect(`${n} ${plural('ru', n, RU_FORMS)}`).toMatch(
+        new RegExp(`^${n} (файл|файла|файлов)$`),
+      );
+    }
+  });
+});
+
+describe('псевдолокаль', () => {
+  it('распознаёт имя псевдолокали и не меняет Locale/словари', () => {
+    expect(PSEUDO_LOCALE).toBe('x-pseudo');
+    expect(isPseudoLocale('x-pseudo')).toBe(true);
+    expect(isPseudoLocale('X_PSEUDO')).toBe(true);
+    expect(isPseudoLocale('x-pseudo-en')).toBe(true);
+    expect(isPseudoLocale('en')).toBe(false);
+    expect(isPseudoLocale('ru-RU')).toBe(false);
+    expect(isPseudoLocale(null)).toBe(false);
+    expect(isPseudoLocale(42)).toBe(false);
+    expect(normalizeLocale('x-pseudo')).toBe('ru');
+    expect(SUPPORTED_LOCALES).toEqual(['ru', 'en']);
+  });
+
+  it('заменяет латинские буквы на диакритические и обрамляет маркерами', () => {
+    expect(pseudoLocalize('Save')).toBe('⟦Šáṽé⟧');
+    expect(pseudoLocalize('Save', { markers: false })).toBe('Šáṽé');
+    expect(pseudoLocalize('OK')).toBe('⟦ÓĶ⟧');
+    expect(pseudoLocalize('abc XYZ')).toBe('⟦áƀç ẊÝŽ⟧');
+  });
+
+  it('сохраняет плейсхолдеры {name} и подстановку можно делать после', () => {
+    expect(pseudoLocalize('Found: {count}')).toBe('⟦Ƒóúñð: {count}⟧');
+    const pseudo = pseudoLocalize(t('en', 'search.resultsCount', { count: 3 }));
+    expect(pseudo).toContain('3');
+    expect(pseudo).not.toContain('{count}');
+    expect(pseudoLocalize(t('ru', 'status.selectedOfTotal', { selected: 2, total: 5 }))).toContain(
+      '2',
+    );
+  });
+
+  it('кириллица получает точку сверху, цифры и знаки не меняются', () => {
+    const pseudo = pseudoLocalize('Сохранить 42!', { markers: false });
+    expect(pseudo).toContain('\u0307');
+    expect(pseudo).toContain('42!');
+    expect(pseudo).not.toBe('Сохранить 42!');
+  });
+
+  it('expand увеличивает длину для проверки переполнения', () => {
+    const base = pseudoLocalize('Save', { markers: false });
+    const expanded = pseudoLocalize('Save', { markers: false, expand: 1 });
+    expect(expanded.length).toBeGreaterThan(base.length);
+    expect(expanded.length).toBe(base.length * 2);
+    const half = pseudoLocalize('Save', { markers: false, expand: 0.5 });
+    expect(half.length).toBeGreaterThanOrEqual(base.length);
+    expect(pseudoLocalize('Save', { expand: -5 })).toBe('⟦Šáṽé⟧');
+    expect(pseudoLocalize('Save', { expand: Number.NaN })).toBe('⟦Šáṽé⟧');
+  });
+
+  it('псевдословарь покрывает все ключи и не содержит латиницы без диакритики', () => {
+    const dict = pseudoDictionary('en');
+    expect(Object.keys(dict).sort()).toEqual(Object.keys(DICTIONARIES.en).sort());
+    for (const [key, value] of Object.entries(dict)) {
+      expect(value, key).not.toBe(DICTIONARIES.en[key]);
+      expect(value.startsWith('⟦') && value.endsWith('⟧'), key).toBe(true);
+    }
+    expect(Object.keys(pseudoDictionary('de-DE')).sort()).toEqual(
+      Object.keys(DICTIONARIES.ru).sort(),
+    );
+  });
+
+  it('устойчива к мусорным значениям', () => {
+    expect(pseudoLocalize('')).toBe('');
+    expect(pseudoLocalize(null)).toBe('');
+    expect(pseudoLocalize(undefined)).toBe('');
+    expect(pseudoLocalize(42)).toBe('');
+    expect(pseudoLocalize({})).toBe('');
+    expect(pseudoLocalize('   ')).toBe('   ');
+    expect(pseudoLocalize('Hi', null)).toBe('⟦Ĥí⟧');
+    expect(pseudoLocalize('Hi', 'bad' as unknown as Parameters<typeof pseudoLocalize>[1])).toBe(
+      '⟦Ĥí⟧',
+    );
+    expect(pseudoLocalize('Hi', [] as unknown as Parameters<typeof pseudoLocalize>[1])).toBe(
+      '⟦Ĥí⟧',
+    );
   });
 });

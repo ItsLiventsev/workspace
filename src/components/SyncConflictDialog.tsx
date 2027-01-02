@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import {
   diffLines,
   diffSummary,
@@ -72,18 +73,11 @@ export function SyncConflictDialog({
     else onResolve({ choice: 'local' });
   };
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cancel();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, onCancel, onResolve]);
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open: open && !!info,
+    onClose: cancel,
+    label: 'Конфликт синхронизации',
+  });
 
   if (!open || !info) return null;
 
@@ -134,10 +128,10 @@ export function SyncConflictDialog({
   return (
     <div class="search-backdrop" onMouseDown={cancel}>
       <div
+        ref={panelRef}
         class="search dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Конфликт синхронизации"
+        tabIndex={-1}
+        {...dialogProps}
         style={{ width: 'min(820px, calc(100% - 32px))', maxWidth: 'none' }}
         onMouseDown={(e) => e.stopPropagation()}
       >

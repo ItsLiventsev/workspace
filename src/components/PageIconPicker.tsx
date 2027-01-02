@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import { Icon } from './Icon';
 import {
   PAGE_EMOJIS,
@@ -20,6 +21,12 @@ export interface PageIconPickerProps {
 /** Пикер иконки страницы: эмодзи, базовые SVG-иконки, цвет и свой эмодзи. */
 export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconPickerProps) {
   const [custom, setCustom] = useState('');
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open: true,
+    onClose,
+    label: 'Иконка страницы',
+    lockScroll: false,
+  });
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1000;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
   const left = Math.max(8, Math.min(x, vw - 328));
@@ -30,9 +37,10 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
     <>
       <div class="icon-picker__backdrop" onMouseDown={onClose} />
       <div
+        ref={panelRef}
         class="icon-picker"
-        role="dialog"
-        aria-label="Иконка страницы"
+        tabIndex={-1}
+        {...dialogProps}
         style={{ left: `${left}px`, top: `${top}px` }}
         onMouseDown={(e) => e.stopPropagation()}
       >

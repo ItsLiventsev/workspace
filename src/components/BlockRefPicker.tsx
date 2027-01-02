@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import type { Block, Page } from '../core/types';
 import { blockExcerpt } from '../core/blockRefs';
 import { keyOf } from '../core/pages';
@@ -25,6 +26,14 @@ export function BlockRefPicker({
   onClose,
 }: BlockRefPickerProps) {
   const [query, setQuery] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const titleText = mode === 'transclusion' ? 'Вставить трансклюзию блока' : 'Вставить ссылку на блок';
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open: true,
+    onClose,
+    label: titleText,
+    initialFocusRef: inputRef,
+  });
   const q = query.trim().toLowerCase();
   const currentKey = currentPage ? keyOf(currentPage) : '';
 
@@ -52,8 +61,6 @@ export function BlockRefPicker({
     if (rows.length >= 200) break;
   }
 
-  const titleText = mode === 'transclusion' ? 'Вставить трансклюзию блока' : 'Вставить ссылку на блок';
-
   return (
     <div
       class="ref-picker__overlay"
@@ -62,7 +69,7 @@ export function BlockRefPicker({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div class="ref-picker" role="dialog" aria-modal="true" aria-label={titleText}>
+      <div ref={panelRef} class="ref-picker" tabIndex={-1} {...dialogProps}>
         <div class="ref-picker__head">
           <span class="ref-picker__title">{titleText}</span>
           <button
@@ -76,8 +83,8 @@ export function BlockRefPicker({
           </button>
         </div>
         <input
+          ref={inputRef}
           class="ref-picker__input"
-          autoFocus
           placeholder="Поиск страницы или блока…"
           aria-label="Поиск страницы или блока"
           value={query}

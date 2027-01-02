@@ -1,6 +1,9 @@
 import type { ComponentChildren, JSX } from 'preact';
+import { useMemo } from 'preact/hooks';
 import type { Page } from '../core/types';
 import type { DayTask } from '../core/heuristics';
+import { createI18n, type I18n, type TranslationKey } from '../core/i18n';
+import { loadSettings } from '../core/settings';
 import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
 import { shortDate } from '../core/pages';
 import { tagColorClass } from '../core/tagColor';
@@ -35,12 +38,17 @@ export interface TodayPanelProps {
   onTagClick?: (tag: string) => void;
   /** Показывать ли строку шаблонов (по умолчанию true, если задан onNewFromTemplate). */
   showTemplates?: boolean;
+  /**
+   * Интернационализация (необязательно). Без пропса язык берётся из
+   * сохранённых настроек (general.language), а при недоступности — ru.
+   */
+  i18n?: I18n;
 }
 
-const PRIORITY_LABEL: Record<NonNullable<DayTask['priority']>, string> = {
-  high: 'высокий',
-  med: 'средний',
-  low: 'низкий',
+const PRIORITY_KEY: Record<NonNullable<DayTask['priority']>, TranslationKey> = {
+  high: 'today.priority.high',
+  med: 'today.priority.med',
+  low: 'today.priority.low',
 };
 
 const PRIORITY_COLOR: Record<NonNullable<DayTask['priority']>, string> = {
@@ -146,12 +154,15 @@ function TaskRow({
   date,
   onOpen,
   onToggle,
+  i18n,
 }: {
   task: DayTask;
   date: string;
   onOpen: () => void;
   onToggle?: (checked: boolean) => void;
+  i18n: I18n;
 }) {
+  const t = i18n.t;
   const due = dueLabel(task.due, date);
   const dueColor = task.overdue && !task.checked ? 'var(--ws-danger)' : 'var(--hn-muted)';
   const priority = task.priority;
@@ -188,14 +199,22 @@ function TaskRow({
           type="button"
           role="checkbox"
           aria-checked={task.checked}
-          aria-label={task.checked ? `Снять отметку: ${task.text}` : `Выполнить: ${task.text}`}
+          aria-label={
+            task.checked
+              ? t('today.uncheckTask', { text: task.text })
+              : t('today.checkTask', { text: task.text })
+          }
           onClick={() => onToggle(!task.checked)}
           style={checkStyle}
         >
           {task.checked ? '✓' : ''}
         </button>
       ) : (
-        <span role="img" aria-label={task.checked ? 'Выполнено' : 'Не выполнено'} style={checkStyle}>
+        <span
+          role="img"
+          aria-label={task.checked ? t('today.done') : t('today.notDone')}
+          style={checkStyle}
+        >
           {task.checked ? '✓' : ''}
         </span>
       )}
@@ -238,11 +257,11 @@ function TaskRow({
             color: 'var(--hn-muted)',
           }}
         >
-          <span>{task.pageTitle || 'Без названия'}</span>
+          <span>{task.pageTitle || t('tabs.untitled')}</span>
           {due && <span style={{ color: dueColor }}>{due}</span>}
           {priority && (
             <span style={{ color: PRIORITY_COLOR[priority], fontWeight: 600 }}>
-              !{PRIORITY_LABEL[priority]}
+              !{t(PRIORITY_KEY[priority])}
             </span>
           )}
         </span>
@@ -251,13 +270,23 @@ function TaskRow({
   );
 }
 
-function PageRow({ page, onOpen }: { page: Page; onOpen?: (p: Page) => void }) {
+function PageRow({
+  page,
+  onOpen,
+  i18n,
+}: {
+  page: Page;
+  onOpen?: (p: Page) => void;
+  i18n: I18n;
+}) {
+  const t = i18n.t;
+  const title = page.title || t('tabs.untitled');
   return (
     <li style={{ minWidth: 0 }}>
       <button
         type="button"
         onClick={() => onOpen?.(page)}
-        title={page.title || 'Без названия'}
+        title={title}
         style={{
           width: '100%',
           display: 'flex',
@@ -301,7 +330,7 @@ function PageRow({ page, onOpen }: { page: Page; onOpen?: (p: Page) => void }) {
             whiteSpace: 'nowrap',
           }}
         >
-          {page.title || 'Без названия'}
+          {title}
         </span>
         {page.edited && (
           <span style={{ flex: 'none', fontSize: '11.5px', color: 'var(--hn-muted)' }}>
@@ -316,14 +345,16 @@ function PageRow({ page, onOpen }: { page: Page; onOpen?: (p: Page) => void }) {
 function PageList({
   pages,
   onOpen,
+  i18n,
 }: {
   pages: Page[];
   onOpen?: (p: Page) => void;
+  i18n: I18n;
 }) {
   return (
     <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column' }}>
       {pages.map((p) => (
-        <PageRow key={p.fileName ?? p.id} page={p} onOpen={onOpen} />
+        <PageRow key={p.fileName ?? p.id} page={p} onOpen={onOpen} i18n={i18n} />
       ))}
     </ul>
   );
@@ -348,7 +379,17 @@ export function TodayPanel({
   onOpenSearch,
   onTagClick,
   showTemplates = true,
+  i18n: i18nProp,
 }: TodayPanelProps): JSX.Element {
+  const i18n = useMemo(() => {
+    if (i18nProp) return i18nProp;
+    try {
+      return createI18n(loadSettings().general.language);
+    } catch {
+      return createI18n(undefined);
+    }
+  }, [i18nProp]);
+  const t = i18n.t;
   const nowDate = now ?? new Date();
   const data = buildTodayData(pages, { date, now: nowDate, recentKeys });
   const hasQuickActions = !!(onNewPage || onNewBoard || onOpenSearch);
@@ -371,13 +412,14 @@ export function TodayPanel({
         date={data.date}
         onOpen={() => openTask(task)}
         onToggle={onToggleTask ? (checked) => onToggleTask(task, checked) : undefined}
+        i18n={i18n}
       />
     ));
 
   return (
     <section
       class="today-panel"
-      aria-label="Сегодня"
+      aria-label={t('today.title')}
       style={{
         width: '100%',
         maxWidth: '980px',
@@ -409,7 +451,7 @@ export function TodayPanel({
               letterSpacing: '-0.02em',
             }}
           >
-            Сегодня
+            {t('today.title')}
           </h1>
           {data.label && (
             <p style={{ margin: '6px 0 0', fontSize: '13.5px', color: 'var(--hn-muted)' }}>
@@ -419,20 +461,20 @@ export function TodayPanel({
         </div>
         <div
           style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}
-          aria-label="Сводка задач"
+          aria-label={t('today.summaryLabel')}
         >
-          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>Сегодня</span>
+          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>{t('today.title')}</span>
           <CountBadge count={data.tasks.counts.open} tone="accent" />
-          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>Просрочено</span>
+          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>{t('today.overdue')}</span>
           <CountBadge count={data.tasks.counts.overdue} tone="danger" />
-          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>Выполнено</span>
+          <span style={{ fontSize: '12px', color: 'var(--hn-muted)' }}>{t('today.done')}</span>
           <CountBadge count={data.tasks.counts.done} tone="olive" />
         </div>
       </header>
 
       {(hasQuickActions || templatesVisible) && (
         <section
-          aria-label="Быстрые действия"
+          aria-label={t('common.quickActions')}
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -443,12 +485,12 @@ export function TodayPanel({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
               {onNewPage && (
                 <button type="button" class="btn btn--primary" onClick={onNewPage}>
-                  Новая страница
+                  {t('menu.file.new')}
                 </button>
               )}
               {onNewBoard && (
                 <button type="button" class="btn" onClick={onNewBoard}>
-                  Новая доска
+                  {t('sidebar.newBoard')}
                 </button>
               )}
               {onOpenSearch && (
@@ -459,7 +501,7 @@ export function TodayPanel({
                   style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Icon name="search" size={15} />
-                  Поиск
+                  {t('common.search')}
                 </button>
               )}
             </div>
@@ -469,16 +511,16 @@ export function TodayPanel({
               class="start__templates"
               style={{ justifyContent: 'flex-start', marginTop: 0 }}
             >
-              <span class="start__templates-label">Шаблоны:</span>
-              {TEMPLATES.map((t) => (
+              <span class="start__templates-label">{t('today.templates')}</span>
+              {TEMPLATES.map((tpl) => (
                 <button
                   type="button"
-                  key={t.id}
+                  key={tpl.id}
                   class="template-chip"
-                  title={t.hint}
-                  onClick={() => onNewFromTemplate(t.id)}
+                  title={tpl.hint}
+                  onClick={() => onNewFromTemplate(tpl.id)}
                 >
-                  {applyTemplatePlaceholders(t.title, { now: nowDate })}
+                  {applyTemplatePlaceholders(tpl.title, { now: nowDate })}
                 </button>
               ))}
             </div>
@@ -498,22 +540,22 @@ export function TodayPanel({
             textAlign: 'center',
           }}
         >
-          Пока нет страниц и задач. Создайте первую страницу или шаблон — сводка появится здесь.
+          {t('today.empty')}
         </div>
       )}
 
       <Section
-        title="Задачи на сегодня"
+        title={t('today.tasksToday')}
         count={data.tasks.counts.open}
         tone="accent"
-        emptyText={`На сегодня задач нет. Добавьте дату @${data.date || 'ГГГГ-ММ-ДД'} к задаче — она появится здесь.`}
+        emptyText={t('today.tasksEmpty', { date: data.date || t('today.datePlaceholder') })}
       >
         {data.tasks.open.length > 0 ? renderTasks(data.tasks.open) : null}
       </Section>
 
       {data.tasks.overdue.length > 0 && (
         <Section
-          title="Просрочено"
+          title={t('today.overdue')}
           count={data.tasks.counts.overdue}
           tone="danger"
         >
@@ -523,7 +565,7 @@ export function TodayPanel({
 
       {data.tasks.done.length > 0 && (
         <Section
-          title="Выполнено сегодня"
+          title={t('today.doneToday')}
           count={data.tasks.counts.done}
           tone="olive"
         >
@@ -540,40 +582,42 @@ export function TodayPanel({
         }}
       >
         <Section
-          title="Недавние"
+          title={t('today.recent')}
           count={data.recent.length}
           tone="muted"
-          emptyText="Пока нет страниц."
+          emptyText={t('today.noPages')}
         >
-          {data.recent.length > 0 ? <PageList pages={data.recent} onOpen={onOpenPage} /> : null}
+          {data.recent.length > 0 ? (
+            <PageList pages={data.recent} onOpen={onOpenPage} i18n={i18n} />
+          ) : null}
         </Section>
 
         {data.pinned.length > 0 && (
-          <Section title="Избранное" count={data.pinned.length} tone="muted">
-            <PageList pages={data.pinned} onOpen={onOpenPage} />
+          <Section title={t('today.favorites')} count={data.pinned.length} tone="muted">
+            <PageList pages={data.pinned} onOpen={onOpenPage} i18n={i18n} />
           </Section>
         )}
       </div>
 
       {data.tags.length > 0 && (
-        <Section title="Теги" count={data.tags.length} tone="muted">
+        <Section title={t('today.tags')} count={data.tags.length} tone="muted">
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {data.tags.map((t) => (
+            {data.tags.map((tag) => (
               <button
                 type="button"
-                key={t.tag}
-                class={`tag-chip tag-chip--clickable ${tagColorClass(t.tag)}`}
-                title={`Страницы с тегом «${t.tag}»`}
-                onClick={() => onTagClick?.(t.tag)}
+                key={tag.tag}
+                class={`tag-chip tag-chip--clickable ${tagColorClass(tag.tag)}`}
+                title={t('today.tagHint', { tag: tag.tag })}
+                onClick={() => onTagClick?.(tag.tag)}
               >
-                #{t.tag}
-                <span class="tag-chip__count">{t.count}</span>
+                #{tag.tag}
+                <span class="tag-chip__count">{tag.count}</span>
               </button>
             ))}
           </div>
           {data.tagged.length > 0 ? (
             <div style={{ marginTop: '4px' }}>
-              <PageList pages={data.tagged} onOpen={onOpenPage} />
+              <PageList pages={data.tagged} onOpen={onOpenPage} i18n={i18n} />
             </div>
           ) : null}
         </Section>
@@ -588,9 +632,13 @@ export function TodayPanel({
             textAlign: 'center',
           }}
         >
-          Всего задач: {data.totals.total} · открыто {data.totals.open} · выполнено{' '}
-          {data.totals.done} · с датой {data.totals.withDue} · без даты{' '}
-          {data.totals.withoutDue}
+          {t('today.totals', {
+            total: data.totals.total,
+            open: data.totals.open,
+            done: data.totals.done,
+            withDue: data.totals.withDue,
+            withoutDue: data.totals.withoutDue,
+          })}
         </p>
       )}
     </section>

@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 import {
   PIN_MAX_LENGTH,
   attemptsLeft,
@@ -65,11 +66,15 @@ export function LockScreen({
   const maxAttempts = Math.max(1, config.maxAttempts || 5);
   const noPin = !config.pinHash;
 
-  // Фокус в поле PIN при открытии экрана.
-  useEffect(() => {
-    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
-    return () => window.clearTimeout(timer);
-  }, []);
+  // Экран блокировки — модальный, но не закрывается по Escape и не возвращает фокус в скрытое приложение.
+  const { panelRef, dialogProps } = useModal<HTMLFormElement>({
+    open: true,
+    label: title,
+    initialFocusRef: inputRef,
+    focusDelay: 20,
+    closeOnEscape: false,
+    restoreFocus: false,
+  });
 
   // Обратный отсчёт задержки после исчерпания попыток.
   useEffect(() => {
@@ -156,9 +161,7 @@ export function LockScreen({
   return (
     <div
       class="lock-screen"
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
+      {...dialogProps}
       style={{
         position: 'fixed',
         inset: 0,
@@ -172,7 +175,9 @@ export function LockScreen({
       }}
     >
       <form
+        ref={panelRef}
         class="search dialog"
+        tabIndex={-1}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

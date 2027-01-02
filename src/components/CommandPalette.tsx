@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { useModal } from './Modal';
 
 export interface PaletteCommand {
   id: string;
@@ -52,9 +53,16 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
     if (!open) return undefined;
     setQuery('');
     setActive(0);
-    const timer = setTimeout(() => inputRef.current?.focus(), 20);
-    return () => clearTimeout(timer);
+    return undefined;
   }, [open]);
+
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Палитра команд',
+    initialFocusRef: inputRef,
+    focusDelay: 20,
+  });
 
   const q = query.trim().toLowerCase();
   const filtered = commands.filter((cmd) => matches(cmd, q));
@@ -116,10 +124,10 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search palette"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Палитра команд"
+        tabIndex={-1}
+        {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <input

@@ -1,6 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { dialogAria, overlayKeyAction, trapFocusKey } from '../core/a11y';
+import { useModal } from './Modal';
 
 export interface DialogInput {
   label?: string;
@@ -46,66 +46,33 @@ export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | n
   const [value, setValue] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const active = open && !!options;
 
-  // Сбрасываем текст поля при открытии и при смене options; поле получает фокус и выделяется.
+  // Сбрасываем текст поля при открытии и при смене options.
   useEffect(() => {
-    if (!open || !options) return;
+    if (!active || !options) return;
     setValue(options.input?.initial ?? '');
-    if (options.input) {
-      const timer = setTimeout(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      }, 20);
-      return () => clearTimeout(timer);
-    }
-    const prev = document.activeElement as HTMLElement | null;
-    const timer = setTimeout(() => dialogRef.current?.focus(), 20);
-    return () => {
-      clearTimeout(timer);
-      if (prev && typeof prev.focus === 'function') prev.focus();
-    };
   }, [open, options]);
 
-  // Esc в любом месте окна — отмена; Tab удерживает фокус внутри диалога.
-  useEffect(() => {
-    if (!open || !options) return;
-    const onKey = (e: KeyboardEvent) => {
-      const action = overlayKeyAction(e.key, { shift: e.shiftKey });
-      if (action === 'close') {
-        e.preventDefault();
-        if (options.input) onClose(null, value);
-        else onClose(null);
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const nodes = Array.from(
-        root.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((el) => el.offsetParent !== null);
-      if (!nodes.length) return;
-      const indices = nodes.map((_, i) => i);
-      const current = Math.max(0, nodes.indexOf(document.activeElement as HTMLElement));
-      const next = trapFocusKey(e.key, current, indices, { shift: e.shiftKey, loop: true });
-      if (next >= 0) {
-        e.preventDefault();
-        nodes[next]?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, options, value, onClose]);
+  const cancel = () => {
+    if (!options) return;
+    if (options.input) onClose(null, value);
+    else onClose(null);
+  };
+
+  const { dialogProps } = useModal({
+    open: active,
+    onClose: cancel,
+    label: options?.title ?? null,
+    panelRef: dialogRef,
+    initialFocusRef: options?.input ? inputRef : null,
+    selectInitial: !!options?.input,
+    focusDelay: 20,
+  });
 
   if (!open || !options) return null;
 
   const actions = options.actions && options.actions.length > 0 ? options.actions : DEFAULT_ACTIONS;
-
-  const cancel = () => {
-    if (options.input) onClose(null, value);
-    else onClose(null);
-  };
 
   const runAction = (action: DialogAction) => {
     onClose(action.value, options.input ? value : undefined);
@@ -125,7 +92,7 @@ export function Dialog({ open, options, onClose }: DialogProps): JSX.Element | n
         ref={dialogRef}
         class="search dialog"
         tabIndex={-1}
-        {...(dialogAria({ label: options.title }) as unknown as Record<string, unknown>)}
+        {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div class="history__head">

@@ -149,6 +149,17 @@ import { loadSnippetLibrary, saveSnippetLibrary } from './core/snippets';
 import { WebClipDialog } from './components/WebClipDialog';
 import { PublishDialog } from './components/PublishDialog';
 import { GitExportDialog } from './components/GitExportDialog';
+import { ToolsDialog } from './components/ToolsDialog';
+import type { TrashEntry } from './core/trash';
+import type { Reminder } from './core/reminders';
+import {
+  getBrowserStorage,
+  loadReminders,
+  loadTrashEntries,
+  saveReminders,
+  saveTrashEntries,
+  trashAfterDelete,
+} from './core/toolsUi';
 import { createI18n } from './core/i18n';
 import { prefersReducedMotion } from './core/a11y';
 import { normalizeEvent, type FileChangeEvent } from './core/watcher';
@@ -319,6 +330,13 @@ export function App() {
   const [webClipOpen, setWebClipOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [gitExportOpen, setGitExportOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [trashEntries, setTrashEntries] = useState<TrashEntry[]>(() =>
+    loadTrashEntries(getBrowserStorage()),
+  );
+  const [reminders, setReminders] = useState<Reminder[]>(() =>
+    loadReminders(getBrowserStorage()),
+  );
   const [watchLog, setWatchLog] = useState<FileChangeEvent[]>([]);
   const [whatsNew, setWhatsNew] = useState<{ version: string; notes?: string } | null>(null);
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved');
@@ -495,6 +513,16 @@ export function App() {
   if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
   const notify = (text: string, kind: ToastKind = 'info') => {
     toastStoreRef.current?.push(text, { kind });
+  };
+
+  const updateTrash = (next: TrashEntry[]) => {
+    setTrashEntries(next);
+    saveTrashEntries(next, getBrowserStorage());
+  };
+
+  const updateReminders = (next: Reminder[]) => {
+    setReminders(next);
+    saveReminders(next, getBrowserStorage());
   };
 
   const [dialogState, setDialogState] = useState<DialogOptions | null>(null);
@@ -1387,10 +1415,15 @@ export function App() {
       ],
     });
     if (!res || res.value !== 'delete') return;
+    try {
+      updateTrash(trashAfterDelete(trashEntries, p));
+    } catch {
+      /* снимок для корзины не критичен для самого удаления */
+    }
     await storeRef.current!.deletePage(p);
     await reloadPages();
     if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
-    notify('Страница удалена');
+    notify('Страница удалена — её можно восстановить в «Инструментах → Корзина»');
   };
 
   const duplicatePage = async (p: Page) => {
@@ -1454,6 +1487,31 @@ export function App() {
     const html = exportStandaloneHtml(pages, { title: 'itsnotes' });
     downloadText(html, 'itsnotes-site.html', 'text/html;charset=utf-8');
     notify('HTML-сайт сохранён', 'success');
+  };
+
+  /** Сохраняет новую страницу из диалога «Инструменты», обновляет список и открывает её. */
+  const createPageFromUi = async (page: Page): Promise<Page> => {
+    const nowIso = new Date().toISOString();
+    const saved = await storeRef.current!.savePage({
+      ...page,
+      created: page.created ?? nowIso,
+      edited: nowIso,
+    });
+    await reloadPages();
+    openPage(saved);
+    return saved;
+  };
+
+  const openPageById = (pageId: string) => {
+    const page = pagesRef.current.find(
+      (p) => p.id === pageId || p.fileName === pageId || keyOf(p) === pageId,
+    );
+    if (!page) {
+      notify('Страница напоминания не найдена', 'error');
+      return;
+    }
+    setToolsOpen(false);
+    openPage(page);
   };
 
   const importClippedPage = async (page: Page) => {
@@ -1624,6 +1682,16 @@ export function App() {
       group: 'Файл',
       keywords: 'экспорт скачать html сайт публикация',
       run: exportStandaloneSite,
+    },
+    {
+      id: 'tools',
+      title: 'Инструменты…',
+      hint: 'Корзина, быстрый захват, импорт/экспорт, напоминания, шифрование, презентация',
+      group: 'Файл',
+      path: 'Файл',
+      keywords:
+        'инструменты корзина восстановить удалённые импорт экспорт напоминания шифрование презентация быстрый захват',
+      run: () => setToolsOpen(true),
     },
     ...pluginCommands,
     ...plugin2Commands,
@@ -1886,6 +1954,15 @@ export function App() {
           </button>
         )}
 
+        <button
+          type="button"
+          class="topbar__icon"
+          aria-label="Инструменты"
+          title="Инструменты: корзина, захват, импорт и экспорт, напоминания"
+          onClick={() => setToolsOpen(true)}
+        >
+          <Icon name="archive" />
+        </button>
         <button
           type="button"
           class="topbar__icon"
@@ -2331,6 +2408,19 @@ export function App() {
         open={gitExportOpen}
         pages={pages}
         onClose={() => setGitExportOpen(false)}
+      />
+      <ToolsDialog
+        open={toolsOpen}
+        onClose={() => setToolsOpen(false)}
+        pages={pages}
+        currentPage={view === 'editor' ? doc.page : null}
+        trash={trashEntries}
+        reminders={reminders}
+        onTrashChange={updateTrash}
+        onRemindersChange={updateReminders}
+        onCreatePage={createPageFromUi}
+        onOpenPage={openPageById}
+        onToast={notify}
       />
       <HelpDialog open={helpOpen} onClose={() => setHelpOpen(false)} />
       <WhatsNewDialog

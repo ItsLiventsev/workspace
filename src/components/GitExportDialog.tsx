@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 import type { Page } from '../core/types';
 import { pagesToGitFiles } from '../core/gitBackend';
 import { downloadText, downloadVaultZip } from '../core/export';
-import { dialogAria } from '../core/a11y';
+import { useModal } from './Modal';
 
 export interface GitExportDialogProps {
   open: boolean;
@@ -14,6 +14,11 @@ export interface GitExportDialogProps {
 /** Диалог Git-экспорта: Markdown с frontmatter и manifest для синхронизации с репозиторием. */
 export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps): JSX.Element | null {
   const [folder, setFolder] = useState('pages');
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: 'Git-экспорт',
+  });
 
   const result = useMemo(() => {
     if (!open) return null;
@@ -45,8 +50,10 @@ export function GitExportDialog({ open, pages, onClose }: GitExportDialogProps):
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
+        ref={panelRef}
         class="search dialog"
-        {...(dialogAria({ label: 'Git-экспорт' }) as unknown as Record<string, unknown>)}
+        tabIndex={-1}
+        {...dialogProps}
         style={{ width: 'min(720px, 96vw)' }}
         onMouseDown={(e) => e.stopPropagation()}
       >

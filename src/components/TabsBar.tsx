@@ -3,8 +3,23 @@
  * переходов назад/вперёд (P1-03), кнопкой «+» и разделением экрана.
  */
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Tab } from '../core/tabs';
+import {
+  FLIP_EASING,
+  flipRects,
+  makeFlipDelta,
+  measureRect,
+  playFlip,
+  type FlipController,
+  type FlipTarget,
+  type MotionRect,
+} from '../core/motion';
+
+/** Длительность FLIP-анимации вкладок (перестановка/появление), мс. */
+const TAB_FLIP_MS = 180;
+/** Дельта «появления» новой вкладки: лёгкий подъём и масштаб. */
+const TAB_ENTER_DELTA = makeFlipDelta({ dy: 6, sx: 0.94, sy: 0.94 });
 
 export interface TabsBarProps {
   tabs: Tab[];
@@ -42,6 +57,72 @@ export function TabsBar({
 }: TabsBarProps): JSX.Element {
   const [dragKey, setDragKey] = useState<string | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
+
+  // ——— FLIP: перестановка и появление вкладок ———
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const rectsRef = useRef<Map<string, MotionRect>>(new Map());
+  const orderRef = useRef<string>('');
+  const firstRef = useRef<boolean>(true);
+  const flipRef = useRef<FlipController | null>(null);
+  // Анимация запускается только при смене порядка/набора ключей, а не при
+  // переключении активной вкладки или правке заголовка.
+  const orderKey = tabs.map((t) => t.key).join('\u0000');
+
+  useLayoutEffect(() => {
+    const orderChanged = orderRef.current !== orderKey;
+    const running = flipRef.current;
+    if (running && !orderChanged) {
+      // Не мешаем идущей анимации и не меряем прямоугольники, искажённые transform.
+      return;
+    }
+    if (running) {
+      running.cancel();
+      flipRef.current = null;
+    }
+
+    const list = listRef.current;
+    const after = new Map<string, MotionRect>();
+    const elements = new Map<string, HTMLElement>();
+    if (list) {
+      const nodes = list.querySelectorAll<HTMLElement>('[data-tab-key]');
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        const key = el.dataset.tabKey;
+        if (!key) continue;
+        elements.set(key, el);
+        const r = measureRect(el);
+        if (r) after.set(key, r);
+      }
+    }
+
+    const prev = rectsRef.current;
+    rectsRef.current = after;
+    orderRef.current = orderKey;
+
+    // На первом монтировании только запоминаем позиции — без анимации.
+    if (firstRef.current) {
+      firstRef.current = false;
+      return;
+    }
+    if (!orderChanged) return;
+
+    const targets: FlipTarget[] = [];
+    for (const [key, el] of elements) {
+      const afterRect = after.get(key);
+      if (!afterRect) continue;
+      const beforeRect = prev.get(key);
+      const delta = beforeRect ? flipRects(beforeRect, afterRect) : TAB_ENTER_DELTA;
+      if (delta && delta.changed) targets.push({ el, delta });
+    }
+    if (targets.length === 0) return;
+
+    const controller = playFlip(targets, { durationMs: TAB_FLIP_MS, easing: FLIP_EASING });
+    if (!controller.animated) return;
+    flipRef.current = controller;
+    void controller.finished.then(() => {
+      if (flipRef.current === controller) flipRef.current = null;
+    });
+  });
 
   const handleDragStart = (e: JSX.TargetedDragEvent<HTMLDivElement>, key: string) => {
     setDragKey(key);
@@ -88,7 +169,7 @@ export function TabsBar({
         </div>
       )}
 
-      <div class="tabsbar__list">
+      <div class="tabsbar__list" ref={listRef}>
         {tabs.map((tab) => {
           const isActive = tab.key === active;
           const isSplit = splitKey === tab.key;
@@ -105,6 +186,7 @@ export function TabsBar({
           return (
             <div
               key={tab.key}
+              data-tab-key={tab.key}
               class={cls}
               role="tab"
               aria-selected={isActive}
