@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+    <!-- Съёмка с камеры из WebView (Capacitor BridgeWebChromeClient): временный JPEG
+         создаётся в getExternalFilesDir(Environment.DIRECTORY_PICTURES). -->
+    <external-files-path name="app_pictures" path="Pictures" />
+    <!-- Временные файлы ассетов Capacitor (AssetUtil: getExternalCacheDir()/capacitorassets
+         или getCacheDir()/capacitorassets). -->
+    <external-cache-path name="app_external_cache" path="capacitorassets" />
+    <cache-path name="app_cache" path="capacitorassets" />
 </paths>

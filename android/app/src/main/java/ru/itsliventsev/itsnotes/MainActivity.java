@@ -137,8 +137,8 @@ public class MainActivity extends BridgeActivity {
     private boolean dispatchShare(String json) {
         WebView webView = webViewOrNull();
         if (webView == null) return false;
-        final String js = "window.dispatchEvent(new CustomEvent('" + SHARE_EVENT
-            + "',{detail:" + json + "}));";
+        final String js = "window.dispatchEvent(new CustomEvent(" + jsString(SHARE_EVENT)
+            + ",{detail:JSON.parse(" + jsString(json) + ")}));";
         webView.post(new Runnable() {
             @Override
             public void run() {
@@ -155,8 +155,16 @@ public class MainActivity extends BridgeActivity {
     private void dispatchLifecycle(String name, long at, long awayMs) {
         WebView webView = webViewOrNull();
         if (webView == null) return;
-        final String js = "window.dispatchEvent(new CustomEvent('" + LIFECYCLE_EVENT
-            + "',{detail:{event:'" + name + "',at:" + at + ",awayMs:" + awayMs + "}}));";
+        JSONObject detail = new JSONObject();
+        try {
+            detail.put("event", name);
+            detail.put("at", at);
+            detail.put("awayMs", awayMs);
+        } catch (JSONException ignored) {
+            return;
+        }
+        final String js = "window.dispatchEvent(new CustomEvent(" + jsString(LIFECYCLE_EVENT)
+            + ",{detail:JSON.parse(" + jsString(detail.toString()) + ")}));";
         webView.post(new Runnable() {
             @Override
             public void run() {
@@ -167,6 +175,17 @@ public class MainActivity extends BridgeActivity {
                 }
             }
         });
+    }
+
+    /**
+     * Сериализует строку в безопасный JS-литерал через org.json (кавычки, слэши,
+     * управляющие символы) и дополнительно экранирует U+2028/U+2029: в JSON они
+     * допустимы как есть, но ломают JS-строку до ES2019.
+     */
+    private static String jsString(String value) {
+        return JSONObject.quote(value)
+            .replace("\u2028", "\\u2028")
+            .replace("\u2029", "\\u2029");
     }
 
     private WebView webViewOrNull() {
