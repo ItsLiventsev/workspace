@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Правила автоматизации «Если → То» (P2-32) для itsnotes.
  *
@@ -660,42 +661,42 @@ const MAX_TEXT_LENGTH = 2000;
 
 function parseCondition(raw: unknown, path: string, errors: string[]): RuleCondition | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`${path}: условие должно быть объектом.`);
+    errors.push(tr("{0}: условие должно быть объектом.", path));
     return null;
   }
   const o = raw as Record<string, unknown>;
   const type = asString(o.type) as ConditionType;
   if (!KNOWN_CONDITION_TYPES.has(type)) {
-    errors.push(`${path}.type: неизвестный тип условия «${String(o.type ?? '')}».`);
+    errors.push(tr("{0}.type: неизвестный тип условия «{1}».", path, String(o.type ?? '')));
     return null;
   }
   const value = asString(o.value);
   if (!value) {
-    errors.push(`${path}.value: значение условия не может быть пустым.`);
+    errors.push(tr("{0}.value: значение условия не может быть пустым.", path));
     return null;
   }
   if (value.length > MAX_TEXT_LENGTH) {
-    errors.push(`${path}.value: значение условия слишком длинное.`);
+    errors.push(tr("{0}.value: значение условия слишком длинное.", path));
     return null;
   }
   const condition: RuleCondition = { type, value };
   if (o.equals !== undefined && o.equals !== null) {
     if (typeof o.equals !== 'string') {
-      errors.push(`${path}.equals: должно быть строкой.`);
+      errors.push(tr("{0}.equals: должно быть строкой.", path));
       return null;
     }
     condition.equals = o.equals;
   }
   if (o.negate !== undefined) {
     if (typeof o.negate !== 'boolean') {
-      errors.push(`${path}.negate: должно быть булевым.`);
+      errors.push(tr("{0}.negate: должно быть булевым.", path));
       return null;
     }
     condition.negate = o.negate;
   }
   if (o.caseSensitive !== undefined) {
     if (typeof o.caseSensitive !== 'boolean') {
-      errors.push(`${path}.caseSensitive: должно быть булевым.`);
+      errors.push(tr("{0}.caseSensitive: должно быть булевым.", path));
       return null;
     }
     condition.caseSensitive = o.caseSensitive;
@@ -705,23 +706,23 @@ function parseCondition(raw: unknown, path: string, errors: string[]): RuleCondi
 
 function parseAction(raw: unknown, path: string, errors: string[]): RuleAction | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    errors.push(`${path}: действие должно быть объектом.`);
+    errors.push(tr("{0}: действие должно быть объектом.", path));
     return null;
   }
   const o = raw as Record<string, unknown>;
   const type = asString(o.type) as ActionType;
   if (!KNOWN_ACTION_TYPES.has(type)) {
-    errors.push(`${path}.type: неизвестный тип действия «${String(o.type ?? '')}».`);
+    errors.push(tr("{0}.type: неизвестный тип действия «{1}».", path, String(o.type ?? '')));
     return null;
   }
   const textField = (field: string): string | null => {
     const value = asString(o[field]);
     if (!value) {
-      errors.push(`${path}.${field}: не может быть пустым.`);
+      errors.push(tr("{0}.{1}: не может быть пустым.", path, field));
       return null;
     }
     if (value.length > MAX_TEXT_LENGTH) {
-      errors.push(`${path}.${field}: слишком длинное значение.`);
+      errors.push(tr("{0}.{1}: слишком длинное значение.", path, field));
       return null;
     }
     return value;
@@ -732,7 +733,7 @@ function parseAction(raw: unknown, path: string, errors: string[]): RuleAction |
     if (!tag) return null;
     const clean = tag.replace(/^#+/, '');
     if (!clean) {
-      errors.push(`${path}.tag: тег не может состоять только из #.`);
+      errors.push(tr("{0}.tag: тег не может состоять только из #.", path));
       return null;
     }
     return { type, tag: clean };
@@ -741,11 +742,11 @@ function parseAction(raw: unknown, path: string, errors: string[]): RuleAction |
     const key = textField('key');
     if (!key) return null;
     if (o.value === undefined || typeof o.value !== 'string') {
-      errors.push(`${path}.value: значение свойства должно быть строкой.`);
+      errors.push(tr("{0}.value: значение свойства должно быть строкой.", path));
       return null;
     }
     if (o.value.length > MAX_TEXT_LENGTH) {
-      errors.push(`${path}.value: слишком длинное значение свойства.`);
+      errors.push(tr("{0}.value: слишком длинное значение свойства.", path));
       return null;
     }
     return { type, key, value: o.value };
@@ -757,7 +758,7 @@ function parseAction(raw: unknown, path: string, errors: string[]): RuleAction |
     if (o.blockType !== undefined && o.blockType !== null) {
       const bt = asString(o.blockType);
       if (!KNOWN_RULE_BLOCK_TYPES.has(bt)) {
-        errors.push(`${path}.blockType: недопустимый тип блока «${bt}».`);
+        errors.push(tr("{0}.blockType: недопустимый тип блока «{1}».", path, bt));
         return null;
       }
       blockType = bt as BlockType;
@@ -791,47 +792,47 @@ export function parseRule(raw: unknown): ParseRuleResult {
   let value: unknown = raw;
   if (typeof value === 'string') {
     const text = value.replace(/^\uFEFF/, '').trim();
-    if (!text) return { errors: ['Правило пусто.'] };
+    if (!text) return { errors: [tr("Правило пусто.")] };
     try {
       value = JSON.parse(text);
     } catch (e) {
       return {
-        errors: [`Правило: некорректный JSON — ${e instanceof Error ? e.message : String(e)}`],
+        errors: [tr("Правило: некорректный JSON — {0}", e instanceof Error ? e.message : String(e))],
       };
     }
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { errors: ['Правило должно быть объектом.'] };
+    return { errors: [tr("Правило должно быть объектом.")] };
   }
   const o = value as Record<string, unknown>;
 
   const id = asString(o.id);
-  if (!id) errors.push('Не заполнен идентификатор правила (id).');
+  if (!id) errors.push(tr("Не заполнен идентификатор правила (id)."));
   else if (!RULE_ID_RE.test(id)) {
     errors.push(
-      `Некорректный id правила «${id}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка.`,
+      tr("Некорректный id правила «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка.", id),
     );
   }
 
   const name = asString(o.name);
-  if (!name) errors.push(`У правила «${id || '?'}» не заполнено название (name).`);
-  else if (name.length > 200) errors.push('Название правила длиннее 200 символов.');
+  if (!name) errors.push(tr("У правила «{0}» не заполнено название (name).", id || '?'));
+  else if (name.length > 200) errors.push(tr("Название правила длиннее 200 символов."));
 
   let enabled: boolean | undefined;
   if (o.enabled !== undefined) {
-    if (typeof o.enabled !== 'boolean') errors.push('Поле enabled должно быть булевым.');
+    if (typeof o.enabled !== 'boolean') errors.push(tr("Поле enabled должно быть булевым."));
     else enabled = o.enabled;
   }
 
   const trigger = asString(o.trigger) as Trigger;
   if (!KNOWN_TRIGGERS.has(trigger)) {
-    errors.push(`Неизвестный триггер правила «${String(o.trigger ?? '')}».`);
+    errors.push(tr("Неизвестный триггер правила «{0}».", String(o.trigger ?? '')));
   }
 
   let triggerFilter: string | undefined;
   if (o.triggerFilter !== undefined && o.triggerFilter !== null) {
     if (typeof o.triggerFilter !== 'string') {
-      errors.push('Поле triggerFilter должно быть строкой.');
+      errors.push(tr("Поле triggerFilter должно быть строкой."));
     } else if (o.triggerFilter.trim()) {
       triggerFilter = o.triggerFilter.trim();
     }
@@ -839,14 +840,14 @@ export function parseRule(raw: unknown): ParseRuleResult {
 
   let description: string | undefined;
   if (o.description !== undefined && o.description !== null) {
-    if (typeof o.description !== 'string') errors.push('Поле description должно быть строкой.');
+    if (typeof o.description !== 'string') errors.push(tr("Поле description должно быть строкой."));
     else if (o.description.trim()) description = o.description.trim();
   }
 
   let match: 'all' | 'any' | undefined;
   if (o.match !== undefined && o.match !== null) {
     if (o.match !== 'all' && o.match !== 'any') {
-      errors.push('Поле match должно быть «all» или «any».');
+      errors.push(tr("Поле match должно быть «all» или «any»."));
     } else {
       match = o.match;
     }
@@ -855,9 +856,9 @@ export function parseRule(raw: unknown): ParseRuleResult {
   const conditions: RuleCondition[] = [];
   if (o.conditions !== undefined) {
     if (!Array.isArray(o.conditions)) {
-      errors.push('Поле conditions должно быть массивом.');
+      errors.push(tr("Поле conditions должно быть массивом."));
     } else if (o.conditions.length > MAX_CONDITIONS) {
-      errors.push(`Слишком много условий (максимум ${MAX_CONDITIONS}).`);
+      errors.push(tr("Слишком много условий (максимум {0}).", MAX_CONDITIONS));
     } else {
       o.conditions.forEach((rawCondition, index) => {
         const cond = parseCondition(rawCondition, `conditions[${index}]`, errors);
@@ -868,11 +869,11 @@ export function parseRule(raw: unknown): ParseRuleResult {
 
   const actions: RuleAction[] = [];
   if (!Array.isArray(o.actions)) {
-    errors.push('Поле actions должно быть массивом.');
+    errors.push(tr("Поле actions должно быть массивом."));
   } else if (o.actions.length === 0) {
-    errors.push('У правила должно быть хотя бы одно действие.');
+    errors.push(tr("У правила должно быть хотя бы одно действие."));
   } else if (o.actions.length > MAX_ACTIONS) {
-    errors.push(`Слишком много действий (максимум ${MAX_ACTIONS}).`);
+    errors.push(tr("Слишком много действий (максимум {0}).", MAX_ACTIONS));
   } else {
     o.actions.forEach((rawAction, index) => {
       const action = parseAction(rawAction, `actions[${index}]`, errors);
@@ -907,7 +908,7 @@ export function parseRules(raw: unknown): ParseRulesResult {
 
   if (typeof value === 'string') {
     const text = value.replace(/^\uFEFF/, '').trim();
-    if (!text) return { rules: [], errors: [{ path: 'rules', message: 'Список правил пуст.' }] };
+    if (!text) return { rules: [], errors: [{ path: 'rules', message: tr("Список правил пуст.") }] };
     try {
       value = JSON.parse(text);
     } catch (e) {
@@ -916,7 +917,7 @@ export function parseRules(raw: unknown): ParseRulesResult {
         errors: [
           {
             path: 'rules',
-            message: `Некорректный JSON — ${e instanceof Error ? e.message : String(e)}`,
+            message: tr("Некорректный JSON — {0}", e instanceof Error ? e.message : String(e)),
           },
         ],
       };
@@ -931,7 +932,7 @@ export function parseRules(raw: unknown): ParseRulesResult {
   } else {
     return {
       rules: [],
-      errors: [{ path: 'rules', message: 'Ожидается массив правил или объект с полем rules.' }],
+      errors: [{ path: 'rules', message: tr("Ожидается массив правил или объект с полем rules.") }],
     };
   }
 
@@ -939,7 +940,7 @@ export function parseRules(raw: unknown): ParseRulesResult {
   if (array.length > MAX_RULES) {
     errors.push({
       path: 'rules',
-      message: `Слишком много правил (${array.length}); обработаны первые ${MAX_RULES}.`,
+      message: tr("Слишком много правил ({0}); обработаны первые {1}.", array.length, MAX_RULES),
     });
   }
   const seenIds = new Set<string>();
@@ -956,7 +957,7 @@ export function parseRules(raw: unknown): ParseRulesResult {
       errors.push({
         index: i,
         path: `rules[${i}].id`,
-        message: `Правило с id «${parsed.rule.id}» уже встречается в списке.`,
+        message: tr("Правило с id «{0}» уже встречается в списке.", parsed.rule.id),
       });
       continue;
     }

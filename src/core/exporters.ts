@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-17 (core): экспорт заметок — Markdown-архив, JSON-дамп vault,
  * автономный HTML-документ и структура EPUB (OPF/HTML-главы/nav как строки).
@@ -198,11 +199,11 @@ export function exportMarkdownArchive(
       content: serializePage(page),
       mime: 'text/markdown;charset=utf-8',
     });
-    indexLines.push(`- [${(page.title || 'Без названия').replace(/[\[\]]/g, ' ')}](${name})`);
+    indexLines.push(`- [${(page.title || tr("Без названия")).replace(/[\[\]]/g, ' ')}](${name})`);
   }
 
   if (opts.includeIndex) {
-    const index = `# ${opts.folder ?? 'Архив заметок'}\n\n${indexLines.join('\n')}\n`;
+    const index = `# ${opts.folder ?? tr("Архив заметок")}\n\n${indexLines.join('\n')}\n`;
     files.unshift({
       path: joinFolder(opts.folder, 'index.md'),
       content: index,
@@ -276,16 +277,16 @@ export function exportHtmlDocument(pages: Page[], opts: HtmlExportOptions = {}):
   const lang = opts.lang ?? 'ru';
   const title =
     opts.title ??
-    (selected.length === 1 ? selected[0]?.title ?? 'Без названия' : 'Заметки itsnotes');
+    (selected.length === 1 ? selected[0]?.title ?? tr("Без названия") : tr("Заметки itsnotes"));
   const includeToc = opts.includeToc ?? selected.length > 1;
 
   const anchors = selected.map((p, i) => `page-${i + 1}-${stableHash(p.id || p.title || String(i))}`);
   const tocHtml = includeToc
-    ? `<nav class="export-toc" aria-label="Оглавление"><strong>Оглавление</strong><ol>` +
+    ? tr("<nav class=\"export-toc\" aria-label=\"Оглавление\"><strong>Оглавление</strong><ol>") +
       selected
         .map(
           (p, i) =>
-            `<li><a href="#${anchors[i]}">${escapeHtml((p.title ?? '').trim() || 'Без названия')}</a></li>`,
+            `<li><a href="#${anchors[i]}">${escapeHtml((p.title ?? '').trim() || tr("Без названия"))}</a></li>`,
         )
         .join('') +
       `</ol></nav>`
@@ -295,7 +296,7 @@ export function exportHtmlDocument(pages: Page[], opts: HtmlExportOptions = {}):
       const body = renderPageHtml(p, { pages: selected });
       return (
         `<article class="export-page" id="${anchors[i]}">` +
-        `<h1 class="export-page__title">${escapeHtml((p.title ?? '').trim() || 'Без названия')}</h1>` +
+        `<h1 class="export-page__title">${escapeHtml((p.title ?? '').trim() || tr("Без названия"))}</h1>` +
         `<div class="export-body">${body}</div>` +
         `</article>`
       );
@@ -392,14 +393,14 @@ function chapterXhtml(title: string, bodyHtml: string, lang: string): string {
  */
 export function buildEpub(pages: Page[], opts: EpubOptions = {}): EpubStructure {
   const selected = selectPages(pages, opts.selection);
-  const title = (opts.title ?? (selected.length === 1 ? selected[0]?.title : '') ?? '').trim() || 'Заметки itsnotes';
+  const title = (opts.title ?? (selected.length === 1 ? selected[0]?.title : '') ?? '').trim() || tr("Заметки itsnotes");
   const author = (opts.author ?? '').trim() || 'itsnotes';
   const language = (opts.language ?? 'ru').trim() || 'ru';
   const modified = opts.modified ?? '1970-01-01T00:00:00Z';
 
   const chapters: EpubChapter[] = selected.map((p, i) => {
     const id = `chapter-${i + 1}`;
-    const chapterTitle = (p.title ?? '').trim() || `Глава ${i + 1}`;
+    const chapterTitle = (p.title ?? '').trim() || tr("Глава {0}", i + 1);
     return {
       id,
       href: `text/${id}.xhtml`,
@@ -449,7 +450,7 @@ export function buildEpub(pages: Page[], opts: EpubOptions = {}): EpubStructure 
     `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n` +
     `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${xmlEscape(language)}" xml:lang="${xmlEscape(language)}">\n` +
     `<head>\n<meta charset="utf-8"/>\n<title>${xmlEscape(title)}</title>\n</head>\n<body>\n` +
-    `<nav epub:type="toc" id="toc">\n<h1>Оглавление</h1>\n<ol>\n        ${navList}\n</ol>\n</nav>\n</body>\n</html>\n`;
+    tr("<nav epub:type=\"toc\" id=\"toc\">\n<h1>Оглавление</h1>\n<ol>\n        {0}\n</ol>\n</nav>\n</body>\n</html>\n", navList);
 
   const navPoints = chapters
     .map(

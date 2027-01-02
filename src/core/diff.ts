@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Построчный diff на основе LCS для истории версий и разрешения конфликтов.
  * Не зависит от DOM и сторонних библиотек.
@@ -182,6 +183,6 @@ export function renderDiffHtml(diff: DiffLine[]): string {
 /** Возвращает краткую сводку изменений на русском языке. */
 export function diffSummary(diff: DiffLine[]): string {
   const stats = diffStats(diff);
-  if (stats.added === 0 && stats.removed === 0) return 'Без изменений';
-  return `Добавлено: ${stats.added}, удалено: ${stats.removed}`;
+  if (stats.added === 0 && stats.removed === 0) return tr("Без изменений");
+  return tr("Добавлено: {0}, удалено: {1}", stats.added, stats.removed);
 }

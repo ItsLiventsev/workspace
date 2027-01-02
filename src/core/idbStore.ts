@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Абстракция асинхронного хранилища (AsyncStore) поверх IndexedDB с откатом
  * на in-memory Map. Совместима по духу с Store из store.ts: методы возвращают
@@ -15,7 +16,7 @@ export class StorageQuotaError extends Error {
   readonly code = 'QUOTA_EXCEEDED';
   readonly original?: unknown;
 
-  constructor(message = 'Превышена квота хранилища', original?: unknown) {
+  constructor(message = tr("Превышена квота хранилища"), original?: unknown) {
     super(message);
     this.name = 'StorageQuotaError';
     this.original = original;
@@ -27,7 +28,7 @@ export class StorageUnavailableError extends Error {
   readonly code = 'UNAVAILABLE';
   readonly original?: unknown;
 
-  constructor(message = 'IndexedDB недоступна', original?: unknown) {
+  constructor(message = tr("IndexedDB недоступна"), original?: unknown) {
     super(message);
     this.name = 'StorageUnavailableError';
     this.original = original;
@@ -46,13 +47,13 @@ export function isQuotaError(err: unknown): boolean {
 function errorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
   if (typeof err === 'string' && err) return err;
-  return 'неизвестная ошибка';
+  return tr("неизвестная ошибка");
 }
 
 function mapOpenError(err: unknown, dbName: string): StorageQuotaError | StorageUnavailableError {
   if (err instanceof StorageQuotaError || err instanceof StorageUnavailableError) return err;
-  if (isQuotaError(err)) return new StorageQuotaError(`IndexedDB «${dbName}»: превышена квота`, err);
-  return new StorageUnavailableError(`IndexedDB «${dbName}» недоступна: ${errorMessage(err)}`, err);
+  if (isQuotaError(err)) return new StorageQuotaError(tr("IndexedDB «{0}»: превышена квота", dbName), err);
+  return new StorageUnavailableError(tr("IndexedDB «{0}» недоступна: {1}", dbName, errorMessage(err)), err);
 }
 
 /* ------------------------------------------------------------------ */
@@ -116,14 +117,14 @@ export type AsyncBackend = AsyncStore;
 
 function checkKey(key: unknown): string {
   if (typeof key !== 'string' || key === '') {
-    throw new TypeError('Ключ хранилища должен быть непустой строкой');
+    throw new TypeError(tr("Ключ хранилища должен быть непустой строкой"));
   }
   return key;
 }
 
 function checkValue(value: unknown): string {
   if (typeof value !== 'string') {
-    throw new TypeError('Значение хранилища должно быть строкой (для объектов используйте setJson)');
+    throw new TypeError(tr("Значение хранилища должно быть строкой (для объектов используйте setJson)"));
   }
   return value;
 }
@@ -245,13 +246,13 @@ class IdbBackend implements AsyncStore {
         if (settled) return;
         settled = true;
         if (!req.result) {
-          reject(new StorageUnavailableError(`IndexedDB «${dbName}» не вернула базу`));
+          reject(new StorageUnavailableError(tr("IndexedDB «{0}» не вернула базу", dbName)));
           return;
         }
         resolve(req.result);
       };
-      req.onerror = () => fail(req.error ?? new Error('ошибка открытия'));
-      req.onblocked = () => fail(new Error('открытие заблокировано'));
+      req.onerror = () => fail(req.error ?? new Error(tr("ошибка открытия")));
+      req.onblocked = () => fail(new Error(tr("открытие заблокировано")));
     });
 
     this.dbPromise = promise;
@@ -275,7 +276,7 @@ class IdbBackend implements AsyncStore {
         const store = tx.objectStore(this.storeName);
         req = makeRequest(store);
       } catch (err) {
-        if (isQuotaError(err)) reject(new StorageQuotaError('Превышена квота хранилища', err));
+        if (isQuotaError(err)) reject(new StorageQuotaError(tr("Превышена квота хранилища"), err));
         else if (isUnavailableLike(err)) reject(new StorageUnavailableError(errorMessage(err), err));
         else reject(err instanceof Error ? err : new Error(errorMessage(err)));
         return;
@@ -293,7 +294,7 @@ class IdbBackend implements AsyncStore {
         if (err instanceof StorageQuotaError || err instanceof StorageUnavailableError) {
           reject(err);
         } else if (isQuotaError(err)) {
-          reject(new StorageQuotaError('Превышена квота хранилища', err));
+          reject(new StorageQuotaError(tr("Превышена квота хранилища"), err));
         } else if (isUnavailableLike(err)) {
           reject(new StorageUnavailableError(errorMessage(err), err));
         } else {
@@ -301,9 +302,9 @@ class IdbBackend implements AsyncStore {
         }
       };
 
-      req.onerror = () => fail(req.error ?? tx.error ?? new Error('Ошибка запроса IndexedDB'));
-      tx.onerror = () => fail(tx.error ?? req.error ?? new Error('Ошибка транзакции IndexedDB'));
-      tx.onabort = () => fail(tx.error ?? req.error ?? new Error('Транзакция IndexedDB прервана'));
+      req.onerror = () => fail(req.error ?? tx.error ?? new Error(tr("Ошибка запроса IndexedDB")));
+      tx.onerror = () => fail(tx.error ?? req.error ?? new Error(tr("Ошибка транзакции IndexedDB")));
+      tx.onabort = () => fail(tx.error ?? req.error ?? new Error(tr("Транзакция IndexedDB прервана")));
 
       if (mode === 'readwrite') {
         // Для записи ждём завершения транзакции: квота может проявиться только на commit.
@@ -354,7 +355,7 @@ class IdbBackend implements AsyncStore {
 /** Создаёт IndexedDB-бэкенд поверх переданной фабрики (в тестах — мок). */
 export function makeIdbBackend(factory: IdbFactoryLike, opts: IdbBackendOptions = {}): AsyncStore {
   if (!factory || typeof factory.open !== 'function') {
-    throw new TypeError('makeIdbBackend: требуются объект с методом open(name, version)');
+    throw new TypeError(tr("makeIdbBackend: требуются объект с методом open(name, version)"));
   }
   return new IdbBackend(factory, opts);
 }
@@ -386,7 +387,7 @@ export class IdbStore implements AsyncStore {
     if (!resolved) {
       this.idb = null;
       this.memoryActive = true;
-      this.reason = 'IndexedDB недоступна в этом окружении';
+      this.reason = tr("IndexedDB недоступна в этом окружении");
     } else {
       this.idb = new IdbBackend(resolved, { dbName: name });
       this.memoryActive = false;
@@ -470,7 +471,7 @@ export async function getJson<T>(store: AsyncStore, key: string, fallback: T): P
 /** Сериализует значение в JSON и сохраняет строкой. */
 export async function setJson(store: AsyncStore, key: string, value: unknown): Promise<void> {
   const raw = JSON.stringify(value);
-  if (raw === undefined) throw new TypeError('Значение не сериализуется в JSON');
+  if (raw === undefined) throw new TypeError(tr("Значение не сериализуется в JSON"));
   await store.set(key, raw);
 }
 

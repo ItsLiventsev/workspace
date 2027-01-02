@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Каталог (галерея) шаблонов: встроенные метаданные, поиск и фильтры,
  * импорт/экспорт JSON с нормализацией и валидацией, слияние без дублей id.
@@ -26,7 +27,7 @@ export interface GalleryTemplate {
   builtin?: boolean;
 }
 
-export const GALLERY_CATEGORIES = ['Работа', 'Учёба', 'Планирование', 'Личное', 'Команда', 'Другое'] as const;
+export const GALLERY_CATEGORIES = [tr("Работа"), tr("Учёба"), tr("Планирование"), tr("Личное"), tr("Команда"), tr("Другое")] as const;
 
 export const GALLERY_SCHEMA_VERSION = 1;
 
@@ -34,55 +35,55 @@ export const GALLERY_SCHEMA_VERSION = 1;
 export const BUILTIN_GALLERY: GalleryTemplate[] = [
   {
     id: 'meeting',
-    name: 'Встреча',
-    description: 'Цель, повестка, решения и задачи после встречи',
-    category: 'Работа',
-    tags: ['встречи', 'работа'],
+    name: tr("Встреча"),
+    description: tr("Цель, повестка, решения и задачи после встречи"),
+    category: tr("Работа"),
+    tags: [tr("встречи"), tr("работа")],
     templateId: 'meeting',
     builtin: true,
   },
   {
     id: 'notes',
-    name: 'Конспект',
-    description: 'Тезисы, цитата и вопросы по материалу',
-    category: 'Учёба',
-    tags: ['учёба', 'конспект'],
+    name: tr("Конспект"),
+    description: tr("Тезисы, цитата и вопросы по материалу"),
+    category: tr("Учёба"),
+    tags: [tr("учёба"), tr("конспект")],
     templateId: 'notes',
     builtin: true,
   },
   {
     id: 'project',
-    name: 'План проекта',
-    description: 'Цель, этапы, первые задачи и риски',
-    category: 'Работа',
-    tags: ['проекты', 'планирование'],
+    name: tr("План проекта"),
+    description: tr("Цель, этапы, первые задачи и риски"),
+    category: tr("Работа"),
+    tags: [tr("проекты"), tr("планирование")],
     templateId: 'project',
     builtin: true,
   },
   {
     id: 'checklist',
-    name: 'Чек-лист дня',
-    description: 'Главные задачи на день и установка на результат',
-    category: 'Планирование',
-    tags: ['планирование', 'задачи'],
+    name: tr("Чек-лист дня"),
+    description: tr("Главные задачи на день и установка на результат"),
+    category: tr("Планирование"),
+    tags: [tr("планирование"), tr("задачи")],
     templateId: 'checklist',
     builtin: true,
   },
   {
     id: 'diary',
-    name: 'Дневник',
-    description: 'События дня, настроение и вывод',
-    category: 'Личное',
-    tags: ['дневник', 'личное'],
+    name: tr("Дневник"),
+    description: tr("События дня, настроение и вывод"),
+    category: tr("Личное"),
+    tags: [tr("дневник"), tr("личное")],
     templateId: 'diary',
     builtin: true,
   },
   {
     id: 'retro',
-    name: 'Ретроспектива',
-    description: 'Что получилось, что не вышло и действия на следующий цикл',
-    category: 'Команда',
-    tags: ['команда', 'ретро'],
+    name: tr("Ретроспектива"),
+    description: tr("Что получилось, что не вышло и действия на следующий цикл"),
+    category: tr("Команда"),
+    tags: [tr("команда"), tr("ретро")],
     templateId: 'retro',
     builtin: true,
   },
@@ -130,7 +131,7 @@ export function normalizeGalleryTemplate(raw: unknown): GalleryTemplate | null {
   let id = normalizeId(r.id) || normalizeId(name) || normalizeId(templateId);
   if (!id || !name || !templateId) return null;
   const description = cleanText(r.description ?? r.hint);
-  const category = cleanText(r.category) || 'Другое';
+  const category = cleanText(r.category) || tr("Другое");
   const tags = normalizeTags(r.tags);
   return {
     id,
@@ -165,7 +166,7 @@ export function searchTemplates(catalog: GalleryTemplate[], query: string): Gall
 export function filterByCategory(catalog: GalleryTemplate[], category: string): GalleryTemplate[] {
   const list = (Array.isArray(catalog) ? catalog : []).filter((t): t is GalleryTemplate => !!t);
   const c = (category ?? '').trim().toLowerCase();
-  if (!c || c === 'все' || c === 'all') return [...list];
+  if (!c || c === "все" /* i18n-keep */ || c === 'all') return [...list];
   return list.filter((t) => (t.category ?? '').trim().toLowerCase() === c);
 }
 
@@ -205,13 +206,13 @@ export interface ImportCatalogResult {
 export function parseCatalog(json: string): ImportCatalogResult {
   const errors: string[] = [];
   if (typeof json !== 'string' || !json.trim()) {
-    return { templates: [], errors: ['Пустой JSON'], ok: false };
+    return { templates: [], errors: [tr("Пустой JSON")], ok: false };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(json);
   } catch {
-    return { templates: [], errors: ['Некорректный JSON'], ok: false };
+    return { templates: [], errors: [tr("Некорректный JSON")], ok: false };
   }
   let rawList: unknown[];
   if (Array.isArray(parsed)) {
@@ -219,25 +220,25 @@ export function parseCatalog(json: string): ImportCatalogResult {
   } else if (parsed && typeof parsed === 'object') {
     const obj = parsed as Record<string, unknown>;
     if (typeof obj.version === 'number' && obj.version > GALLERY_SCHEMA_VERSION) {
-      return { templates: [], errors: ['Версия каталога не поддерживается'], ok: false };
+      return { templates: [], errors: [tr("Версия каталога не поддерживается")], ok: false };
     }
     if (!Array.isArray(obj.templates)) {
-      return { templates: [], errors: ['В JSON нет массива templates'], ok: false };
+      return { templates: [], errors: [tr("В JSON нет массива templates")], ok: false };
     }
     rawList = obj.templates;
   } else {
-    return { templates: [], errors: ['Ожидался объект или массив'], ok: false };
+    return { templates: [], errors: [tr("Ожидался объект или массив")], ok: false };
   }
   const templates: GalleryTemplate[] = [];
   const seen = new Set<string>();
   rawList.forEach((raw, index) => {
     const tpl = normalizeGalleryTemplate(raw);
     if (!tpl) {
-      errors.push(`Запись ${index + 1}: не хватает id, названия или templateId`);
+      errors.push(tr("Запись {0}: не хватает id, названия или templateId", index + 1));
       return;
     }
     if (seen.has(tpl.id)) {
-      errors.push(`Запись ${index + 1}: дубль id «${tpl.id}»`);
+      errors.push(tr("Запись {0}: дубль id «{1}»", index + 1, tpl.id));
       return;
     }
     seen.add(tpl.id);

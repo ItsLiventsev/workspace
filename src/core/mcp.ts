@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Локальное MCP/CLI-ядро без Electron и без сети.
  *
@@ -85,21 +86,21 @@ export class ToolRegistry {
   }
 
   register(tool: ToolDefinition): void {
-    if (!tool || typeof tool !== 'object') throw new TypeError('Инструмент должен быть объектом');
+    if (!tool || typeof tool !== 'object') throw new TypeError(tr("Инструмент должен быть объектом"));
     if (typeof tool.name !== 'string' || !TOOL_NAME_RE.test(tool.name)) {
-      throw new Error(`Недопустимое имя инструмента: ${String(tool.name)}`);
+      throw new Error(tr("Недопустимое имя инструмента: {0}", String(tool.name)));
     }
     if (typeof tool.description !== 'string') {
-      throw new TypeError(`Инструмент ${tool.name}: описание должно быть строкой`);
+      throw new TypeError(tr("Инструмент {0}: описание должно быть строкой", tool.name));
     }
     if (!tool.inputSchema || typeof tool.inputSchema !== 'object') {
-      throw new TypeError(`Инструмент ${tool.name}: inputSchema должен быть объектом`);
+      throw new TypeError(tr("Инструмент {0}: inputSchema должен быть объектом", tool.name));
     }
     if (typeof tool.handler !== 'function') {
-      throw new TypeError(`Инструмент ${tool.name}: handler должен быть функцией`);
+      throw new TypeError(tr("Инструмент {0}: handler должен быть функцией", tool.name));
     }
     if (this.tools.has(tool.name)) {
-      throw new Error(`Инструмент уже зарегистрирован: ${tool.name}`);
+      throw new Error(tr("Инструмент уже зарегистрирован: {0}", tool.name));
     }
     const scopes = Array.isArray(tool.scopes)
       ? tool.scopes.filter((s): s is string => typeof s === 'string' && s.trim() !== '')
@@ -180,28 +181,28 @@ function sameJson(a: unknown, b: unknown): boolean {
 
 function validateValue(schema: JsonSchema, value: unknown, path: string, errors: string[]): void {
   if (schema.type && !typeMatches(schema.type, value)) {
-    errors.push(`${path}: ожидается тип ${schema.type}`);
+    errors.push(tr("{0}: ожидается тип {1}", path, schema.type));
     return;
   }
   if (Array.isArray(schema.enum) && !schema.enum.some((item) => sameJson(item, value))) {
-    errors.push(`${path}: значение не входит в допустимый список`);
+    errors.push(tr("{0}: значение не входит в допустимый список", path));
   }
   if (schema.type === 'object' || schema.properties) {
     if (!isPlainObject(value)) {
-      if (!schema.type) errors.push(`${path}: ожидается объект`);
+      if (!schema.type) errors.push(tr("{0}: ожидается объект", path));
       return;
     }
     const props = schema.properties ?? {};
     if (Array.isArray(schema.required)) {
       for (const key of schema.required) {
         if (!(key in value) || value[key] === undefined) {
-          errors.push(`${path}.${key}: обязательное поле`);
+          errors.push(tr("{0}.{1}: обязательное поле", path, key));
         }
       }
     }
     if (schema.additionalProperties === false) {
       for (const key of Object.keys(value)) {
-        if (!(key in props)) errors.push(`${path}.${key}: неизвестное поле`);
+        if (!(key in props)) errors.push(tr("{0}.{1}: неизвестное поле", path, key));
       }
     }
     for (const [key, sub] of Object.entries(props)) {
@@ -218,7 +219,7 @@ function validateValue(schema: JsonSchema, value: unknown, path: string, errors:
 export function validateToolArguments(schema: JsonSchema, args: unknown): string[] {
   const errors: string[] = [];
   if (!isPlainObject(args)) {
-    errors.push('arguments: ожидается объект');
+    errors.push(tr("arguments: ожидается объект"));
     return errors;
   }
   validateValue({ ...schema, type: schema.type ?? 'object' }, args, 'arguments', errors);
@@ -259,7 +260,7 @@ export class AccessControl {
 
   addToken(token: string, scopes: readonly string[] = []): void {
     if (typeof token !== 'string' || token.trim() === '') {
-      throw new Error('Токен должен быть непустой строкой');
+      throw new Error(tr("Токен должен быть непустой строкой"));
     }
     this.tokens.set(token, [...new Set(scopes.filter((s) => typeof s === 'string' && s.trim() !== ''))]);
   }
@@ -491,7 +492,7 @@ async function dispatch(
 
   if (method === 'initialize') {
     if (params !== undefined && !isPlainObject(params)) {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, 'initialize: params должен быть объектом');
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("initialize: params должен быть объектом"));
     }
     const serverInfo: ServerInfo = opts.serverInfo ?? { name: 'itsnotes-mcp', version: '0.1.0' };
     return finalize(
@@ -506,22 +507,22 @@ async function dispatch(
 
   if (method === 'tools/list') {
     if (params !== undefined && !isPlainObject(params)) {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, 'tools/list: params должен быть объектом');
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("tools/list: params должен быть объектом"));
     }
     return finalize({ tools: registry.list() }, {});
   }
 
   if (method === 'tools/call') {
     if (!isPlainObject(params)) {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, 'tools/call: params должен быть объектом');
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("tools/call: params должен быть объектом"));
     }
     const name = params.name;
     if (typeof name !== 'string' || name.trim() === '') {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, 'tools/call: params.name должен быть непустой строкой');
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("tools/call: params.name должен быть непустой строкой"));
     }
     const rawArgs = params.arguments;
     if (rawArgs !== undefined && !isPlainObject(rawArgs)) {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, 'tools/call: params.arguments должен быть объектом', {
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("tools/call: params.arguments должен быть объектом"), {
         tool: name,
       });
     }
@@ -530,7 +531,7 @@ async function dispatch(
 
     if (opts.access) {
       if (!opts.token || !opts.access.hasToken(opts.token)) {
-        return failMethod(JSON_RPC_ERRORS.UNAUTHORIZED, 'Неавторизованный вызов: неизвестный токен', {
+        return failMethod(JSON_RPC_ERRORS.UNAUTHORIZED, tr("Неавторизованный вызов: неизвестный токен"), {
           tool: name,
           argKeys,
         });
@@ -539,7 +540,7 @@ async function dispatch(
 
     const tool = registry.get(name);
     if (!tool) {
-      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, `Неизвестный инструмент: ${name}`, {
+      return failMethod(JSON_RPC_ERRORS.INVALID_PARAMS, tr("Неизвестный инструмент: {0}", name), {
         tool: name,
         argKeys,
       });
@@ -547,7 +548,7 @@ async function dispatch(
 
     const scopes = opts.access && opts.token ? opts.access.getScopes(opts.token) : [];
     if (opts.access && (!opts.token || !opts.access.canCall(opts.token, tool))) {
-      return failMethod(JSON_RPC_ERRORS.FORBIDDEN, `Недостаточно прав для инструмента: ${name}`, {
+      return failMethod(JSON_RPC_ERRORS.FORBIDDEN, tr("Недостаточно прав для инструмента: {0}", name), {
         tool: name,
         argKeys,
       });
@@ -573,7 +574,7 @@ async function dispatch(
         text = JSON.stringify(value === undefined ? null : value);
         if (text === undefined) text = 'null';
       } catch {
-        return failMethod(JSON_RPC_ERRORS.INTERNAL_ERROR, 'Инструмент вернул несериализуемый результат', {
+        return failMethod(JSON_RPC_ERRORS.INTERNAL_ERROR, tr("Инструмент вернул несериализуемый результат"), {
           tool: name,
           argKeys,
         });
@@ -587,12 +588,12 @@ async function dispatch(
         { tool: name, argKeys },
       );
     } catch (err) {
-      const message = err instanceof Error && err.message ? err.message : 'Внутренняя ошибка инструмента';
+      const message = err instanceof Error && err.message ? err.message : tr("Внутренняя ошибка инструмента");
       return failMethod(JSON_RPC_ERRORS.INTERNAL_ERROR, message, { tool: name, argKeys });
     }
   }
 
-  return failMethod(JSON_RPC_ERRORS.METHOD_NOT_FOUND, `Метод не найден: ${method}`);
+  return failMethod(JSON_RPC_ERRORS.METHOD_NOT_FOUND, tr("Метод не найден: {0}", method));
 }
 
 /**
@@ -619,17 +620,17 @@ export async function handleJsonRpc(
     try {
       raw = JSON.parse(raw);
     } catch {
-      return fail(ctx, null, JSON_RPC_ERRORS.PARSE_ERROR, 'Некорректный JSON');
+      return fail(ctx, null, JSON_RPC_ERRORS.PARSE_ERROR, tr("Некорректный JSON"));
     }
   }
 
   if (!isPlainObject(raw)) {
-    return fail(ctx, null, JSON_RPC_ERRORS.INVALID_REQUEST, 'Запрос должен быть объектом JSON-RPC 2.0');
+    return fail(ctx, null, JSON_RPC_ERRORS.INVALID_REQUEST, tr("Запрос должен быть объектом JSON-RPC 2.0"));
   }
 
   const rawId = raw.id;
   if ('id' in raw && !isValidId(rawId)) {
-    return fail(ctx, null, JSON_RPC_ERRORS.INVALID_REQUEST, 'Недопустимый id запроса');
+    return fail(ctx, null, JSON_RPC_ERRORS.INVALID_REQUEST, tr("Недопустимый id запроса"));
   }
   const id: JsonRpcId = 'id' in raw ? (rawId as JsonRpcId) : null;
   const isNotification = !('id' in raw) || raw.id === undefined;
@@ -637,13 +638,13 @@ export async function handleJsonRpc(
   if (raw.jsonrpc !== '2.0') {
     return isNotification
       ? null
-      : fail(ctx, id, JSON_RPC_ERRORS.INVALID_REQUEST, 'Поле jsonrpc должно быть "2.0"');
+      : fail(ctx, id, JSON_RPC_ERRORS.INVALID_REQUEST, tr("Поле jsonrpc должно быть \"2.0\""));
   }
 
   if (typeof raw.method !== 'string' || raw.method.trim() === '') {
     return isNotification
       ? null
-      : fail(ctx, id, JSON_RPC_ERRORS.INVALID_REQUEST, 'Поле method должно быть непустой строкой');
+      : fail(ctx, id, JSON_RPC_ERRORS.INVALID_REQUEST, tr("Поле method должно быть непустой строкой"));
   }
 
   if (isNotification) return null;
@@ -659,7 +660,7 @@ export async function handleJsonRpc(
     return await dispatch(req, id, ctx);
   } catch {
     // Непредвиденная ошибка вне обработчика инструмента.
-    return fail(ctx, id, JSON_RPC_ERRORS.INTERNAL_ERROR, 'Внутренняя ошибка сервера', {
+    return fail(ctx, id, JSON_RPC_ERRORS.INTERNAL_ERROR, tr("Внутренняя ошибка сервера"), {
       method: raw.method,
     });
   }
@@ -696,31 +697,31 @@ export const CLI_COMMANDS = ['search', 'read_page', 'backlinks', 'list_tags'] as
 
 export function cliUsage(): string {
   return [
-    'itsnotes-cli <команда> [аргументы] [--json]',
+    tr("itsnotes-cli <команда> [аргументы] [--json]"),
     '',
-    'Команды:',
-    '  search <запрос> [--tag <тег>] [--limit <N>]',
-    '  read_page <страница>',
-    '  backlinks <страница>',
+    tr("Команды:"),
+    tr("  search <запрос> [--tag <тег>] [--limit <N>]"),
+    tr("  read_page <страница>"),
+    tr("  backlinks <страница>"),
     '  list_tags',
     '',
-    'Вывод всегда JSON. Флаг --json принимается для совместимости.',
+    tr("Вывод всегда JSON. Флаг --json принимается для совместимости."),
   ].join('\n');
 }
 
 /** Разбирает argv (без имени программы) в команду CLI. */
 export function parseCliArgs(argv: string[]): CliCommand {
-  if (!Array.isArray(argv)) throw new CliError('invalid_args', 'argv должен быть массивом строк');
+  if (!Array.isArray(argv)) throw new CliError('invalid_args', tr("argv должен быть массивом строк"));
   const args = argv.map((a) => String(a));
   if (args.length === 0 || args[0].trim() === '') {
-    throw new CliError('usage', `Не указана команда.\n\n${cliUsage()}`);
+    throw new CliError('usage', tr("Не указана команда.\n\n{0}", cliUsage()));
   }
   const command = args[0].trim();
   if (command === '--help' || command === '-h' || command === 'help') {
     throw new CliError('usage', cliUsage());
   }
   if (!(CLI_COMMANDS as readonly string[]).includes(command)) {
-    throw new CliError('unknown_command', `Неизвестная команда: ${command}\n\n${cliUsage()}`);
+    throw new CliError('unknown_command', tr("Неизвестная команда: {0}\n\n{1}", command, cliUsage()));
   }
 
   const positionals: string[] = [];
@@ -747,7 +748,7 @@ export function parseCliArgs(argv: string[]): CliCommand {
         if (value === undefined) {
           i += 1;
           if (i >= args.length) {
-            throw new CliError('invalid_args', `Флаг ${flag} требует значения`);
+            throw new CliError('invalid_args', tr("Флаг {0} требует значения", flag));
           }
           value = args[i];
         }
@@ -755,32 +756,32 @@ export function parseCliArgs(argv: string[]): CliCommand {
       };
       if (flag === '--tag') {
         if (command !== 'search') {
-          throw new CliError('invalid_args', `Флаг --tag не поддерживается командой ${command}`);
+          throw new CliError('invalid_args', tr("Флаг --tag не поддерживается командой {0}", command));
         }
         const v = takeValue().trim();
-        if (!v) throw new CliError('invalid_args', 'Флаг --tag требует непустого значения');
+        if (!v) throw new CliError('invalid_args', tr("Флаг --tag требует непустого значения"));
         tag = v;
         continue;
       }
       if (flag === '--limit') {
         if (command !== 'search') {
-          throw new CliError('invalid_args', `Флаг --limit не поддерживается командой ${command}`);
+          throw new CliError('invalid_args', tr("Флаг --limit не поддерживается командой {0}", command));
         }
         const v = takeValue().trim();
         if (!/^\d+$/.test(v) || Number(v) < 1) {
-          throw new CliError('invalid_args', 'Флаг --limit требует положительного целого числа');
+          throw new CliError('invalid_args', tr("Флаг --limit требует положительного целого числа"));
         }
         limit = Number(v);
         continue;
       }
-      throw new CliError('unknown_flag', `Неизвестный флаг: ${flag}`);
+      throw new CliError('unknown_flag', tr("Неизвестный флаг: {0}", flag));
     }
     positionals.push(arg);
   }
 
   if (command === 'search') {
     const query = positionals.join(' ').trim();
-    if (!query) throw new CliError('invalid_args', 'Команда search требует поисковый запрос');
+    if (!query) throw new CliError('invalid_args', tr("Команда search требует поисковый запрос"));
     return {
       command: 'search',
       query,
@@ -791,18 +792,18 @@ export function parseCliArgs(argv: string[]): CliCommand {
 
   if (command === 'read_page' || command === 'backlinks') {
     if (positionals.length === 0) {
-      throw new CliError('invalid_args', `Команда ${command} требует имя страницы`);
+      throw new CliError('invalid_args', tr("Команда {0} требует имя страницы", command));
     }
     if (positionals.length > 1) {
-      throw new CliError('invalid_args', `Команда ${command} принимает ровно одну страницу`);
+      throw new CliError('invalid_args', tr("Команда {0} принимает ровно одну страницу", command));
     }
     const page = positionals[0].trim();
-    if (!page) throw new CliError('invalid_args', `Команда ${command} требует имя страницы`);
+    if (!page) throw new CliError('invalid_args', tr("Команда {0} требует имя страницы", command));
     return { command, page };
   }
 
   if (positionals.length > 0) {
-    throw new CliError('invalid_args', 'Команда list_tags не принимает позиционных аргументов');
+    throw new CliError('invalid_args', tr("Команда list_tags не принимает позиционных аргументов"));
   }
   return { command: 'list_tags' };
 }
@@ -883,7 +884,7 @@ export async function runCli(argv: string[], provider: NotesDataProvider): Promi
           stdout: '',
           stderr: jsonLine({
             ok: false,
-            error: { code: 'not_found', message: `Страница не найдена: ${cmd.page}` },
+            error: { code: 'not_found', message: tr("Страница не найдена: {0}", cmd.page) },
           }),
         };
       }
@@ -901,7 +902,7 @@ export async function runCli(argv: string[], provider: NotesDataProvider): Promi
       stderr: '',
     };
   } catch (err) {
-    const message = err instanceof Error && err.message ? err.message : 'Ошибка источника данных';
+    const message = err instanceof Error && err.message ? err.message : tr("Ошибка источника данных");
     return {
       exitCode: 1,
       stdout: '',

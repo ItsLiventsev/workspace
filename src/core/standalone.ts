@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Автономный офлайн-HTML-сайт/страница из набора страниц itsnotes.
  *
@@ -43,7 +44,7 @@ function pageKey(page: Page): string {
 }
 
 function pageTitle(page: Page): string {
-  return (page.title ?? '').trim() || 'Без названия';
+  return (page.title ?? '').trim() || tr("Без названия");
 }
 
 function decodeEntities(s: string): string {
@@ -176,7 +177,7 @@ function renderPageToc(toc: HeadingAnchor[]): string {
         `<li class="page-toc__item page-toc__item--lvl${h.level}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`,
     )
     .join('\n');
-  return `<nav class="page-toc" aria-label="Оглавление страницы"><div class="page-toc__title">Содержание</div><ul class="page-toc__list">\n${items}\n</ul></nav>`;
+  return tr("<nav class=\"page-toc\" aria-label=\"Оглавление страницы\"><div class=\"page-toc__title\">Содержание</div><ul class=\"page-toc__list\">\n{0}\n</ul></nav>", items);
 }
 
 const STANDALONE_CSS = `:root{color-scheme:light dark;--bg:#f6f5f1;--fg:#1c1c19;--muted:#6b6a62;--panel:#ffffff;--panel-2:#efeee8;--border:#e2e0d8;--accent:#2f5b74;--accent-soft:#e3eef4;--code-bg:#f3f2ed;--code-border:#dedcd3;--shadow:0 1px 3px rgba(0,0,0,.08);--tok-kw:#a8421c;--tok-str:#2c7450;--tok-num:#8a5a00;--tok-com:#7a7a74;--tok-fn:#2f5b74;--tok-op:#3a3a3a;--tok-punct:#626262;--tok-type:#55447a;--tok-bool:#8a5a00;--tok-key:#2f5b74;--tok-tag:#a8421c;--tok-attr:#8a5a00;--tok-var:#55447a;--tok-prop:#2f5b74;--tok-meta:#8b3a62;--tok-ins:#2c7450;--tok-del:#a8421c}
@@ -275,104 +276,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:-apple-system,Bli
   .page__body img{max-width:100%;height:auto}
 }`;
 
-const CLIENT_SCRIPT = `(function(){
-  var pageEls = Array.prototype.slice.call(document.querySelectorAll('.page'));
-  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav__link[data-target]'));
-  var input = document.getElementById('search');
-  var count = document.getElementById('search-count');
-  var empty = document.getElementById('search-empty');
-  function setVisible(el, visible){
-    if (!el) return;
-    if (visible) el.removeAttribute('hidden');
-    else el.setAttribute('hidden', '');
-  }
-  function applySearch(q){
-    var query = (q || '').trim().toLowerCase();
-    var shown = 0;
-    pageEls.forEach(function(el){
-      var ok = !query || (el.textContent || '').toLowerCase().indexOf(query) !== -1;
-      setVisible(el, ok);
-      if (ok) shown += 1;
-    });
-    navLinks.forEach(function(a){
-      var target = document.getElementById(a.getAttribute('data-target') || '');
-      var ok = !query || (target ? !target.hasAttribute('hidden') : true);
-      var item = a.closest ? a.closest('.nav__item') : null;
-      setVisible(item || a, ok);
-    });
-    if (count) count.textContent = query ? (shown + ' из ' + pageEls.length) : '';
-    setVisible(empty, Boolean(query) && shown === 0);
-  }
-  if (input) {
-    input.addEventListener('input', function(){ applySearch(input.value); });
-    input.addEventListener('keydown', function(e){
-      if (e.key === 'Escape') { input.value = ''; applySearch(''); }
-    });
-  }
-  navLinks.forEach(function(a){
-    a.addEventListener('click', function(e){
-      var id = a.getAttribute('data-target') || '';
-      var el = document.getElementById(id);
-      if (!el || el.hasAttribute('hidden')) return;
-      e.preventDefault();
-      if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      navLinks.forEach(function(x){
-        if (x === a) x.classList.add('is-active');
-        else x.classList.remove('is-active');
-      });
-      try {
-        if (window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + id);
-      } catch (err) {}
-    });
-  });
-  if ('IntersectionObserver' in window && pageEls.length > 0) {
-    var observer = new IntersectionObserver(function(entries){
-      entries.forEach(function(entry){
-        if (!entry.isIntersecting) return;
-        var id = entry.target.id;
-        navLinks.forEach(function(x){
-          if (x.getAttribute('data-target') === id) x.classList.add('is-active');
-          else x.classList.remove('is-active');
-        });
-      });
-    }, { rootMargin: '-15% 0px -75% 0px' });
-    pageEls.forEach(function(el){ observer.observe(el); });
-  }
-  var printBtn = document.getElementById('print-btn');
-  if (printBtn) printBtn.addEventListener('click', function(){ window.print(); });
-  var themeBtn = document.getElementById('theme-btn');
-  function currentTheme(){
-    var t = document.documentElement.getAttribute('data-theme');
-    if (t === 'dark' || t === 'light') return t;
-    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
-    return 'light';
-  }
-  function syncTheme(){
-    if (!themeBtn) return;
-    var dark = currentTheme() === 'dark';
-    themeBtn.textContent = dark ? 'Светлая тема' : 'Тёмная тема';
-    themeBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');
-  }
-  if (themeBtn) {
-    try {
-      var saved = window.localStorage.getItem('itsnotes-standalone-theme');
-      if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);
-    } catch (err) {}
-    themeBtn.addEventListener('click', function(){
-      var next = currentTheme() === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      try { window.localStorage.setItem('itsnotes-standalone-theme', next); } catch (err) {}
-      syncTheme();
-    });
-    if (window.matchMedia) {
-      try {
-        var mq = window.matchMedia('(prefers-color-scheme: dark)');
-        if (mq.addEventListener) mq.addEventListener('change', syncTheme);
-      } catch (err) {}
-    }
-    syncTheme();
-  }
-})();`;
+const CLIENT_SCRIPT = tr("(function(){\n  var pageEls = Array.prototype.slice.call(document.querySelectorAll('.page'));\n  var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav__link[data-target]'));\n  var input = document.getElementById('search');\n  var count = document.getElementById('search-count');\n  var empty = document.getElementById('search-empty');\n  function setVisible(el, visible){\n    if (!el) return;\n    if (visible) el.removeAttribute('hidden');\n    else el.setAttribute('hidden', '');\n  }\n  function applySearch(q){\n    var query = (q || '').trim().toLowerCase();\n    var shown = 0;\n    pageEls.forEach(function(el){\n      var ok = !query || (el.textContent || '').toLowerCase().indexOf(query) !== -1;\n      setVisible(el, ok);\n      if (ok) shown += 1;\n    });\n    navLinks.forEach(function(a){\n      var target = document.getElementById(a.getAttribute('data-target') || '');\n      var ok = !query || (target ? !target.hasAttribute('hidden') : true);\n      var item = a.closest ? a.closest('.nav__item') : null;\n      setVisible(item || a, ok);\n    });\n    if (count) count.textContent = query ? (shown + ' из ' + pageEls.length) : '';\n    setVisible(empty, Boolean(query) && shown === 0);\n  }\n  if (input) {\n    input.addEventListener('input', function(){ applySearch(input.value); });\n    input.addEventListener('keydown', function(e){\n      if (e.key === 'Escape') { input.value = ''; applySearch(''); }\n    });\n  }\n  navLinks.forEach(function(a){\n    a.addEventListener('click', function(e){\n      var id = a.getAttribute('data-target') || '';\n      var el = document.getElementById(id);\n      if (!el || el.hasAttribute('hidden')) return;\n      e.preventDefault();\n      if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });\n      navLinks.forEach(function(x){\n        if (x === a) x.classList.add('is-active');\n        else x.classList.remove('is-active');\n      });\n      try {\n        if (window.history && window.history.replaceState) window.history.replaceState(null, '', '#' + id);\n      } catch (err) {}\n    });\n  });\n  if ('IntersectionObserver' in window && pageEls.length > 0) {\n    var observer = new IntersectionObserver(function(entries){\n      entries.forEach(function(entry){\n        if (!entry.isIntersecting) return;\n        var id = entry.target.id;\n        navLinks.forEach(function(x){\n          if (x.getAttribute('data-target') === id) x.classList.add('is-active');\n          else x.classList.remove('is-active');\n        });\n      });\n    }, { rootMargin: '-15% 0px -75% 0px' });\n    pageEls.forEach(function(el){ observer.observe(el); });\n  }\n  var printBtn = document.getElementById('print-btn');\n  if (printBtn) printBtn.addEventListener('click', function(){ window.print(); });\n  var themeBtn = document.getElementById('theme-btn');\n  function currentTheme(){\n    var t = document.documentElement.getAttribute('data-theme');\n    if (t === 'dark' || t === 'light') return t;\n    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';\n    return 'light';\n  }\n  function syncTheme(){\n    if (!themeBtn) return;\n    var dark = currentTheme() === 'dark';\n    themeBtn.textContent = dark ? 'Светлая тема' : 'Тёмная тема';\n    themeBtn.setAttribute('aria-pressed', dark ? 'true' : 'false');\n  }\n  if (themeBtn) {\n    try {\n      var saved = window.localStorage.getItem('itsnotes-standalone-theme');\n      if (saved === 'dark' || saved === 'light') document.documentElement.setAttribute('data-theme', saved);\n    } catch (err) {}\n    themeBtn.addEventListener('click', function(){\n      var next = currentTheme() === 'dark' ? 'light' : 'dark';\n      document.documentElement.setAttribute('data-theme', next);\n      try { window.localStorage.setItem('itsnotes-standalone-theme', next); } catch (err) {}\n      syncTheme();\n    });\n    if (window.matchMedia) {\n      try {\n        var mq = window.matchMedia('(prefers-color-scheme: dark)');\n        if (mq.addEventListener) mq.addEventListener('change', syncTheme);\n      } catch (err) {}\n    }\n    syncTheme();\n  }\n})();");
 
 /**
  * Собирает один самодостаточный HTML-файл со всеми страницами:
@@ -429,66 +333,34 @@ ${body}
     .join('\n');
   const navBlock = rendered.length
     ? `<ul class="nav__list">\n${navItems}\n</ul>`
-    : '<p class="nav__empty">Страниц для экспорта нет</p>';
+    : tr("<p class=\"nav__empty\">Страниц для экспорта нет</p>");
 
   const searchHtml = includeSearch
-    ? '<div class="search"><input id="search" class="search__input" type="search" placeholder="Поиск по страницам" aria-label="Поиск по страницам" autocomplete="off"><span id="search-count" class="search__count" aria-live="polite"></span></div>'
+    ? tr("<div class=\"search\"><input id=\"search\" class=\"search__input\" type=\"search\" placeholder=\"Поиск по страницам\" aria-label=\"Поиск по страницам\" autocomplete=\"off\"><span id=\"search-count\" class=\"search__count\" aria-live=\"polite\"></span></div>")
     : '';
   const tools: string[] = [];
   if (includeThemeToggle) {
     tools.push(
-      '<button id="theme-btn" class="btn" type="button" aria-label="Переключить тему">Тёмная тема</button>',
+      tr("<button id=\"theme-btn\" class=\"btn\" type=\"button\" aria-label=\"Переключить тему\">Тёмная тема</button>"),
     );
   }
   if (includePrint) {
-    tools.push('<button id="print-btn" class="btn" type="button" aria-label="Печать">Печать</button>');
+    tools.push(tr("<button id=\"print-btn\" class=\"btn\" type=\"button\" aria-label=\"Печать\">Печать</button>"));
   }
   const actionsHtml = tools.length
     ? `<div class="sidebar__actions">${tools.join('')}</div>`
     : '';
   const searchEmptyHtml = includeSearch
-    ? '<p id="search-empty" class="nav__empty" hidden>Ничего не найдено</p>'
+    ? tr("<p id=\"search-empty\" class=\"nav__empty\" hidden>Ничего не найдено</p>")
     : '';
   const descriptionHtml = description
     ? `<meta name="description" content="${escapeHtml(description)}">\n`
     : '';
   const contentHtml = rendered.length
     ? rendered.map((r) => r.pageHtml).join('\n')
-    : '<p class="content__empty">Нет страниц с содержимым.</p>';
+    : tr("<p class=\"content__empty\">Нет страниц с содержимым.</p>");
 
-  return `<!doctype html>
-<html lang="${escapeHtml(lang)}"${themeAttr}>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-${descriptionHtml}<title>${escapeHtml(siteTitle)}</title>
-<style>
-${STANDALONE_CSS}
-</style>
-</head>
-<body>
-<div class="layout">
-<aside class="sidebar">
-<div class="sidebar__brand">${escapeHtml(siteTitle)}</div>
-<div class="sidebar__tools">
-${searchHtml}
-${actionsHtml}
-</div>
-<nav class="nav" aria-label="Страницы">
-${navBlock}
-${searchEmptyHtml}
-</nav>
-<div class="sidebar__foot">Офлайн-копия itsnotes</div>
-</aside>
-<main class="content" id="content">
-${contentHtml}
-</main>
-</div>
-<script>
-${CLIENT_SCRIPT}
-</script>
-</body>
-</html>`;
+  return tr("<!doctype html>\n<html lang=\"{0}\"{1}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n{2}<title>{3}</title>\n<style>\n{4}\n</style>\n</head>\n<body>\n<div class=\"layout\">\n<aside class=\"sidebar\">\n<div class=\"sidebar__brand\">{5}</div>\n<div class=\"sidebar__tools\">\n{6}\n{7}\n</div>\n<nav class=\"nav\" aria-label=\"Страницы\">\n{8}\n{9}\n</nav>\n<div class=\"sidebar__foot\">Офлайн-копия itsnotes</div>\n</aside>\n<main class=\"content\" id=\"content\">\n{10}\n</main>\n</div>\n<script>\n{11}\n</script>\n</body>\n</html>", escapeHtml(lang), themeAttr, descriptionHtml, escapeHtml(siteTitle), STANDALONE_CSS, escapeHtml(siteTitle), searchHtml, actionsHtml, navBlock, searchEmptyHtml, contentHtml, CLIENT_SCRIPT);
 }
 
 /** Псевдоним для UI/тестов. */

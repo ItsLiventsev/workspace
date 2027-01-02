@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Открытый API плагинов itsnotes.
  *
@@ -112,22 +113,22 @@ export interface PluginInfo {
  */
 function validateManifest(manifest: PluginManifest): void {
   if (!manifest || typeof manifest !== 'object') {
-    throw new Error('Манифест плагина обязателен.');
+    throw new Error(tr("Манифест плагина обязателен."));
   }
   const id = typeof manifest.id === 'string' ? manifest.id : '';
   if (id.trim().length === 0) {
-    throw new Error('Идентификатор плагина (id) не может быть пустым.');
+    throw new Error(tr("Идентификатор плагина (id) не может быть пустым."));
   }
   if (!PLUGIN_ID_RE.test(id)) {
     throw new Error(
-      `Некорректный id плагина «${id}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.`,
+      tr("Некорректный id плагина «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.", id),
     );
   }
   if (typeof manifest.name !== 'string' || manifest.name.trim().length === 0) {
-    throw new Error(`У плагина «${id}» не заполнено название (name).`);
+    throw new Error(tr("У плагина «{0}» не заполнено название (name).", id));
   }
   if (typeof manifest.version !== 'string' || manifest.version.trim().length === 0) {
-    throw new Error(`У плагина «${id}» не заполнена версия (version).`);
+    throw new Error(tr("У плагина «{0}» не заполнена версия (version).", id));
   }
 }
 
@@ -224,7 +225,7 @@ export class PluginRegistry {
     validateManifest(plugin.manifest);
     const id = plugin.manifest.id;
     if (this.entries.has(id)) {
-      throw new Error(`Плагин «${id}» уже зарегистрирован.`);
+      throw new Error(tr("Плагин «{0}» уже зарегистрирован.", id));
     }
     const entry: PluginEntry = {
       plugin,
@@ -381,22 +382,22 @@ export const builtinPlugins: AppPlugin[] = [
   definePlugin(
     {
       id: 'word-count',
-      name: 'Счётчик слов',
+      name: tr("Счётчик слов"),
       version: '1.0.0',
-      description: 'Добавляет команду «Посчитать слова» и пункт слэш-меню для подсчёта слов в заметке.',
+      description: tr("Добавляет команду «Посчитать слова» и пункт слэш-меню для подсчёта слов в заметке."),
       author: 'itsnotes',
     },
     (api) => {
       api.registerCommand({
         id: 'word-count.count',
-        title: 'Посчитать слова',
-        hint: 'Подсчитывает количество слов в текущей заметке',
+        title: tr("Посчитать слова"),
+        hint: tr("Подсчитывает количество слов в текущей заметке"),
         run: () => {},
       });
       api.registerSlashItem({
         id: 'word-count.slash',
-        title: 'Счётчик слов',
-        hint: 'Вставить заметку со счётчиком слов',
+        title: tr("Счётчик слов"),
+        hint: tr("Вставить заметку со счётчиком слов"),
         icon: '#',
       });
     },
@@ -404,21 +405,21 @@ export const builtinPlugins: AppPlugin[] = [
   definePlugin(
     {
       id: 'focus-timer',
-      name: 'Таймер фокуса',
+      name: tr("Таймер фокуса"),
       version: '1.0.0',
-      description: 'Добавляет спокойную тему «Океан» и блок для заметок о фокусе.',
+      description: tr("Добавляет спокойную тему «Океан» и блок для заметок о фокусе."),
       author: 'itsnotes',
     },
     (api) => {
       api.registerTheme({
         id: 'ocean',
-        name: 'Океан',
+        name: tr("Океан"),
         vars: { '--ws-accent': '#2f5b74', '--ws-accent-soft': '#e1ecf1' },
         dark: false,
       });
       api.registerBlockType({
         type: 'focus-note',
-        title: 'Заметка фокуса',
+        title: tr("Заметка фокуса"),
         icon: '◎',
       });
     },

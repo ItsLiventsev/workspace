@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /** Юридическая информация и сведения о приложении для раздела «О программе и право». */
 
 export const APP_NAME = 'itsnotes';
@@ -21,22 +22,22 @@ export interface ThirdPartyComponent {
 }
 
 export const THIRD_PARTY_COMPONENTS: readonly ThirdPartyComponent[] = [
-  { name: 'Preact', license: 'MIT', purpose: 'рендеринг интерфейса' },
-  { name: 'Electron', license: 'MIT', purpose: 'настольная оболочка (Windows)' },
-  { name: 'Capacitor', license: 'MIT', purpose: 'сборка Android' },
-  { name: 'esbuild', license: 'MIT', purpose: 'сборка (только во время разработки)' },
-  { name: 'Golos Text', license: 'SIL Open Font License 1.1', purpose: 'шрифт интерфейса' },
-  { name: 'Unbounded', license: 'SIL Open Font License 1.1', purpose: 'акцидентный шрифт' },
-  { name: 'JetBrains Mono', license: 'SIL Open Font License 1.1', purpose: 'моноширинный шрифт' },
+  { name: 'Preact', license: 'MIT', purpose: tr("рендеринг интерфейса") },
+  { name: 'Electron', license: 'MIT', purpose: tr("настольная оболочка (Windows)") },
+  { name: 'Capacitor', license: 'MIT', purpose: tr("сборка Android") },
+  { name: 'esbuild', license: 'MIT', purpose: tr("сборка (только во время разработки)") },
+  { name: 'Golos Text', license: 'SIL Open Font License 1.1', purpose: tr("шрифт интерфейса") },
+  { name: 'Unbounded', license: 'SIL Open Font License 1.1', purpose: tr("акцидентный шрифт") },
+  { name: 'JetBrains Mono', license: 'SIL Open Font License 1.1', purpose: tr("моноширинный шрифт") },
 ];
 
 export const PRIVACY_POLICY: readonly string[] = [
-  'Заметки, страницы, базы, рисунки и настройки хранятся локально: в localStorage браузера, в выбранной папке-vault (Electron) или на указанном вами WebDAV-сервере.',
-  'Приложение не собирает телеметрию, аналитику и не отправляет данные на серверы разработчика.',
-  'Запросы к ИИ-помощнику уходят напрямую на выбранный вами провайдер или локальный Ollama; ключ хранится в защищённом хранилище ОС (Electron safeStorage), а в веб-версии — только в памяти страницы.',
-  'Пароль WebDAV хранится в защищённом хранилище ОС (Electron safeStorage), в веб-версии — только в памяти страницы, и не записывается в localStorage.',
-  'Проверка обновлений обращается к GitHub Releases API и передаёт только User-Agent и версию приложения; при выключенной проверке сетевые запросы не выполняются.',
-  'Данные можно экспортировать (Markdown/ZIP/HTML/JSON) и удалить локально в любой момент.',
+  tr("Заметки, страницы, базы, рисунки и настройки хранятся локально: в localStorage браузера, в выбранной папке-vault (Electron) или на указанном вами WebDAV-сервере."),
+  tr("Приложение не собирает телеметрию, аналитику и не отправляет данные на серверы разработчика."),
+  tr("Запросы к ИИ-помощнику уходят напрямую на выбранный вами провайдер или локальный Ollama; ключ хранится в защищённом хранилище ОС (Electron safeStorage), а в веб-версии — только в памяти страницы."),
+  tr("Пароль WebDAV хранится в защищённом хранилище ОС (Electron safeStorage), в веб-версии — только в памяти страницы, и не записывается в localStorage."),
+  tr("Проверка обновлений обращается к GitHub Releases API и передаёт только User-Agent и версию приложения; при выключенной проверке сетевые запросы не выполняются."),
+  tr("Данные можно экспортировать (Markdown/ZIP/HTML/JSON) и удалить локально в любой момент."),
 ];
 
 export interface AboutInfo {

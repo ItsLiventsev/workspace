@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Локальный RAG по заметкам itsnotes: чанки страниц по блокам/абзацам,
  * BM25-индекс, поиск с опциональным гибридным (эмбеддинги) скорингом и
@@ -230,7 +231,7 @@ function escapeLinkText(title: string): string {
     .replace(/\[/g, '\\[')
     .replace(/\]/g, '\\]')
     .trim();
-  return t || 'Без названия';
+  return t || tr("Без названия");
 }
 
 /** Ссылка itsnotes на блок страницы. */
@@ -496,18 +497,18 @@ export function buildRagPrompt(query: string, hits: RagHit[], opts: RagPromptOpt
 
   const chosen = list.slice(0, maxHits);
   const lines: string[] = [
-    'Ответь на вопрос по заметкам, опираясь только на приведённые фрагменты.',
-    'Если в фрагментах нет ответа, так и скажи; не выдумывай факты и не ссылайся на внешние источники.',
+    tr("Ответь на вопрос по заметкам, опираясь только на приведённые фрагменты."),
+    tr("Если в фрагментах нет ответа, так и скажи; не выдумывай факты и не ссылайся на внешние источники."),
   ];
   if (chosen.length > 0) {
-    lines.push('Указывай источники ссылками вида [Название](itsnotes://page/<ключ>#<блок>).');
+    lines.push(tr("Указывай источники ссылками вида [Название](itsnotes://page/<ключ>#<блок>)."));
   }
-  lines.push('', `Вопрос: ${q}`, '');
+  lines.push('', tr("Вопрос: {0}", q), '');
   if (chosen.length === 0) {
-    lines.push('Фрагменты не найдены: в заметках нет подходящих записей.');
+    lines.push(tr("Фрагменты не найдены: в заметках нет подходящих записей."));
     return lines.join('\n');
   }
-  lines.push('Фрагменты:');
+  lines.push(tr("Фрагменты:"));
   chosen.forEach((hit, i) => {
     const rawText = String(hit.chunk?.text ?? '').trim();
     const snippet =

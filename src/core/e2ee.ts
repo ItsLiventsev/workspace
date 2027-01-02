@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-20 (core): E2EE для облачных файлов.
  *
@@ -70,13 +71,13 @@ function decoder(): TextDecoder {
 
 function subtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || !c.subtle) throw new Error('WebCrypto недоступен');
+  if (!c || !c.subtle) throw new Error(tr("WebCrypto недоступен"));
   return c.subtle;
 }
 
 function randomBytes(n: number): Uint8Array {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || typeof c.getRandomValues !== 'function') throw new Error('WebCrypto недоступен');
+  if (!c || typeof c.getRandomValues !== 'function') throw new Error(tr("WebCrypto недоступен"));
   const out = new Uint8Array(n);
   c.getRandomValues(out);
   return out;
@@ -96,13 +97,13 @@ export function encodeBase64(bytes: Uint8Array): string {
 export function decodeBase64(b64: string): Uint8Array {
   const clean = (b64 ?? '').replace(/\s+/g, '');
   if (!clean || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean) || clean.length % 4 !== 0) {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   let bin: string;
   try {
     bin = atob(clean);
   } catch {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -116,14 +117,14 @@ function bytesToB64Url(bytes: Uint8Array): string {
 function b64UrlToBytes(token: string): Uint8Array {
   const clean = (token ?? '').trim();
   if (!clean || !/^[A-Za-z0-9_-]+$/.test(clean)) {
-    throw new Error('Повреждённое зашифрованное имя');
+    throw new Error(tr("Повреждённое зашифрованное имя"));
   }
   const padded = clean.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((clean.length + 3) % 4);
   let bin: string;
   try {
     bin = atob(padded);
   } catch {
-    throw new Error('Повреждённое зашифрованное имя');
+    throw new Error(tr("Повреждённое зашифрованное имя"));
   }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -138,21 +139,21 @@ function normalizeIterations(value: unknown): number {
     n < 1 ||
     n > E2EE_MAX_ITERATIONS
   ) {
-    throw new Error('Некорректное число итераций KDF');
+    throw new Error(tr("Некорректное число итераций KDF"));
   }
   return n;
 }
 
 function assertPassphrase(passphrase: string): string {
   if (typeof passphrase !== 'string' || passphrase.length === 0) {
-    throw new Error('Нужна парольная фраза');
+    throw new Error(tr("Нужна парольная фраза"));
   }
   return passphrase;
 }
 
 function assertBytes(value: unknown, name: string): Uint8Array {
   if (!(value instanceof Uint8Array) || value.length === 0) {
-    throw new Error(`Некорректные параметры шифрования: ${name}`);
+    throw new Error(tr("Некорректные параметры шифрования: {0}", name));
   }
   return value;
 }
@@ -193,7 +194,7 @@ function buildAad(kind: E2eeEnvelopeKind, iterations: number, context: string): 
 
 function assertKind(kind: E2eeEnvelopeKind): E2eeEnvelopeKind {
   if (kind !== 'file' && kind !== 'manifest') {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   return kind;
 }
@@ -206,7 +207,7 @@ async function sealBytes(
   defaultContext: string,
 ): Promise<string> {
   const pass = assertPassphrase(passphrase);
-  if (!(data instanceof Uint8Array)) throw new Error('Данные должны быть байтами');
+  if (!(data instanceof Uint8Array)) throw new Error(tr("Данные должны быть байтами"));
   const iterations =
     opts.iterations === undefined ? E2EE_DEFAULT_ITERATIONS : normalizeIterations(opts.iterations);
   const salt =
@@ -227,7 +228,7 @@ async function sealBytes(
       data as unknown as BufferSource,
     );
   } catch {
-    throw new Error('Не удалось зашифровать файл');
+    throw new Error(tr("Не удалось зашифровать файл"));
   }
   const env: E2eeEnvelope = {
     fmt: E2EE_FORMAT,
@@ -256,12 +257,12 @@ export async function encryptFile(
 export async function decryptFile(serialized: string, passphrase: string): Promise<Uint8Array> {
   const pass = assertPassphrase(passphrase);
   const { env, iterations, salt, iv, ct } = parseEnvelopeWithBytes(serialized);
-  if (env.kind !== 'file') throw new Error('Неверный тип шифрованного конверта');
+  if (env.kind !== 'file') throw new Error(tr("Неверный тип шифрованного конверта"));
   let key: CryptoKey;
   try {
     key = await deriveKey(pass, salt, iterations);
   } catch {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   try {
     const pt = await subtle().decrypt(
@@ -275,7 +276,7 @@ export async function decryptFile(serialized: string, passphrase: string): Promi
     );
     return new Uint8Array(pt);
   } catch {
-    throw new Error('Не удалось расшифровать: неверный пароль или повреждённые данные');
+    throw new Error(tr("Не удалось расшифровать: неверный пароль или повреждённые данные"));
   }
 }
 
@@ -285,7 +286,7 @@ export async function encryptText(
   passphrase: string,
   opts: E2eeEncryptOptions = {},
 ): Promise<string> {
-  if (typeof text !== 'string') throw new Error('Текст должен быть строкой');
+  if (typeof text !== 'string') throw new Error(tr("Текст должен быть строкой"));
   return encryptFile(encoder().encode(text), passphrase, opts);
 }
 
@@ -308,24 +309,24 @@ function parseEnvelopeWithBytes(serialized: string): {
 } {
   const raw = (serialized ?? '').trim();
   if (!raw.startsWith(E2EE_PREFIX)) {
-    throw new Error('Неверный формат шифрованного файла');
+    throw new Error(tr("Неверный формат шифрованного файла"));
   }
   let parsed: unknown;
   try {
     const json = decoder().decode(decodeBase64(raw.slice(E2EE_PREFIX.length)));
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   const p = parsed as Partial<E2eeEnvelope>;
   if (p.v !== E2EE_VERSION || p.fmt !== E2EE_FORMAT) {
-    throw new Error('Неподдерживаемая версия шифрованного файла');
+    throw new Error(tr("Неподдерживаемая версия шифрованного файла"));
   }
   if (p.kdf !== E2EE_KDF) {
-    throw new Error('Неподдерживаемый KDF шифрованного файла');
+    throw new Error(tr("Неподдерживаемый KDF шифрованного файла"));
   }
   if (
     typeof p.iter !== 'number' ||
@@ -333,16 +334,16 @@ function parseEnvelopeWithBytes(serialized: string): {
     p.iter < 1 ||
     p.iter > E2EE_MAX_ITERATIONS
   ) {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   if (typeof p.salt !== 'string' || typeof p.iv !== 'string' || typeof p.ct !== 'string') {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   if (p.ctx !== undefined && typeof p.ctx !== 'string') {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   if (p.kind !== 'file' && p.kind !== 'manifest') {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   const env: E2eeEnvelope = {
     fmt: E2EE_FORMAT,
@@ -363,10 +364,10 @@ function parseEnvelopeWithBytes(serialized: string): {
     iv = decodeBase64(env.iv);
     ct = decodeBase64(env.ct);
   } catch {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   if (salt.length === 0 || iv.length === 0 || ct.length === 0) {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   return { env, iterations: env.iter, salt, iv, ct };
 }
@@ -425,7 +426,7 @@ function stableHash(text: string): string {
  * ключ и имя всегда дают одинаковый токен `n1.<base64url(iv)>.<base64url(ct)>`.
  */
 export async function encryptName(name: string, key: CryptoKey): Promise<string> {
-  if (typeof name !== 'string' || name.length === 0) throw new Error('Пустое имя файла');
+  if (typeof name !== 'string' || name.length === 0) throw new Error(tr("Пустое имя файла"));
   const digest = new Uint8Array(await subtle().digest('SHA-256', encoder().encode(`itse2ee1:name:${name}`)));
   const iv = digest.subarray(0, E2EE_IV_BYTES);
   let ct: ArrayBuffer;
@@ -440,7 +441,7 @@ export async function encryptName(name: string, key: CryptoKey): Promise<string>
       encoder().encode(name) as unknown as BufferSource,
     );
   } catch {
-    throw new Error('Не удалось зашифровать имя файла');
+    throw new Error(tr("Не удалось зашифровать имя файла"));
   }
   return `${NAME_TOKEN_PREFIX}${bytesToB64Url(iv)}.${bytesToB64Url(new Uint8Array(ct))}`;
 }
@@ -449,19 +450,19 @@ export async function encryptName(name: string, key: CryptoKey): Promise<string>
 export async function decryptName(token: string, key: CryptoKey): Promise<string> {
   const raw = (token ?? '').trim();
   if (!raw.startsWith(NAME_TOKEN_PREFIX)) {
-    throw new Error('Неверный формат зашифрованного имени');
+    throw new Error(tr("Неверный формат зашифрованного имени"));
   }
   const parts = raw.slice(NAME_TOKEN_PREFIX.length).split('.');
-  if (parts.length !== 2) throw new Error('Повреждённое зашифрованное имя');
+  if (parts.length !== 2) throw new Error(tr("Повреждённое зашифрованное имя"));
   let iv: Uint8Array;
   let ct: Uint8Array;
   try {
     iv = b64UrlToBytes(parts[0] ?? '');
     ct = b64UrlToBytes(parts[1] ?? '');
   } catch {
-    throw new Error('Повреждённое зашифрованное имя');
+    throw new Error(tr("Повреждённое зашифрованное имя"));
   }
-  if (iv.length === 0 || ct.length === 0) throw new Error('Повреждённое зашифрованное имя');
+  if (iv.length === 0 || ct.length === 0) throw new Error(tr("Повреждённое зашифрованное имя"));
   try {
     const pt = await subtle().decrypt(
       {
@@ -474,7 +475,7 @@ export async function decryptName(token: string, key: CryptoKey): Promise<string
     );
     return decoder().decode(new Uint8Array(pt));
   } catch {
-    throw new Error('Не удалось расшифровать имя файла');
+    throw new Error(tr("Не удалось расшифровать имя файла"));
   }
 }
 
@@ -491,8 +492,8 @@ export async function buildManifest(
   const seen = new Set<string>();
   for (const file of files ?? []) {
     const path = (file?.path ?? '').trim();
-    if (!path) throw new Error('Пустое имя файла в манифесте');
-    if (seen.has(path)) throw new Error(`Дублирующийся путь в манифесте: ${path}`);
+    if (!path) throw new Error(tr("Пустое имя файла в манифесте"));
+    if (seen.has(path)) throw new Error(tr("Дублирующийся путь в манифесте: {0}", path));
     seen.add(path);
     const size =
       typeof file.size === 'number' && Number.isFinite(file.size) && file.size >= 0
@@ -538,12 +539,12 @@ export async function decryptManifest(
 ): Promise<VaultManifest> {
   const pass = assertPassphrase(passphrase);
   const { env, iterations, salt, iv, ct } = parseEnvelopeWithBytes(serialized);
-  if (env.kind !== 'manifest') throw new Error('Неверный тип шифрованного конверта');
+  if (env.kind !== 'manifest') throw new Error(tr("Неверный тип шифрованного конверта"));
   let key: CryptoKey;
   try {
     key = await deriveKey(pass, salt, iterations);
   } catch {
-    throw new Error('Повреждённый шифрованный файл');
+    throw new Error(tr("Повреждённый шифрованный файл"));
   }
   let plain: string;
   try {
@@ -558,32 +559,32 @@ export async function decryptManifest(
     );
     plain = decoder().decode(new Uint8Array(pt));
   } catch {
-    throw new Error('Не удалось расшифровать: неверный пароль или повреждённые данные');
+    throw new Error(tr("Не удалось расшифровать: неверный пароль или повреждённые данные"));
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(plain);
   } catch {
-    throw new Error('Повреждённый манифест');
+    throw new Error(tr("Повреждённый манифест"));
   }
   return normalizeManifest(parsed);
 }
 
 function normalizeManifest(value: unknown): VaultManifest {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('Повреждённый манифест');
+    throw new Error(tr("Повреждённый манифест"));
   }
   const m = value as Partial<VaultManifest>;
   if (m.v !== 1 || !Array.isArray(m.entries)) {
-    throw new Error('Повреждённый манифест');
+    throw new Error(tr("Повреждённый манифест"));
   }
   if (m.createdAt !== undefined && typeof m.createdAt !== 'string') {
-    throw new Error('Повреждённый манифест');
+    throw new Error(tr("Повреждённый манифест"));
   }
   const entries: ManifestEntry[] = [];
   for (const raw of m.entries) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      throw new Error('Повреждённый манифест');
+      throw new Error(tr("Повреждённый манифест"));
     }
     const e = raw as Partial<ManifestEntry>;
     if (
@@ -593,16 +594,16 @@ function normalizeManifest(value: unknown): VaultManifest {
       !Number.isFinite(e.size) ||
       e.size < 0
     ) {
-      throw new Error('Повреждённый манифест');
+      throw new Error(tr("Повреждённый манифест"));
     }
     if (e.hash !== undefined && typeof e.hash !== 'string') {
-      throw new Error('Повреждённый манифест');
+      throw new Error(tr("Повреждённый манифест"));
     }
     if (e.modifiedAt !== undefined && typeof e.modifiedAt !== 'string') {
-      throw new Error('Повреждённый манифест');
+      throw new Error(tr("Повреждённый манифест"));
     }
     if (e.asset !== undefined && typeof e.asset !== 'boolean') {
-      throw new Error('Повреждённый манифест');
+      throw new Error(tr("Повреждённый манифест"));
     }
     entries.push({
       id: e.id,

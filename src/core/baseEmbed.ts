@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { parseDatabase, type Database } from './db';
 import { parseBaseEmbed, parseBaseFile, type BaseEmbed, type BaseFileData } from './db2';
 import {
@@ -170,10 +171,10 @@ export function renderBaseEmbedHtml(refOrText: string | BaseEmbed, ctx: BaseEmbe
   const idAttr = ctx.blockId ? ` data-block-id="${esc(ctx.blockId)}"` : '';
   const resolved = resolveBaseEmbed(ref, ctx);
   if (!resolved) {
-    return `<p${idAttr} class="md-placeholder">🗂 .base: «${esc(ref.name)}» — база не найдена</p>`;
+    return tr("<p{0} class=\"md-placeholder\">🗂 .base: «{1}» — база не найдена</p>", idAttr, esc(ref.name));
   }
   if (resolved.missingView) {
-    return `<p${idAttr} class="md-placeholder">🗂 ${esc(ref.name)}.base: представление «${esc(ref.view ?? '')}» не найдено</p>`;
+    return tr("<p{0} class=\"md-placeholder\">🗂 {1}.base: представление «{2}» не найдено</p>", idAttr, esc(ref.name), esc(ref.view ?? ''));
   }
   const { model, view } = resolved;
   const cols = visibleColumns(model, view ?? null);
@@ -202,10 +203,10 @@ export function renderBaseEmbedHtml(refOrText: string | BaseEmbed, ctx: BaseEmbe
     .join('');
   const table = shown.length
     ? `<div class="md-base-embed__table"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`
-    : '<p class="md-placeholder">Записей нет</p>';
+    : tr("<p class=\"md-placeholder\">Записей нет</p>");
   const more =
     rows.length > shown.length
-      ? `<div class="md-base-embed__more">Показано ${shown.length} из ${rows.length}</div>`
+      ? tr("<div class=\"md-base-embed__more\">Показано {0} из {1}</div>", shown.length, rows.length)
       : '';
   const viewLabel = view?.name ? ` · ${esc(view.name)}` : '';
   const viewAttr = view?.name ? ` data-view="${esc(view.name)}"` : '';

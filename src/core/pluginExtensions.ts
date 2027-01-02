@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Точки расширения плагинов (P1-20, core) для itsnotes.
  *
@@ -175,16 +176,16 @@ export function validateExtensionPayload(
 
   const check = (value: unknown, depth: number): string | null => {
     nodeCount += 1;
-    if (nodeCount > MAX_PAYLOAD_NODES) return 'Слишком большой объём данных расширения.';
+    if (nodeCount > MAX_PAYLOAD_NODES) return tr("Слишком большой объём данных расширения.");
     if (value === null) return null;
     const t = typeof value;
     if (t === 'string' || t === 'boolean') return null;
-    if (t === 'number') return Number.isFinite(value) ? null : 'Число должно быть конечным.';
-    if (t === 'undefined') return 'Значение undefined недопустимо.';
-    if (t !== 'object') return `Недопустимый тип данных: ${t}.`;
-    if (depth >= MAX_PAYLOAD_DEPTH) return 'Слишком большая вложенность данных расширения.';
+    if (t === 'number') return Number.isFinite(value) ? null : tr("Число должно быть конечным.");
+    if (t === 'undefined') return tr("Значение undefined недопустимо.");
+    if (t !== 'object') return tr("Недопустимый тип данных: {0}.", t);
+    if (depth >= MAX_PAYLOAD_DEPTH) return tr("Слишком большая вложенность данных расширения.");
     const obj = value as object;
-    if (visiting.has(obj)) return 'Данные расширения содержат циклическую ссылку.';
+    if (visiting.has(obj)) return tr("Данные расширения содержат циклическую ссылку.");
     if (Array.isArray(obj)) {
       visiting.add(obj);
       for (let i = 0; i < obj.length; i += 1) {
@@ -197,17 +198,17 @@ export function validateExtensionPayload(
       visiting.delete(obj);
       return null;
     }
-    if (!isPlainObject(obj)) return 'Допустимы только массивы и простые объекты.';
+    if (!isPlainObject(obj)) return tr("Допустимы только массивы и простые объекты.");
     visiting.add(obj);
     const record = obj as Record<string, unknown>;
     for (const key of Object.keys(record)) {
       if (FORBIDDEN_KEYS.has(key)) {
         visiting.delete(obj);
-        return 'Данные расширения содержат недопустимые ключи.';
+        return tr("Данные расширения содержат недопустимые ключи.");
       }
       if (key.length > 256) {
         visiting.delete(obj);
-        return 'Слишком длинный ключ данных расширения.';
+        return tr("Слишком длинный ключ данных расширения.");
       }
       const err = check(record[key], depth + 1);
       if (err) {
@@ -229,13 +230,13 @@ export function validateExtensionPayload(
     json = JSON.stringify(raw ?? null);
     cloned = JSON.parse(json);
   } catch {
-    return { ok: false, error: 'Данные расширения не сериализуются в JSON.' };
+    return { ok: false, error: tr("Данные расширения не сериализуются в JSON.") };
   }
   const bytes = new TextEncoder().encode(json).length;
   if (bytes > limit) {
     return {
       ok: false,
-      error: `Данные расширения превышают лимит ${limit} байт (${bytes} байт).`,
+      error: tr("Данные расширения превышают лимит {0} байт ({1} байт).", limit, bytes),
     };
   }
   return { ok: true, value: cloned };
@@ -359,7 +360,7 @@ function parseRegistration(raw: unknown): {
   error?: string;
 } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { code: 'invalid_input', error: 'Описание расширения должно быть объектом.' };
+    return { code: 'invalid_input', error: tr("Описание расширения должно быть объектом.") };
   }
   const o = raw as Record<string, unknown>;
 
@@ -367,14 +368,14 @@ function parseRegistration(raw: unknown): {
   if (!pluginId || !PLUGIN_ID_RE.test(pluginId)) {
     return {
       code: 'invalid_owner',
-      error: 'Некорректный идентификатор плагина-владельца (pluginId).',
+      error: tr("Некорректный идентификатор плагина-владельца (pluginId)."),
     };
   }
 
   if (!isValidExtensionPoint(o.point)) {
     return {
       code: 'invalid_point',
-      error: `Неизвестная точка расширения «${String(o.point ?? '')}».`,
+      error: tr("Неизвестная точка расширения «{0}».", String(o.point ?? '')),
     };
   }
   const point = o.point;
@@ -384,29 +385,29 @@ function parseRegistration(raw: unknown): {
     return {
       code: 'invalid_id',
       error:
-        'Некорректный id расширения: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.',
+        tr("Некорректный id расширения: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра."),
     };
   }
 
   const title = typeof o.title === 'string' ? o.title.trim() : '';
-  if (!title) return { code: 'invalid_title', error: 'Не заполнено название расширения (title).' };
+  if (!title) return { code: 'invalid_title', error: tr("Не заполнено название расширения (title).") };
   if (title.length > MAX_TITLE_LENGTH) {
     return {
       code: 'invalid_title',
-      error: `Название расширения длиннее ${MAX_TITLE_LENGTH} символов.`,
+      error: tr("Название расширения длиннее {0} символов.", MAX_TITLE_LENGTH),
     };
   }
 
   let description: string | undefined;
   if (o.description !== undefined && o.description !== null) {
     if (typeof o.description !== 'string') {
-      return { code: 'invalid_description', error: 'Описание расширения должно быть строкой.' };
+      return { code: 'invalid_description', error: tr("Описание расширения должно быть строкой.") };
     }
     const trimmed = o.description.trim();
     if (trimmed.length > MAX_DESCRIPTION_LENGTH) {
       return {
         code: 'invalid_description',
-        error: `Описание расширения длиннее ${MAX_DESCRIPTION_LENGTH} символов.`,
+        error: tr("Описание расширения длиннее {0} символов.", MAX_DESCRIPTION_LENGTH),
       };
     }
     if (trimmed) description = trimmed;
@@ -415,12 +416,12 @@ function parseRegistration(raw: unknown): {
   let priority = 0;
   if (o.priority !== undefined && o.priority !== null) {
     if (typeof o.priority !== 'number' || !Number.isFinite(o.priority)) {
-      return { code: 'invalid_priority', error: 'Приоритет расширения должен быть числом.' };
+      return { code: 'invalid_priority', error: tr("Приоритет расширения должен быть числом.") };
     }
     if (Math.abs(o.priority) > MAX_PRIORITY_ABS) {
       return {
         code: 'invalid_priority',
-        error: `Приоритет расширения должен быть в пределах ±${MAX_PRIORITY_ABS}.`,
+        error: tr("Приоритет расширения должен быть в пределах ±{0}.", MAX_PRIORITY_ABS),
       };
     }
     priority = o.priority;
@@ -577,7 +578,7 @@ export class ExtensionRegistry {
     };
 
     if (!parsed.input) {
-      return reject(parsed.code ?? 'invalid_input', parsed.error ?? 'Некорректное описание расширения.');
+      return reject(parsed.code ?? 'invalid_input', parsed.error ?? tr("Некорректное описание расширения."));
     }
     const input = parsed.input;
     const fullId = makeExtensionId(input.pluginId, input.id);
@@ -587,7 +588,7 @@ export class ExtensionRegistry {
       if (actor !== input.pluginId) {
         return reject(
           'owner_mismatch',
-          `Плагин «${actor || '?'}» не является владельцем расширения «${fullId}».`,
+          tr("Плагин «{0}» не является владельцем расширения «{1}».", actor || '?', fullId),
           input.pluginId,
           fullId,
         );
@@ -598,7 +599,7 @@ export class ExtensionRegistry {
     if (!grants) {
       return reject(
         'owner_unknown',
-        `Плагин-владелец «${input.pluginId}» не зарегистрирован в реестре расширений.`,
+        tr("Плагин-владелец «{0}» не зарегистрирован в реестре расширений.", input.pluginId),
         input.pluginId,
         fullId,
       );
@@ -606,7 +607,7 @@ export class ExtensionRegistry {
     if (this.isPluginActiveFn && !this.isPluginActiveFn(input.pluginId)) {
       return reject(
         'owner_inactive',
-        `Плагин-владелец «${input.pluginId}» неактивен.`,
+        tr("Плагин-владелец «{0}» неактивен.", input.pluginId),
         input.pluginId,
         fullId,
       );
@@ -614,11 +615,11 @@ export class ExtensionRegistry {
     if (!hasGrant(grants, input.point)) {
       const required = EXTENSION_POINT_PERMISSIONS[input.point];
       const needed = required.sandbox
-        ? `${required.plugin2} (или ${required.sandbox})`
+        ? tr("{0} (или {1})", required.plugin2, required.sandbox)
         : required.plugin2;
       return reject(
         'permission_denied',
-        `Для точки «${input.point}» плагину «${input.pluginId}» требуется право ${needed}.`,
+        tr("Для точки «{0}» плагину «{1}» требуется право {2}.", input.point, input.pluginId, needed),
         input.pluginId,
         fullId,
       );
@@ -626,7 +627,7 @@ export class ExtensionRegistry {
     if (this.extensions.has(fullId)) {
       return reject(
         'duplicate_id',
-        `Расширение с id «${fullId}» уже зарегистрировано.`,
+        tr("Расширение с id «{0}» уже зарегистрировано.", fullId),
         input.pluginId,
         fullId,
       );
@@ -635,7 +636,7 @@ export class ExtensionRegistry {
     if (currentCount >= this.maxPerPlugin) {
       return reject(
         'limit_exceeded',
-        `Плагин «${input.pluginId}» достиг лимита расширений (${this.maxPerPlugin}).`,
+        tr("Плагин «{0}» достиг лимита расширений ({1}).", input.pluginId, this.maxPerPlugin),
         input.pluginId,
         fullId,
       );
@@ -735,7 +736,7 @@ export class ExtensionRegistry {
           extensionId: fullId,
           point: ext.point,
           code: 'owner_mismatch',
-          message: `Плагин «${actor || '?'}» не является владельцем расширения «${fullId}».`,
+          message: tr("Плагин «{0}» не является владельцем расширения «{1}».", actor || '?', fullId),
         });
         return false;
       }

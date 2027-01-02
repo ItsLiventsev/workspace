@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Модель вкладок открытых страниц (P1-02) и истории переходов назад/вперёд (P1-03).
  *
@@ -42,7 +43,7 @@ export const MAX_NAV_STACK = 50;
 /** Ключ хранения вкладок в localStorage. */
 export const TABS_STORAGE_KEY = 'itsnotes.tabs';
 
-const DEFAULT_TITLE = 'Без названия';
+const DEFAULT_TITLE = tr("Без названия");
 
 export interface StorageLike {
   getItem(key: string): string | null;

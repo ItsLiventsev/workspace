@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Block, BlockType, Page } from './types';
 import { diffLines, type DiffLine } from './diff';
 
@@ -91,7 +92,7 @@ export function compileGlobalReplace(
   opts: GlobalReplaceOptions = {},
 ): CompiledReplace {
   const q = query ?? '';
-  if (!q) return { ok: false, error: 'Пустой запрос' };
+  if (!q) return { ok: false, error: tr("Пустой запрос") };
   const flags = opts.caseSensitive ? 'gu' : 'giu';
   let source = opts.regex ? q : escapeRegExp(q);
   if (opts.wholeWord) {

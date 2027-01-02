@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Импорт транскриптов встреч (plain text, SRT, WebVTT) → сегменты и заметки.
  *
@@ -54,7 +55,7 @@ export interface MeetingNotesOptions {
 /* ------------------------------------------------------------------ */
 
 function nameKey(name: string): string {
-  return name.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  return name.toLowerCase().replace(/ё/g, 'е' /* i18n-keep */).replace(/\s+/g, ' ').trim();
 }
 
 function normalizeName(raw: string): string {
@@ -63,32 +64,32 @@ function normalizeName(raw: string): string {
 
 /** Метки, которые не являются именами говорящих, а служебными заголовками. */
 const NON_SPEAKER_LABELS = new Set([
-  'тема',
-  'темы',
-  'вопрос',
-  'вопросы',
-  'решение',
-  'решения',
-  'задача',
-  'задачи',
-  'итог',
-  'итоги',
-  'вывод',
-  'выводы',
-  'участники',
-  'присутствовали',
-  'дата',
-  'дата встречи',
-  'время',
-  'повестка',
-  'повестка дня',
-  'заметка',
-  'примечание',
-  'важно',
-  'план',
-  'план действий',
-  'следующий шаг',
-  'следующие шаги',
+  tr("тема"),
+  tr("темы"),
+  tr("вопрос"),
+  tr("вопросы"),
+  tr("решение"),
+  tr("решения"),
+  tr("задача"),
+  tr("задачи"),
+  tr("итог"),
+  tr("итоги"),
+  tr("вывод"),
+  tr("выводы"),
+  tr("участники"),
+  tr("присутствовали"),
+  tr("дата"),
+  tr("дата встречи"),
+  tr("время"),
+  tr("повестка"),
+  tr("повестка дня"),
+  tr("заметка"),
+  tr("примечание"),
+  tr("важно"),
+  tr("план"),
+  tr("план действий"),
+  tr("следующий шаг"),
+  tr("следующие шаги"),
   'todo',
   'to-do',
   'to do',
@@ -110,15 +111,15 @@ const NON_SPEAKER_LABELS = new Set([
   'time',
   'next step',
   'next steps',
-  'решили',
-  'договорились',
-  'постановили',
-  'принято',
-  'поручено',
+  tr("решили"),
+  tr("договорились"),
+  tr("постановили"),
+  tr("принято"),
+  tr("поручено"),
 ]);
 
 function isNonSpeakerLabel(label: string): boolean {
-  const key = label.toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+  const key = label.toLowerCase().replace(/ё/g, 'е' /* i18n-keep */).replace(/\s+/g, ' ').trim();
   if (NON_SPEAKER_LABELS.has(key)) return true;
   if (/^(?:тема|вопрос|задача|решение|итог|пункт|шаг|topic|item|task|decision|action item|next step|следующий шаг)\s*\d*$/i.test(key)) {
     return true;
@@ -778,14 +779,14 @@ function oneLine(value: string): string {
   return value.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-const EMPTY_SECTION = '_данных нет_';
+const EMPTY_SECTION = tr("_данных нет_");
 
 /**
  * Markdown-страница встречи: frontmatter (title, date, tags, participants)
  * и разделы «Участники», «Темы», «Решения», «Задачи» с чек-листом.
  */
 export function toMeetingPageMarkdown(notes: MeetingNotes): string {
-  const title = oneLine(notes.title || 'Заметки встречи');
+  const title = oneLine(notes.title || tr("Заметки встречи"));
   const date = oneLine(notes.date || '');
   const participants = (notes.participants ?? []).map(oneLine).filter(Boolean);
   const topics = (notes.topics ?? []).map(oneLine).filter(Boolean);
@@ -796,7 +797,7 @@ export function toMeetingPageMarkdown(notes: MeetingNotes): string {
     '---',
     `title: ${yamlString(title)}`,
     `date: ${yamlString(date)}`,
-    'tags: ["встреча", "конспект"]',
+    tr("tags: [\"встреча\", \"конспект\"]"),
     `participants: [${participants.map(yamlString).join(', ')}]`,
     'source: "meeting-notes"',
     '---',
@@ -806,25 +807,25 @@ export function toMeetingPageMarkdown(notes: MeetingNotes): string {
   ];
 
   if (date) {
-    lines.push(`**Дата:** ${date}`, '');
+    lines.push(tr("**Дата:** {0}", date), '');
   }
 
-  lines.push('## Участники', '');
+  lines.push(tr("## Участники"), '');
   if (participants.length) for (const p of participants) lines.push(`- ${p}`);
   else lines.push(EMPTY_SECTION);
   lines.push('');
 
-  lines.push('## Темы', '');
+  lines.push(tr("## Темы"), '');
   if (topics.length) for (const t of topics) lines.push(`- ${t}`);
   else lines.push(EMPTY_SECTION);
   lines.push('');
 
-  lines.push('## Решения', '');
+  lines.push(tr("## Решения"), '');
   if (decisions.length) for (const d of decisions) lines.push(`- ${d}`);
   else lines.push(EMPTY_SECTION);
   lines.push('');
 
-  lines.push('## Задачи', '');
+  lines.push(tr("## Задачи"), '');
   if (actionItems.length) {
     for (const item of actionItems) {
       const text = oneLine(item.text);

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Диагностика окружения itsnotes: локальное хранилище, секреты, синхронизация,
  * ИИ и папка-vault. Отчёт никогда не содержит значений паролей и API-ключей —
@@ -70,9 +71,9 @@ export interface DiagnosticsOptions {
 
 function safeHost(url: string): string {
   try {
-    return new URL(url).host || 'адрес указан';
+    return new URL(url).host || tr("адрес указан");
   } catch {
-    return 'адрес указан';
+    return tr("адрес указан");
   }
 }
 
@@ -87,41 +88,41 @@ export function collectDiagnostics(
   if (!storage.available) {
     checks.push({
       id: 'storage',
-      label: 'Локальное хранилище',
+      label: tr("Локальное хранилище"),
       status: 'error',
-      detail: 'localStorage недоступен — заметки в браузере не сохранятся.',
+      detail: tr("localStorage недоступен — заметки в браузере не сохранятся."),
     });
   } else if (storage.hasLegacySecrets) {
     checks.push({
       id: 'storage',
-      label: 'Локальное хранилище',
+      label: tr("Локальное хранилище"),
       status: 'warn',
-      detail: 'В localStorage найдены секреты старого формата — они будут перенесены в хранилище и удалены из настроек.',
+      detail: tr("В localStorage найдены секреты старого формата — они будут перенесены в хранилище и удалены из настроек."),
     });
   } else if (storage.bytes >= STORAGE_WARN_BYTES) {
     checks.push({
       id: 'storage',
-      label: 'Локальное хранилище',
+      label: tr("Локальное хранилище"),
       status: 'warn',
-      detail: `Занято ${Math.round(storage.bytes / 1024)} КБ (${storage.keys} ключей) — близко к лимиту localStorage.`,
+      detail: tr("Занято {0} КБ ({1} ключей) — близко к лимиту localStorage.", Math.round(storage.bytes / 1024), storage.keys),
     });
   } else {
     checks.push({
       id: 'storage',
-      label: 'Локальное хранилище',
+      label: tr("Локальное хранилище"),
       status: 'ok',
-      detail: `Доступно: ${storage.keys} ключей, ~${Math.round(storage.bytes / 1024)} КБ.`,
+      detail: tr("Доступно: {0} ключей, ~{1} КБ.", storage.keys, Math.round(storage.bytes / 1024)),
     });
   }
 
   const secureSecrets = opts.secureSecrets !== false;
   checks.push({
     id: 'secrets',
-    label: 'Хранение секретов',
+    label: tr("Хранение секретов"),
     status: secureSecrets ? 'ok' : 'warn',
     detail: secureSecrets
-      ? 'Защищённое хранилище ОС (safeStorage) для ключа ИИ и пароля WebDAV.'
-      : 'Веб-режим: ключ ИИ и пароль WebDAV живут только в памяти до перезагрузки.',
+      ? tr("Защищённое хранилище ОС (safeStorage) для ключа ИИ и пароля WebDAV.")
+      : tr("Веб-режим: ключ ИИ и пароль WebDAV живут только в памяти до перезагрузки."),
   });
 
   if (settings.syncMode === 'webdav') {
@@ -129,75 +130,75 @@ export function collectDiagnostics(
     if (!url) {
       checks.push({
         id: 'sync',
-        label: 'Синхронизация WebDAV',
+        label: tr("Синхронизация WebDAV"),
         status: 'warn',
-        detail: 'WebDAV выбран, но адрес сервера не указан.',
+        detail: tr("WebDAV выбран, но адрес сервера не указан."),
       });
     } else if (!/^https:\/\//i.test(url)) {
       checks.push({
         id: 'sync',
-        label: 'Синхронизация WebDAV',
+        label: tr("Синхронизация WebDAV"),
         status: 'warn',
-        detail: `Адрес ${safeHost(url)} без HTTPS; пароль ${settings.webdavPass ? 'задан' : 'не задан'}.`,
+        detail: tr("Адрес {0} без HTTPS; пароль {1}.", safeHost(url), settings.webdavPass ? 'задан' : 'не задан'),
       });
     } else {
       checks.push({
         id: 'sync',
-        label: 'Синхронизация WebDAV',
+        label: tr("Синхронизация WebDAV"),
         status: 'ok',
-        detail: `Сервер ${safeHost(url)}, пароль ${settings.webdavPass ? 'задан' : 'не задан'}.`,
+        detail: tr("Сервер {0}, пароль {1}.", safeHost(url), settings.webdavPass ? 'задан' : 'не задан'),
       });
     }
   } else {
     checks.push({
       id: 'sync',
-      label: 'Синхронизация',
+      label: tr("Синхронизация"),
       status: 'ok',
-      detail: 'Режим папки: синхронизацию выполняет клиент облачного диска.',
+      detail: tr("Режим папки: синхронизацию выполняет клиент облачного диска."),
     });
   }
 
   if (!settings.ai.enabled) {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'ok',
-      detail: 'Выключен в настройках.',
+      detail: tr("Выключен в настройках."),
     });
   } else if (settings.ai.provider === 'ollama') {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'ok',
-      detail: 'Ollama (локально), ключ не требуется.',
+      detail: tr("Ollama (локально), ключ не требуется."),
     });
   } else if (!settings.ai.apiKey.trim()) {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'warn',
-      detail: `Провайдер ${settings.ai.provider}: API-ключ не задан.`,
+      detail: tr("Провайдер {0}: API-ключ не задан.", settings.ai.provider),
     });
   } else if (!settings.ai.baseUrl.trim()) {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'warn',
-      detail: `Провайдер ${settings.ai.provider}: не указан адрес API.`,
+      detail: tr("Провайдер {0}: не указан адрес API.", settings.ai.provider),
     });
   } else if (!/^https:\/\//i.test(settings.ai.baseUrl.trim()) && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(settings.ai.baseUrl.trim())) {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'warn',
-      detail: `Адрес API ${safeHost(settings.ai.baseUrl)} без HTTPS (кроме localhost).`,
+      detail: tr("Адрес API {0} без HTTPS (кроме localhost).", safeHost(settings.ai.baseUrl)),
     });
   } else {
     checks.push({
       id: 'ai',
-      label: 'ИИ-помощник',
+      label: tr("ИИ-помощник"),
       status: 'ok',
-      detail: `Провайдер ${settings.ai.provider}, модель ${settings.ai.model || 'по умолчанию'}, ключ задан.`,
+      detail: tr("Провайдер {0}, модель {1}, ключ задан.", settings.ai.provider, settings.ai.model || 'по умолчанию'),
     });
   }
 
@@ -205,31 +206,31 @@ export function collectDiagnostics(
     if (!opts.vaultRoot) {
       checks.push({
         id: 'vault',
-        label: 'Папка vault',
+        label: tr("Папка vault"),
         status: 'warn',
-        detail: 'Папка-vault не выбрана — данные браузерного хранилища не синхронизируются с диском.',
+        detail: tr("Папка-vault не выбрана — данные браузерного хранилища не синхронизируются с диском."),
       });
     } else if (opts.vaultAccessible === false) {
       checks.push({
         id: 'vault',
-        label: 'Папка vault',
+        label: tr("Папка vault"),
         status: 'error',
-        detail: 'Нет доступа к выбранной папке vault.',
+        detail: tr("Нет доступа к выбранной папке vault."),
       });
     } else {
       checks.push({
         id: 'vault',
-        label: 'Папка vault',
+        label: tr("Папка vault"),
         status: 'ok',
-        detail: `Доступна: ${opts.vaultRoot}`,
+        detail: tr("Доступна: {0}", opts.vaultRoot),
       });
     }
   } else {
     checks.push({
       id: 'vault',
-      label: 'Хранилище',
+      label: tr("Хранилище"),
       status: 'ok',
-      detail: 'Веб-версия: localStorage/PWA (папка-vault доступна в Electron).',
+      detail: tr("Веб-версия: localStorage/PWA (папка-vault доступна в Electron)."),
     });
   }
 

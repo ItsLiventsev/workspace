@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 import { descendantsOf, keyOf } from './pages';
 import { collectTagIndex } from './tagSync';
@@ -177,7 +178,7 @@ export function extractFilterFolders(pages: Page[]): SidebarFolderOption[] {
   const out: SidebarFolderOption[] = [];
   const rootCount = counts.get(ROOT_FOLDER_KEY) ?? 0;
   if (rootCount > 0) {
-    out.push({ key: ROOT_FOLDER_KEY, label: 'Без папки', count: rootCount });
+    out.push({ key: ROOT_FOLDER_KEY, label: tr("Без папки"), count: rootCount });
   }
   for (const [key, count] of counts) {
     if (key === ROOT_FOLDER_KEY) continue;

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 
 /**
@@ -78,7 +79,7 @@ export function rankPages(
   const frec = opts.frecency ?? {};
   const out: RankedPage[] = [];
   for (const page of pages) {
-    const title = page.title || 'Без названия';
+    const title = page.title || tr("Без названия");
     const f = frecencyScore(frec[frecencyKeyOf(page)], now);
     if (!q) {
       if (f > 0) out.push({ page, score: f });

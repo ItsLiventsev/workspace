@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * ИИ-помощник itsnotes: запросы к OpenAI-совместимому API (OpenAI, OpenRouter,
  * локальная Ollama и произвольные эндпоинты) через обычный fetch.
@@ -22,9 +23,9 @@ export interface AiSettings {
 
 /** Короткий системный промпт по умолчанию для приложения заметок. */
 export const DEFAULT_SYSTEM_PROMPT =
-  'Ты — встроенный ИИ-помощник приложения заметок itsnotes. Помогай работать с текстом заметок: ' +
-  'сокращай, улучшай, дополняй и структурируй его. Отвечай на русском языке, по делу и без лишних ' +
-  'вступлений; сохраняй смысл и факты исходного текста, не выдумывай деталей.';
+  tr("Ты — встроенный ИИ-помощник приложения заметок itsnotes. Помогай работать с текстом заметок: ") +
+  tr("сокращай, улучшай, дополняй и структурируй его. Отвечай на русском языке, по делу и без лишних ") +
+  tr("вступлений; сохраняй смысл и факты исходного текста, не выдумывай деталей.");
 
 /** Настройки ИИ по умолчанию: выключено, OpenAI, модель gpt-4o-mini. */
 export function defaultAiSettings(): AiSettings {
@@ -84,43 +85,43 @@ export interface AiAction {
 export const AI_ACTIONS: AiAction[] = [
   {
     id: 'summarize',
-    label: 'Сводка',
-    hint: 'Кратко пересказать заметку',
+    label: tr("Сводка"),
+    hint: tr("Кратко пересказать заметку"),
     instruction:
-      'Сделай краткую сводку текста ниже: выдели главные мысли и факты, 3–7 пунктов. Отвечай на русском языке.',
+      tr("Сделай краткую сводку текста ниже: выдели главные мысли и факты, 3–7 пунктов. Отвечай на русском языке."),
   },
   {
     id: 'improve',
-    label: 'Улучшить текст',
-    hint: 'Исправить стиль и ошибки',
+    label: tr("Улучшить текст"),
+    hint: tr("Исправить стиль и ошибки"),
     instruction:
-      'Улучши текст ниже: исправь орфографию, пунктуацию и стиль, сохрани смысл и структуру. Верни только исправленный текст на русском языке.',
+      tr("Улучши текст ниже: исправь орфографию, пунктуацию и стиль, сохрани смысл и структуру. Верни только исправленный текст на русском языке."),
   },
   {
     id: 'expand',
-    label: 'Раскрыть',
-    hint: 'Подробнее раскрыть мысли',
+    label: tr("Раскрыть"),
+    hint: tr("Подробнее раскрыть мысли"),
     instruction:
-      'Раскрой и дополни текст ниже: добавь пояснения и детали по смыслу, не искажая исходные факты. Пиши на русском языке.',
+      tr("Раскрой и дополни текст ниже: добавь пояснения и детали по смыслу, не искажая исходные факты. Пиши на русском языке."),
   },
   {
     id: 'continue',
-    label: 'Продолжить',
-    hint: 'Продолжить текст с того же места',
+    label: tr("Продолжить"),
+    hint: tr("Продолжить текст с того же места"),
     instruction:
-      'Продолжи текст ниже в том же стиле и тоне, логично развивая мысль. Пиши на русском языке. Верни только продолжение.',
+      tr("Продолжи текст ниже в том же стиле и тоне, логично развивая мысль. Пиши на русском языке. Верни только продолжение."),
   },
   {
     id: 'bullets',
-    label: 'Тезисы',
-    hint: 'Разбить текст на пункты',
+    label: tr("Тезисы"),
+    hint: tr("Разбить текст на пункты"),
     instruction:
-      'Преобразуй текст ниже в список кратких тезисов (маркированный список). Отвечай на русском языке.',
+      tr("Преобразуй текст ниже в список кратких тезисов (маркированный список). Отвечай на русском языке."),
   },
   {
     id: 'translate',
-    label: 'Перевести на английский',
-    hint: 'Перевод текста на английский',
+    label: tr("Перевести на английский"),
+    hint: tr("Перевод текста на английский"),
     instruction:
       'Translate the text below into English. Preserve the meaning, formatting and tone. Return only the translation.',
   },
@@ -146,11 +147,11 @@ export function buildMessages(
   const body = text ?? '';
   let user = instruction;
   if (body.trim()) {
-    user = instruction ? `${instruction}\n\nТекст:\n${body}` : body;
+    user = instruction ? tr("{0}\n\nТекст:\n{1}", instruction, body) : body;
   }
   const extra = opts?.extra?.trim();
   if (extra) {
-    user = `${user}\n\nДополнительно: ${extra}`;
+    user = tr("{0}\n\nДополнительно: {1}", user, extra);
   }
   return [
     { role: 'system', content: system },
@@ -190,9 +191,9 @@ export function buildChatRequest(
   opts?: ChatRequestOptions,
 ): RequestParts {
   const url = chatUrl(settings.baseUrl);
-  if (!url) throw new Error('Не задан адрес API');
+  if (!url) throw new Error(tr("Не задан адрес API"));
   const model = (settings.model ?? '').trim();
-  if (!model) throw new Error('Не задана модель');
+  if (!model) throw new Error(tr("Не задана модель"));
 
   const rawTemp = settings.temperature;
   const temp =
@@ -264,14 +265,14 @@ function parseChatResponseBody(res: Response, raw: string): ChatResult {
   }
 
   if (!jsonOk) {
-    return { ok: false, content: '', error: 'Некорректный ответ API (не JSON)' };
+    return { ok: false, content: '', error: tr("Некорректный ответ API (не JSON)") };
   }
 
   const data = parsed as {
     choices?: Array<{ message?: { content?: unknown }; text?: unknown }>;
   };
   if (!data || !Array.isArray(data.choices) || data.choices.length === 0) {
-    return { ok: false, content: '', error: 'Не удалось разобрать ответ модели' };
+    return { ok: false, content: '', error: tr("Не удалось разобрать ответ модели") };
   }
   const choice = data.choices[0];
   let content = '';
@@ -301,14 +302,14 @@ export async function runChat(
   }
 
   const f = fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
-  if (!f) return { ok: false, content: '', error: 'Fetch недоступен' };
+  if (!f) return { ok: false, content: '', error: tr("Fetch недоступен") };
 
   let res: Response;
   try {
     res = await f(parts.url, { ...parts.init, signal });
   } catch (e) {
     if (errorName(e) === 'AbortError' || signal?.aborted) {
-      return { ok: false, content: '', error: 'Запрос отменён' };
+      return { ok: false, content: '', error: tr("Запрос отменён") };
     }
     return { ok: false, content: '', error: errorMessage(e) };
   }
@@ -367,7 +368,7 @@ export async function runChatStream(
   }
 
   const f = fetchImpl ?? (typeof globalThis.fetch === 'function' ? globalThis.fetch : undefined);
-  if (!f) return { ok: false, content: '', error: 'Fetch недоступен' };
+  if (!f) return { ok: false, content: '', error: tr("Fetch недоступен") };
 
   const headers: Record<string, string> = { ...parts.init.headers };
   if (stream) headers.Accept = 'text/event-stream';
@@ -376,7 +377,7 @@ export async function runChatStream(
   try {
     res = await f(parts.url, { method: parts.init.method, headers, body: parts.init.body, signal });
   } catch (e) {
-    if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+    if (isAbortError(e, signal)) return { ok: false, content: '', error: tr("Запрос отменён") };
     return { ok: false, content: '', error: errorMessage(e) };
   }
 
@@ -390,7 +391,7 @@ export async function runChatStream(
     try {
       raw = await res.text();
     } catch (e) {
-      if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+      if (isAbortError(e, signal)) return { ok: false, content: '', error: tr("Запрос отменён") };
       return { ok: false, content: '', error: errorMessage(e) };
     }
     return emitFallback(parseChatResponseBody(res, raw));
@@ -414,7 +415,7 @@ export async function runChatStream(
     try {
       raw = await res.text();
     } catch (e) {
-      if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+      if (isAbortError(e, signal)) return { ok: false, content: '', error: tr("Запрос отменён") };
       return { ok: false, content: '', error: errorMessage(e) };
     }
     const fallback = parseChatResponseBody(res, raw);
@@ -483,7 +484,7 @@ export async function runChatStream(
 
     if (streamError) {
       if (isAbortError(streamError, signal)) {
-        return { ok: false, content: full.trim(), error: 'Запрос отменён' };
+        return { ok: false, content: full.trim(), error: tr("Запрос отменён") };
       }
       // Ошибка стрима: если текст уже пришёл — возвращаем его; иначе пробуем JSON.
       if (full.trim()) return { ok: true, content: full.trim() };
@@ -512,7 +513,7 @@ export async function runChatStream(
   try {
     raw = await res.text();
   } catch (e) {
-    if (isAbortError(e, signal)) return { ok: false, content: '', error: 'Запрос отменён' };
+    if (isAbortError(e, signal)) return { ok: false, content: '', error: tr("Запрос отменён") };
     return { ok: false, content: '', error: errorMessage(e) };
   }
 
@@ -535,7 +536,7 @@ export async function runChatStream(
 export async function testAiConnection(settings: AiSettings, fetchImpl?: typeof fetch): Promise<ChatResult> {
   const messages: ChatMessage[] = [
     { role: 'system', content: settings.systemPrompt?.trim() ? settings.systemPrompt : DEFAULT_SYSTEM_PROMPT },
-    { role: 'user', content: 'Ответь одним словом: ок' },
+    { role: 'user', content: tr("Ответь одним словом: ок") },
   ];
   return runChat(settings, messages, fetchImpl);
 }

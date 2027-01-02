@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-16 (core): парсеры импорта заметок из чужих форматов.
  *
@@ -257,7 +258,7 @@ function ensureBlocks(blocks: Block[], idKey: string): Block[] {
 }
 
 function titleFromStem(stem: string): string {
-  return (stem ?? '').trim() || 'Без названия';
+  return (stem ?? '').trim() || tr("Без названия");
 }
 
 // ——— 1. Markdown-папка ———
@@ -295,16 +296,16 @@ export function importMarkdownFolder(
       try {
         const raw = stripBom(decodeText(file.content));
         if (!raw.trim()) {
-          col.warn('Пустой файл пропущен', path);
+          col.warn(tr("Пустой файл пропущен"), path);
           col.skipped += 1;
           continue;
         }
         const page = parsePage(raw, stableId(source, path));
-        if (page.title === 'Без названия') page.title = titleFromStem(splitPath(path).stem);
+        if (page.title === tr("Без названия")) page.title = titleFromStem(splitPath(path).stem);
         page.fileName = col.uniquePageName(page.title);
         col.addPage(page);
       } catch (e) {
-        col.warn(`Не удалось разобрать файл: ${e instanceof Error ? e.message : String(e)}`, path);
+        col.warn(tr("Не удалось разобрать файл: {0}", e instanceof Error ? e.message : String(e)), path);
         col.skipped += 1;
       }
       continue;
@@ -314,7 +315,7 @@ export function importMarkdownFolder(
       const assetPath = col.uniqueAssetPath('', base);
       col.addAsset(assetPath, file.content, ext);
     } catch (e) {
-      col.warn(`Не удалось прочитать вложение: ${e instanceof Error ? e.message : String(e)}`, path);
+      col.warn(tr("Не удалось прочитать вложение: {0}", e instanceof Error ? e.message : String(e)), path);
       col.skipped += 1;
     }
   }
@@ -425,7 +426,7 @@ export function importObsidianVault(files: ImportFile[]): ImportResult {
       assetMap[base] = assetPath;
       assetMap[base.toLowerCase()] = assetPath;
     } catch (e) {
-      col.warn(`Не удалось прочитать вложение: ${e instanceof Error ? e.message : String(e)}`, path);
+      col.warn(tr("Не удалось прочитать вложение: {0}", e instanceof Error ? e.message : String(e)), path);
       col.skipped += 1;
     }
   }
@@ -446,14 +447,14 @@ export function importObsidianVault(files: ImportFile[]): ImportResult {
     try {
       const raw = stripBom(decodeText(file.content));
       if (!raw.trim()) {
-        col.warn('Пустая заметка пропущена', path);
+        col.warn(tr("Пустая заметка пропущена"), path);
         col.skipped += 1;
         continue;
       }
       const converted = convertObsidianLinks(raw, assetMap);
       const inlineTags = extractInlineTags(raw);
       const page = parsePage(converted.text, stableId('obs', path));
-      if (page.title === 'Без названия') page.title = titleFromStem(stem);
+      if (page.title === tr("Без названия")) page.title = titleFromStem(stem);
       const tags = [...(page.tags ?? [])];
       const lower = new Set(tags.map((t) => t.toLowerCase()));
       for (const t of inlineTags) {
@@ -466,7 +467,7 @@ export function importObsidianVault(files: ImportFile[]): ImportResult {
       page.fileName = col.uniquePageName(page.title || base);
       col.addPage(page);
     } catch (e) {
-      col.warn(`Не удалось разобрать заметку: ${e instanceof Error ? e.message : String(e)}`, path);
+      col.warn(tr("Не удалось разобрать заметку: {0}", e instanceof Error ? e.message : String(e)), path);
       col.skipped += 1;
     }
   }
@@ -567,7 +568,7 @@ export function csvToMarkdownTable(rows: string[][]): string {
 export function cleanNotionName(name: string): string {
   const trimmed = (name ?? '').trim();
   const cleaned = trimmed.replace(/[\s_-]+[0-9a-f]{32}$/i, '').trim();
-  return cleaned || trimmed || 'Без названия';
+  return cleaned || trimmed || tr("Без названия");
 }
 
 /**
@@ -592,7 +593,7 @@ export function importNotionExport(files: ImportFile[]): ImportResult {
       const assetPath = col.uniqueAssetPath('assets', splitPath(path).base);
       col.addAsset(assetPath, file.content, ext);
     } catch (e) {
-      col.warn(`Не удалось прочитать вложение: ${e instanceof Error ? e.message : String(e)}`, path);
+      col.warn(tr("Не удалось прочитать вложение: {0}", e instanceof Error ? e.message : String(e)), path);
       col.skipped += 1;
     }
   }
@@ -608,12 +609,12 @@ export function importNotionExport(files: ImportFile[]): ImportResult {
       try {
         const raw = stripBom(decodeText(file.content));
         if (!raw.trim()) {
-          col.warn('Пустой файл пропущен', path);
+          col.warn(tr("Пустой файл пропущен"), path);
           col.skipped += 1;
           continue;
         }
         const page = parsePage(raw, stableId('notion', path));
-        if (page.title === 'Без названия') page.title = cleanNotionName(stem);
+        if (page.title === tr("Без названия")) page.title = cleanNotionName(stem);
         page.fileName = col.uniquePageName(page.title);
         col.addPage(page);
         titleToId.set(cleanNotionName(stem).toLowerCase(), page.id);
@@ -623,7 +624,7 @@ export function importNotionExport(files: ImportFile[]): ImportResult {
           pendingParents.push({ page, dir: cleanNotionName(dirName).toLowerCase() });
         }
       } catch (e) {
-        col.warn(`Не удалось разобрать страницу: ${e instanceof Error ? e.message : String(e)}`, path);
+        col.warn(tr("Не удалось разобрать страницу: {0}", e instanceof Error ? e.message : String(e)), path);
         col.skipped += 1;
       }
       continue;
@@ -632,19 +633,19 @@ export function importNotionExport(files: ImportFile[]): ImportResult {
       try {
         const raw = stripBom(decodeText(file.content));
         if (!raw.trim()) {
-          col.warn('Пустая CSV-таблица пропущена', path);
+          col.warn(tr("Пустая CSV-таблица пропущена"), path);
           col.skipped += 1;
           continue;
         }
         const rows = parseCsv(raw);
         if (!rows.length) {
-          col.warn('CSV не содержит строк', path);
+          col.warn(tr("CSV не содержит строк"), path);
           col.skipped += 1;
           continue;
         }
         const width = Math.max(...rows.map((r) => r.length));
         if (rows.some((r) => r.length !== width)) {
-          col.warn('Строки CSV разной длины — ячейки дополнены пустыми', path);
+          col.warn(tr("Строки CSV разной длины — ячейки дополнены пустыми"), path);
         }
         const title = cleanNotionName(stem);
         const table = csvToMarkdownTable(rows);
@@ -665,7 +666,7 @@ export function importNotionExport(files: ImportFile[]): ImportResult {
           pendingParents.push({ page, dir: cleanNotionName(dirName).toLowerCase() });
         }
       } catch (e) {
-        col.warn(`Не удалось разобрать CSV: ${e instanceof Error ? e.message : String(e)}`, path);
+        col.warn(tr("Не удалось разобрать CSV: {0}", e instanceof Error ? e.message : String(e)), path);
         col.skipped += 1;
       }
       continue;
@@ -745,13 +746,13 @@ export function importEnex(files: ImportFile[]): ImportResult {
     if (ext && ext !== 'enex' && !TEXT_EXTS.has(ext)) continue;
     const xml = stripBom(decodeText(file.content));
     if (!xml.trim()) {
-      col.warn('Пустой ENEX-файл пропущен', path);
+      col.warn(tr("Пустой ENEX-файл пропущен"), path);
       col.skipped += 1;
       continue;
     }
     const noteBlocks = xml.match(/<note\b[^>]*>[\s\S]*?<\/note>/gi) ?? [];
     if (!noteBlocks.length) {
-      col.warn('В ENEX-файле не найдено заметок', path);
+      col.warn(tr("В ENEX-файле не найдено заметок"), path);
       col.skipped += 1;
       continue;
     }
@@ -760,10 +761,10 @@ export function importEnex(files: ImportFile[]): ImportResult {
       const block = noteBlocks[idx] ?? '';
       try {
         const titleRaw = tagText(block, 'title');
-        const title = (titleRaw ?? '').trim() || `Заметка ${idx + 1}`;
+        const title = (titleRaw ?? '').trim() || tr("Заметка {0}", idx + 1);
         const contentRaw = tagText(block, 'content');
         if (contentRaw === null) {
-          col.warn('Заметка ENEX без содержимого пропущена', path);
+          col.warn(tr("Заметка ENEX без содержимого пропущена"), path);
           col.skipped += 1;
           continue;
         }
@@ -818,11 +819,11 @@ export function importEnex(files: ImportFile[]): ImportResult {
         col.addPage(page);
         imported += 1;
       } catch (e) {
-        col.warn(`Не удалось разобрать заметку ENEX: ${e instanceof Error ? e.message : String(e)}`, path);
+        col.warn(tr("Не удалось разобрать заметку ENEX: {0}", e instanceof Error ? e.message : String(e)), path);
         col.skipped += 1;
       }
     }
-    if (imported === 0) col.warn('Ни одна заметка ENEX не импортирована', path);
+    if (imported === 0) col.warn(tr("Ни одна заметка ENEX не импортирована"), path);
   }
   return col.result();
 }
@@ -927,14 +928,14 @@ export function importSamsungNotes(files: ImportFile[]): ImportResult {
       try {
         col.addAsset(col.uniqueAssetPath('assets', base), file.content, ext);
       } catch (e) {
-        col.warn(`Не удалось прочитать вложение: ${e instanceof Error ? e.message : String(e)}`, path);
+        col.warn(tr("Не удалось прочитать вложение: {0}", e instanceof Error ? e.message : String(e)), path);
         col.skipped += 1;
       }
       continue;
     }
     const raw = stripBom(decodeText(file.content));
     if (!raw.trim()) {
-      col.warn('Пустая заметка пропущена', path);
+      col.warn(tr("Пустая заметка пропущена"), path);
       col.skipped += 1;
       continue;
     }
@@ -942,14 +943,14 @@ export function importSamsungNotes(files: ImportFile[]): ImportResult {
       // Markdown с frontmatter (например, заметка в формате itsnotes) — разбираем целиком.
       if (/^---[ \t]*\r?\n/.test(raw)) {
         const parsed = parsePage(raw, stableId('samsung', path));
-        if (parsed.title === 'Без названия') parsed.title = titleFromStem(stem);
+        if (parsed.title === tr("Без названия")) parsed.title = titleFromStem(stem);
         parsed.fileName = col.uniquePageName(parsed.title);
         col.addPage(parsed);
         continue;
       }
       const { meta, body } = parseMetadataHeader(raw);
       const content = body.trim() ? body : raw;
-      const metaTitle = meta.title || meta['заголовок'];
+      const metaTitle = meta.title || meta[tr("заголовок")];
       let title = (metaTitle ?? '').trim();
       if (!title) {
         title = stem
@@ -957,10 +958,10 @@ export function importSamsungNotes(files: ImportFile[]): ImportResult {
           .replace(/[_ -]+$/, '')
           .trim();
       }
-      if (!title) title = 'Без названия';
+      if (!title) title = tr("Без названия");
 
       const createdRaw =
-        meta.created ?? meta['дата'] ?? meta.date ?? meta.updated ?? meta['изменено'] ?? '';
+        meta.created ?? meta[tr("дата")] ?? meta.date ?? meta.updated ?? meta[tr("изменено")] ?? '';
       let created = normalizeLooseDate(createdRaw);
       if (!created) {
         const m = /(\d{4})(\d{2})(\d{2})[_ -](\d{2})(\d{2})(\d{2})/.exec(stem);
@@ -969,12 +970,12 @@ export function importSamsungNotes(files: ImportFile[]): ImportResult {
           if (!Number.isNaN(new Date(iso).getTime())) created = iso;
         }
       }
-      const tagsRaw = meta.tags ?? meta['теги'] ?? '';
+      const tagsRaw = meta.tags ?? meta[tr("теги")] ?? '';
       const tags = tagsRaw
         .split(/[,;#]+/)
         .map((t) => t.trim())
         .filter(Boolean);
-      const author = (meta.author ?? meta['автор'] ?? '').trim();
+      const author = (meta.author ?? meta[tr("автор")] ?? '').trim();
       const id = stableId('samsung', path);
       const blocks = ensureBlocks(parseMarkdown(content), id);
       const page: Page = {
@@ -988,7 +989,7 @@ export function importSamsungNotes(files: ImportFile[]): ImportResult {
       };
       col.addPage(page);
     } catch (e) {
-      col.warn(`Не удалось разобрать заметку Samsung Notes: ${e instanceof Error ? e.message : String(e)}`, path);
+      col.warn(tr("Не удалось разобрать заметку Samsung Notes: {0}", e instanceof Error ? e.message : String(e)), path);
       col.skipped += 1;
     }
   }

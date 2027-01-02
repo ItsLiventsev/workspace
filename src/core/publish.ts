@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Wave 5 (core): публикация статического сайта из страниц заметок.
  *
@@ -103,8 +104,8 @@ const TRANSLIT: Record<string, string> = {
 
 const PRIVATE_TAGS = new Set([
   'private', 'no-publish', 'nopublish', 'draft', 'unpublished', 'hidden',
-  'secret', 'private-note', 'приватное', 'черновик', 'не-публиковать',
-  'непубликовать', 'скрытое', 'личное',
+  'secret', 'private-note', tr("приватное"), tr("черновик"), tr("не-публиковать"),
+  tr("непубликовать"), tr("скрытое"), tr("личное"),
 ]);
 
 function slugCore(input: unknown): string {
@@ -194,11 +195,11 @@ export function isPrivatePage(page: Page): boolean {
     const key = k.trim().toLowerCase();
     const val = String(v ?? '').trim().toLowerCase();
     if (!val) continue;
-    const truthy = val === 'true' || val === 'yes' || val === '1' || val === 'да';
+    const truthy = val === 'true' || val === 'yes' || val === '1' || val === "да" /* i18n-keep */;
     if ((key === 'private' || key === 'no-publish' || key === 'nopublish' || key === 'draft') && truthy) {
       return true;
     }
-    if (key === 'publish' && ['false', 'no', '0', 'нет', 'private', 'draft'].includes(val)) return true;
+    if (key === 'publish' && ['false', 'no', '0', "нет" /* i18n-keep */, 'private', 'draft'].includes(val)) return true;
     if (key === 'status' && (val === 'draft' || val === 'private')) return true;
   }
   return false;
@@ -329,7 +330,7 @@ function resolveLink(raw: string, ctx: RenderCtx): ResolvedLink | null {
     const name = scheme[1].toLowerCase();
     const rest = s.slice(scheme[0].length);
     if (['javascript', 'data', 'vbscript', 'file', 'blob', 'about'].includes(name)) {
-      ctx.warnings.push(`Небезопасная ссылка удалена: ${s.slice(0, 80)}`);
+      ctx.warnings.push(tr("Небезопасная ссылка удалена: {0}", s.slice(0, 80)));
       return null;
     }
     if (name === 'http' || name === 'https') {
@@ -342,7 +343,7 @@ function resolveLink(raw: string, ctx: RenderCtx): ResolvedLink | null {
       ctx.links.add(compact);
       return { href: compact, external: false };
     }
-    ctx.warnings.push(`Ссылка с неподдерживаемой схемой удалена: ${s.slice(0, 80)}`);
+    ctx.warnings.push(tr("Ссылка с неподдерживаемой схемой удалена: {0}", s.slice(0, 80)));
     return null;
   }
   if (s.startsWith('//')) {
@@ -359,7 +360,7 @@ function resolveLink(raw: string, ctx: RenderCtx): ResolvedLink | null {
     }
     return { href, external: false };
   }
-  ctx.warnings.push(`Не найдена страница для ссылки «${s.slice(0, 80)}»`);
+  ctx.warnings.push(tr("Не найдена страница для ссылки «{0}»", s.slice(0, 80)));
   return null;
 }
 
@@ -379,7 +380,7 @@ function headingPlain(text: string): string {
     .replace(/[*_`~=]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-  return t || 'Заголовок';
+  return t || tr("Заголовок");
 }
 
 // ——— Инлайн-разметка ———
@@ -406,7 +407,7 @@ function renderInline(raw: string, ctx: RenderCtx): string {
       }
       return `<a href="${escapeHtml(href)}">${shown}</a>`;
     }
-    ctx.warnings.push(`Не найдена страница для ссылки «${t.slice(0, 80)}»`);
+    ctx.warnings.push(tr("Не найдена страница для ссылки «{0}»", t.slice(0, 80)));
     return `<span class="unresolved-link">${shown}</span>`;
   });
 
@@ -562,7 +563,7 @@ function renderBlock(b: Block, ctx: RenderCtx): string {
       const caption = cleanInline(b.caption ?? '');
       if (!src) {
         if (cleanInline(b.src ?? '')) {
-          ctx.warnings.push(`Изображение пропущено (недопустимый URL): ${String(b.src).slice(0, 80)}`);
+          ctx.warnings.push(tr("Изображение пропущено (недопустимый URL): {0}", String(b.src).slice(0, 80)));
         }
         return caption ? `<p class="image-placeholder">${escapeHtml(caption)}</p>` : '';
       }
@@ -581,7 +582,7 @@ function renderBlock(b: Block, ctx: RenderCtx): string {
       return `<p class="link-card"><a href="${escapeHtml(resolved.href)}"${attrs}>${label}</a></p>`;
     }
     case 'toggle': {
-      const summary = escapeHtml(cleanInline(b.caption ?? '') || 'Подробнее');
+      const summary = escapeHtml(cleanInline(b.caption ?? '') || tr("Подробнее"));
       const lines = String(b.text ?? '')
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -716,16 +717,16 @@ function renderPageDocument(
     : '';
   const timeHtml = date ? `<time datetime="${escapeHtml(date)}">${escapeHtml(displayDate(date))}</time>` : '';
   const sourceHtml = sourceUrl
-    ? `<a class="source-link" href="${escapeHtml(sourceUrl)}" target="_blank" rel="noopener noreferrer">Источник</a>`
+    ? tr("<a class=\"source-link\" href=\"{0}\" target=\"_blank\" rel=\"noopener noreferrer\">Источник</a>", escapeHtml(sourceUrl))
     : '';
   const metaParts = [timeHtml, sourceHtml].filter(Boolean);
   const metaHtml = metaParts.length ? `<p class="page-meta">${metaParts.join(' · ')}</p>` : '';
 
   const tocHtml =
     includeToc && ctx.headings.length
-      ? `<nav class="toc" aria-label="Оглавление"><div class="toc-title">Оглавление</div><ol>${ctx.headings
+      ? tr("<nav class=\"toc\" aria-label=\"Оглавление\"><div class=\"toc-title\">Оглавление</div><ol>{0}</ol></nav>", ctx.headings
           .map((h) => `<li class="toc-level-${h.level}"><a href="#${h.id}">${escapeHtml(h.text)}</a></li>`)
-          .join('')}</ol></nav>`
+          .join(''))
       : '';
 
   const excerpt = excerptOf(page);
@@ -743,13 +744,13 @@ function renderPageDocument(
     `<meta property="og:type" content="article">\n` +
     `<style>${PUBLISH_CSS}</style>\n` +
     `</head>\n<body>\n<div class="site">\n` +
-    `<nav class="back-nav"><a href="index.html">← Все заметки</a></nav>\n` +
+    tr("<nav class=\"back-nav\"><a href=\"index.html\">← Все заметки</a></nav>\n") +
     `<article class="page">\n` +
     `<header class="page-header"><h1 class="page-title">${escapeHtml(title)}</h1>${metaHtml}${tagsHtml}</header>\n` +
     tocHtml +
     `<main class="page-body">\n${body}\n</main>\n` +
     `</article>\n` +
-    `<footer class="site-footer"><p><a href="index.html">Все заметки</a></p></footer>\n` +
+    tr("<footer class=\"site-footer\"><p><a href=\"index.html\">Все заметки</a></p></footer>\n") +
     `</div>\n</body>\n</html>\n`
   );
 }
@@ -760,8 +761,8 @@ function renderPageDocument(
 export function renderPublishedPage(page: Page, opts: RenderPublishedPageOptions = {}): string {
   const options = opts ?? {};
   const safePage: Page = page ?? { id: '', title: '', tags: [], blocks: [] };
-  const title = cleanInline(safePage.title) || 'Без названия';
-  const siteTitle = cleanInline(options.siteTitle) || 'Опубликованные заметки';
+  const title = cleanInline(safePage.title) || tr("Без названия");
+  const siteTitle = cleanInline(options.siteTitle) || tr("Опубликованные заметки");
   const lang = cleanInline(options.lang) || 'ru';
   const refs: PublishedPageRef[] = (options.published ?? []).map((r) => ({
     id: String(r?.id ?? ''),
@@ -786,7 +787,7 @@ export function renderPublishedPage(page: Page, opts: RenderPublishedPageOptions
 
 // ——— index.html ———
 
-const INDEX_SCRIPT = `(function(){var input=document.getElementById('search');var items=Array.prototype.slice.call(document.querySelectorAll('.page-item'));var empty=document.getElementById('empty');if(!input||!items.length)return;input.addEventListener('input',function(){var q=input.value.trim().toLowerCase();var shown=0;items.forEach(function(li){var hay=(li.getAttribute('data-search')||'').toLowerCase();var match=!q||hay.indexOf(q)!==-1;li.hidden=!match;if(match)shown++;});if(empty){if(shown===0){empty.hidden=false;empty.textContent='Ничего не найдено';}else{empty.hidden=true;}}});})();`;
+const INDEX_SCRIPT = tr("(function(){var input=document.getElementById('search');var items=Array.prototype.slice.call(document.querySelectorAll('.page-item'));var empty=document.getElementById('empty');if(!input||!items.length)return;input.addEventListener('input',function(){var q=input.value.trim().toLowerCase();var shown=0;items.forEach(function(li){var hay=(li.getAttribute('data-search')||'').toLowerCase();var match=!q||hay.indexOf(q)!==-1;li.hidden=!match;if(match)shown++;});if(empty){if(shown===0){empty.hidden=false;empty.textContent='Ничего не найдено';}else{empty.hidden=true;}}});})();");
 
 interface IndexEntry {
   slug: string;
@@ -823,7 +824,7 @@ function renderIndexHtml(
     })
     .join('\n');
   const dateSuffix = generatedAt ? ` · ${escapeHtml(displayDate(generatedAt))}` : '';
-  const emptyText = entries.length ? 'Ничего не найдено' : 'Опубликованных страниц пока нет.';
+  const emptyText = entries.length ? tr("Ничего не найдено") : tr("Опубликованных страниц пока нет.");
   const emptyHidden = entries.length ? ' hidden' : '';
 
   return (
@@ -835,14 +836,14 @@ function renderIndexHtml(
     `<style>${PUBLISH_CSS}</style>\n` +
     `</head>\n<body>\n<div class="site">\n` +
     `<header class="site-header"><h1>${escapeHtml(siteTitle)}</h1>` +
-    `<p class="site-meta">Заметок: ${entries.length}${dateSuffix}</p></header>\n` +
+    tr("<p class=\"site-meta\">Заметок: {0}{1}</p></header>\n", entries.length, dateSuffix) +
     `<main>\n` +
-    `<div class="search-box"><label for="search" class="sr-only" hidden>Поиск по заметкам</label>` +
-    `<input id="search" type="search" placeholder="Поиск по заметкам" autocomplete="off"></div>\n` +
+    tr("<div class=\"search-box\"><label for=\"search\" class=\"sr-only\" hidden>Поиск по заметкам</label>") +
+    tr("<input id=\"search\" type=\"search\" placeholder=\"Поиск по заметкам\" autocomplete=\"off\"></div>\n") +
     `<ul class="page-list" id="page-list">\n${items}\n</ul>\n` +
     `<p class="empty" id="empty"${emptyHidden}>${emptyText}</p>\n` +
     `</main>\n` +
-    `<footer class="site-footer"><p>Статическая публикация · ${GENERATOR}</p></footer>\n` +
+    tr("<footer class=\"site-footer\"><p>Статическая публикация · {0}</p></footer>\n", GENERATOR) +
     `</div>\n<script>${INDEX_SCRIPT}</script>\n</body>\n</html>\n`
   );
 }
@@ -858,7 +859,7 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
     const id = typeof p.id === 'string' ? p.id : '';
     if (id) {
       if (seenIds.has(id)) {
-        warnings.push(`Пропущена страница с повторяющимся id «${id}»`);
+        warnings.push(tr("Пропущена страница с повторяющимся id «{0}»", id));
         continue;
       }
       seenIds.add(id);
@@ -887,7 +888,7 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
       matched.add(normalizeTitleKey(p.title ?? ''));
     }
     for (const inc of include) {
-      if (!matched.has(inc)) warnings.push(`Страница «${inc}» из includePages не найдена`);
+      if (!matched.has(inc)) warnings.push(tr("Страница «{0}» из includePages не найдена", inc));
     }
   }
 
@@ -908,7 +909,7 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
     for (const p of result) {
       if (isPrivatePage(p)) {
         warnings.push(
-          `Страница «${cleanInline(p.title) || 'Без названия'}» исключена: приватная или черновик`,
+          tr("Страница «{0}» исключена: приватная или черновик", cleanInline(p.title) || 'Без названия'),
         );
         continue;
       }
@@ -935,7 +936,7 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
       ? Math.floor(opts.maxPages)
       : DEFAULT_MAX_PAGES;
   if (result.length > maxPages) {
-    warnings.push(`Количество страниц ограничено: не более ${maxPages}`);
+    warnings.push(tr("Количество страниц ограничено: не более {0}", maxPages));
     result = result.slice(0, maxPages);
   }
   return result;
@@ -948,21 +949,21 @@ function selectPages(pages: Page[], opts: PublishOptions, warnings: string[]): P
 export function buildPublishSite(pages: Page[], opts: PublishOptions = {}): PublishResult {
   const options = opts ?? {};
   const warnings: string[] = [];
-  const siteTitle = cleanInline(options.title) || 'Опубликованные заметки';
+  const siteTitle = cleanInline(options.title) || tr("Опубликованные заметки");
   const lang = cleanInline(options.lang) || 'ru';
   const selected = selectPages(Array.isArray(pages) ? pages : [], options, warnings);
 
   const used = new Set<string>(RESERVED_SLUGS);
   const refs: PublishedPageRef[] = [];
   for (const p of selected) {
-    const title = cleanInline(p.title) || 'Без названия';
+    const title = cleanInline(p.title) || tr("Без названия");
     const base = slugify(title);
     let slug = base;
     if (used.has(slug)) {
       let n = 2;
       while (used.has(`${base}-${n}`)) n += 1;
       slug = `${base}-${n}`;
-      warnings.push(`Слаг «${base}» уже занят — страница «${title}» опубликована как «${slug}»`);
+      warnings.push(tr("Слаг «{0}» уже занят — страница «{1}» опубликована как «{2}»", base, title, slug));
     }
     used.add(slug);
     refs.push({ id: String(p.id ?? ''), slug, title });
@@ -1013,7 +1014,7 @@ export function buildPublishSite(pages: Page[], opts: PublishOptions = {}): Publ
     });
   }
 
-  if (!selected.length) warnings.push('Нет страниц для публикации');
+  if (!selected.length) warnings.push(tr("Нет страниц для публикации"));
 
   const nowIso = toIsoString(options.now);
   const manifest: PublishManifest = {

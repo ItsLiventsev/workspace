@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Журнал (daily notes): ссылки на даты, токены дат, ежедневные и недельные заметки.
  *
@@ -150,29 +151,29 @@ export function weekdayKey(date: string): WeekdayKey | null {
 function defaultDailyTemplates(): Record<WeekdayKey, PageTemplate> {
   const workday: PageTemplate = {
     id: 'daily-workday',
-    title: 'Дневник {{date}}',
-    hint: 'План и итоги рабочего дня',
-    tags: ['дневник'],
+    title: tr("Дневник {{date}}"),
+    hint: tr("План и итоги рабочего дня"),
+    tags: [tr("дневник")],
     blocks: [
-      { type: 'h1', text: 'Дневник {{date}}' },
-      { type: 'h2', text: 'Главное на день' },
-      { type: 'todo', text: 'Первая задача', checked: false },
-      { type: 'todo', text: 'Вторая задача', checked: false },
-      { type: 'h2', text: 'События и мысли' },
-      { type: 'p', text: 'Что произошло и что важно запомнить.' },
+      { type: 'h1', text: tr("Дневник {{date}}") },
+      { type: 'h2', text: tr("Главное на день") },
+      { type: 'todo', text: tr("Первая задача"), checked: false },
+      { type: 'todo', text: tr("Вторая задача"), checked: false },
+      { type: 'h2', text: tr("События и мысли") },
+      { type: 'p', text: tr("Что произошло и что важно запомнить.") },
     ],
   };
   const weekend: PageTemplate = {
     id: 'daily-weekend',
-    title: 'Дневник {{date}}',
-    hint: 'Спокойные заметки выходного дня',
-    tags: ['дневник'],
+    title: tr("Дневник {{date}}"),
+    hint: tr("Спокойные заметки выходного дня"),
+    tags: [tr("дневник")],
     blocks: [
-      { type: 'h1', text: 'Дневник {{date}}' },
-      { type: 'h2', text: 'Как прошёл день' },
-      { type: 'p', text: 'Впечатления, отдых, встречи.' },
-      { type: 'h2', text: 'Итоги недели' },
-      { type: 'callout', text: 'Что получилось и что хочу изменить.' },
+      { type: 'h1', text: tr("Дневник {{date}}") },
+      { type: 'h2', text: tr("Как прошёл день") },
+      { type: 'p', text: tr("Впечатления, отдых, встречи.") },
+      { type: 'h2', text: tr("Итоги недели") },
+      { type: 'callout', text: tr("Что получилось и что хочу изменить.") },
     ],
   };
   return {
@@ -255,5 +256,5 @@ export function getMonthRange(date: string): DateRange | null {
 /** Заголовок недельной заметки по дате начала недели: «Неделя YYYY-MM-DD». */
 export function weekNoteTitle(date: string): string {
   const range = getWeekRange(date);
-  return range ? `Неделя ${range.start}` : '';
+  return range ? tr("Неделя {0}", range.start) : '';
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import {
   parseTable,
   splitTableRow,
@@ -15,19 +16,19 @@ const COL_TYPES: TableColType[] = ['text', 'number', 'date', 'checkbox'];
 const SUMS: TableSummary[] = ['', 'sum', 'avg', 'min', 'max', 'count'];
 
 export const TYPE_OPTIONS: { value: TableColType; label: string }[] = [
-  { value: 'text', label: 'Текст' },
-  { value: 'number', label: 'Число' },
-  { value: 'date', label: 'Дата' },
-  { value: 'checkbox', label: 'Флажок' },
+  { value: 'text', label: tr("Текст") },
+  { value: 'number', label: tr("Число") },
+  { value: 'date', label: tr("Дата") },
+  { value: 'checkbox', label: tr("Флажок") },
 ];
 
 export const SUMMARY_OPTIONS: { value: TableSummary; label: string }[] = [
-  { value: '', label: 'Нет' },
-  { value: 'sum', label: 'Сумма' },
-  { value: 'avg', label: 'Среднее' },
-  { value: 'min', label: 'Минимум' },
-  { value: 'max', label: 'Максимум' },
-  { value: 'count', label: 'Кол-во' },
+  { value: '', label: tr("Нет") },
+  { value: 'sum', label: tr("Сумма") },
+  { value: 'avg', label: tr("Среднее") },
+  { value: 'min', label: tr("Минимум") },
+  { value: 'max', label: tr("Максимум") },
+  { value: 'count', label: tr("Кол-во") },
 ];
 
 export type FilterOp =
@@ -43,16 +44,16 @@ export type FilterOp =
   | 'notEmpty';
 
 export const FILTER_OPS: { op: FilterOp; label: string }[] = [
-  { op: 'contains', label: 'содержит' },
-  { op: 'notContains', label: 'не содержит' },
+  { op: 'contains', label: tr("содержит") },
+  { op: 'notContains', label: tr("не содержит") },
   { op: 'equals', label: '=' },
   { op: 'notEquals', label: '≠' },
   { op: 'gt', label: '>' },
   { op: 'gte', label: '≥' },
   { op: 'lt', label: '<' },
   { op: 'lte', label: '≤' },
-  { op: 'empty', label: 'пусто' },
-  { op: 'notEmpty', label: 'не пусто' },
+  { op: 'empty', label: tr("пусто") },
+  { op: 'notEmpty', label: tr("не пусто") },
 ];
 
 export interface FilterCond {
@@ -77,7 +78,7 @@ export interface CellRange {
 }
 
 export const DEFAULT_TABLE: TableModel = {
-  header: ['Заголовок', 'Заголовок'],
+  header: [tr("Заголовок"), tr("Заголовок")],
   rows: [['', '']],
   align: ['', ''],
   meta: { widths: [0, 0], types: ['text', 'text'], summary: ['', ''] },
@@ -198,7 +199,7 @@ export function removeRow(model: TableModel, row: number): TableModel {
 export function addColumn(model: TableModel, at?: number): TableModel {
   const next = clone(model);
   const idx = at === undefined || at < 0 || at > next.header.length ? next.header.length : at;
-  next.header.splice(idx, 0, `Столбец ${next.header.length + 1}`);
+  next.header.splice(idx, 0, tr("Столбец {0}", next.header.length + 1));
   next.rows = next.rows.map((r) => {
     const row = [...r];
     row.splice(idx, 0, '');

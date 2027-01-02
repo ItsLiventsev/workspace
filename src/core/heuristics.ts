@@ -10,6 +10,7 @@
  * данных возвращают пустой результат, а не выбрасывают исключение.
  */
 import { createBlock } from './blocks';
+import { tr } from './i18n';
 import type { Block, Page } from './types';
 
 /* ------------------------------------------------------------------ */
@@ -30,7 +31,7 @@ export function tokenize(text: string): string[] {
   return out;
 }
 
-/** Русские служебные слова (предлоги, союзы, местоимения, частицы). */
+/** i18n-keep: русские служебные слова (предлоги, союзы, местоимения, частицы) — данные морфологии, не UI. */
 const STOP_WORDS_RU = new Set(
   (
     'и в во не что он на я с со как а то все она так его но да ты к у же вы за бы по только ее её мне было вот от меня еще ещё нет о об из ему теперь когда даже ну ли если уже или ни быть был него до вас нибудь опять уж вам ведь там потом себя ничего ей может они тут где есть надо ней для мы тебя их чем была сам чтоб без будто чего раз тоже себе под будет ж тогда кто этот того потому этого какой совсем ним здесь этом один почти мой тем чтобы нее неё сейчас были куда зачем всех никогда можно при наконец два другой хоть после над больше тот через эти нас про всего них какая много разве три эту моя впрочем хорошо свою этой перед иногда лучше чуть том нельзя такой им более всегда конечно всю между это также такие такая такое которые который которая которое которых котором которой'
@@ -57,7 +58,7 @@ function isContentToken(tok: string): boolean {
   return /\p{L}/u.test(tok);
 }
 
-/** Окончания русских слов (от длинных к коротким). */
+/** i18n-keep: окончания русских слов (от длинных к коротким) — данные морфологии, не UI. */
 const RU_ENDINGS = [
   'иями', 'ями', 'ами', 'ией', 'ого', 'его', 'ому', 'ему', 'ыми', 'ими',
   'ение', 'ения', 'ений', 'ание', 'ания', 'аний', 'ость', 'ости', 'остью',
@@ -104,7 +105,7 @@ function stemEn(w: string): string {
  * на полноценную морфологию — нужен для сведения словоформ в поиске.
  */
 export function stemWord(word: string): string {
-  const w = (word ?? '').trim().toLowerCase().replace(/ё/g, 'е');
+  const w = (word ?? '').trim().toLowerCase().replace(/ё/g, 'е'); // i18n-keep
   if (!w) return '';
   if (/^[a-z]+$/.test(w)) return stemEn(w);
   if (/^[а-я]+$/.test(w)) return stemRu(w);
@@ -740,7 +741,7 @@ export function suggestTags(
     agg.forms.set(form, (agg.forms.get(form) ?? 0) + 1);
   }
 
-  const lowerText = src.toLowerCase().replace(/ё/g, 'е');
+  const lowerText = src.toLowerCase().replace(/ё/g, 'е'); // i18n-keep
   const suggestions = new Map<string, TagSuggestion>();
   const coveredStems = new Set<string>();
   const existingList = Array.isArray(existingTags) ? existingTags : [];
@@ -762,7 +763,7 @@ export function suggestTags(
     if (tagStems.length === 0) continue;
 
     const allPresent = tagStems.every((st) => (unigrams.get(st)?.count ?? 0) > 0);
-    const phrase = tag.toLowerCase().replace(/ё/g, 'е');
+    const phrase = tag.toLowerCase().replace(/ё/g, 'е'); // i18n-keep
     const substring = phrase.length >= 2 && lowerText.includes(phrase);
     if (!allPresent && !substring) continue;
 
@@ -1246,12 +1247,12 @@ export function detectTextStats(text: string): TextStats {
     readability = roundTo(Math.min(100, Math.max(0, raw)), 1);
     readabilityLabel =
       readability >= 80
-        ? 'легко'
+        ? tr('легко')
         : readability >= 60
-          ? 'средне'
+          ? tr('средне')
           : readability >= 40
-            ? 'сложно'
-            : 'очень сложно';
+            ? tr('сложно')
+            : tr('очень сложно');
   }
 
   return {

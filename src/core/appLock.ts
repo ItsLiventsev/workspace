@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * App-lock: чистая логика блокировки приложения поверх `core/privacy.ts`
  * (без DOM и без таймеров — все расчёты по переданным timestamp).
@@ -142,10 +143,10 @@ export function normalizePinInput(value: string): string {
 /** Текст ошибки для PIN формата 4–12 цифр или null, если PIN корректен. */
 export function pinValidationError(pin: string): string | null {
   const p = (pin ?? '').trim();
-  if (!p) return 'Введите PIN';
-  if (!/^\d+$/.test(p)) return 'PIN должен состоять только из цифр';
-  if (p.length < PIN_MIN_LENGTH) return `PIN должен быть не короче ${PIN_MIN_LENGTH} цифр`;
-  if (p.length > PIN_MAX_LENGTH) return `PIN должен быть не длиннее ${PIN_MAX_LENGTH} цифр`;
+  if (!p) return tr("Введите PIN");
+  if (!/^\d+$/.test(p)) return tr("PIN должен состоять только из цифр");
+  if (p.length < PIN_MIN_LENGTH) return tr("PIN должен быть не короче {0} цифр", PIN_MIN_LENGTH);
+  if (p.length > PIN_MAX_LENGTH) return tr("PIN должен быть не длиннее {0} цифр", PIN_MAX_LENGTH);
   return null;
 }
 
@@ -192,7 +193,7 @@ export async function setPanicPin(
   const error = pinValidationError(p);
   if (error) throw new Error(error);
   if (hasPin(config) && (await verifyPin(p, config.pinHash))) {
-    throw new Error('Тревожный PIN не должен совпадать с основным');
+    throw new Error(tr("Тревожный PIN не должен совпадать с основным"));
   }
   const panicPinHash = await hashPin(p, undefined, iterations);
   return { ...config, panicPinHash };
@@ -505,7 +506,7 @@ export async function decryptNote(envelope: string, passphrase: string): Promise
   try {
     parsed = JSON.parse(plain);
   } catch {
-    throw new Error('Повреждённая заметка');
+    throw new Error(tr("Повреждённая заметка"));
   }
   const env = parsed as { v?: unknown; kind?: unknown; page?: unknown } | null;
   if (
@@ -517,7 +518,7 @@ export async function decryptNote(envelope: string, passphrase: string): Promise
     typeof env.page !== 'object' ||
     Array.isArray(env.page)
   ) {
-    throw new Error('Повреждённая заметка');
+    throw new Error(tr("Повреждённая заметка"));
   }
   const page = env.page as Partial<Page>;
   if (
@@ -526,7 +527,7 @@ export async function decryptNote(envelope: string, passphrase: string): Promise
     !Array.isArray(page.blocks) ||
     !Array.isArray(page.tags)
   ) {
-    throw new Error('Повреждённая заметка');
+    throw new Error(tr("Повреждённая заметка"));
   }
   return page as Page;
 }

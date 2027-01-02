@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Проверка обновлений itsnotes по GitHub Releases API.
  *
@@ -223,7 +224,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'unsupported',
       currentVersion,
       checkedAt: now,
-      message: 'Проверка обновлений недоступна в этой среде.',
+      message: tr("Проверка обновлений недоступна в этой среде."),
     };
   }
 
@@ -252,7 +253,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'error',
       currentVersion,
       checkedAt: now,
-      message: 'Не удалось связаться с GitHub. Проверьте подключение к сети.',
+      message: tr("Не удалось связаться с GitHub. Проверьте подключение к сети."),
     };
   }
 
@@ -261,7 +262,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'no-releases',
       currentVersion,
       checkedAt: now,
-      message: 'Релизов пока нет.',
+      message: tr("Релизов пока нет."),
     };
   }
   const remaining = response.headers?.get?.('x-ratelimit-remaining');
@@ -270,7 +271,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'rate-limit',
       currentVersion,
       checkedAt: now,
-      message: 'Превышен лимит запросов к GitHub API. Попробуйте позже.',
+      message: tr("Превышен лимит запросов к GitHub API. Попробуйте позже."),
     };
   }
   if (!response.ok) {
@@ -278,7 +279,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'error',
       currentVersion,
       checkedAt: now,
-      message: `GitHub ответил ошибкой ${response.status}.`,
+      message: tr("GitHub ответил ошибкой {0}.", response.status),
     };
   }
 
@@ -290,7 +291,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'error',
       currentVersion,
       checkedAt: now,
-      message: 'Некорректный ответ GitHub API.',
+      message: tr("Некорректный ответ GitHub API."),
     };
   }
 
@@ -314,7 +315,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       status: 'no-releases',
       currentVersion,
       checkedAt: now,
-      message: 'Подходящих релизов пока нет.',
+      message: tr("Подходящих релизов пока нет."),
     };
   }
 
@@ -324,7 +325,7 @@ export async function checkForUpdate(opts: CheckUpdateOptions = {}): Promise<Che
       currentVersion,
       latest: release,
       checkedAt: now,
-      message: `Версия ${release.version} пропущена.`,
+      message: tr("Версия {0} пропущена.", release.version),
     };
   }
 

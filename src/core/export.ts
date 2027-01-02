@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { serializePage, slugifyTitle } from './md';
 import type { Page } from './types';
 import { makeZip } from './zip';
@@ -36,7 +37,7 @@ export function downloadText(text: string, filename: string, mime = 'text/markdo
 
 /** Превращает страницу в HTML (для печати/PDF). */
 export function pageToHtml(page: Page): string {
-  const out: string[] = [`<h1>${esc(page.title || 'Без названия')}</h1>`];
+  const out: string[] = [`<h1>${esc(page.title || tr("Без названия"))}</h1>`];
   const blocks = page.blocks;
   let i = 0;
   while (i < blocks.length) {
@@ -87,10 +88,10 @@ export function pageToHtml(page: Page): string {
         out.push(renderTableHtml(b.text));
         break;
       case 'db':
-        out.push('<p><em>[база данных]</em></p>');
+        out.push(tr("<p><em>[база данных]</em></p>"));
         break;
       case 'mermaid':
-        out.push('<p><em>[диаграмма Mermaid]</em></p>');
+        out.push(tr("<p><em>[диаграмма Mermaid]</em></p>"));
         break;
       case 'divider':
         out.push('<hr>');
@@ -104,15 +105,15 @@ export function pageToHtml(page: Page): string {
         if (/^(data:image\/|https?:\/\/)/i.test(src)) {
           out.push(`<p><img src="${esc(src)}" alt="${esc(b.caption ?? '')}"></p>`);
         } else {
-          out.push(`<p><em>[изображение: ${esc(b.caption || src || '')}]</em></p>`);
+          out.push(tr("<p><em>[изображение: {0}]</em></p>", esc(b.caption || src || '')));
         }
         break;
       }
       case 'canvas':
-        out.push(`<p><em>[рисунок: ${esc(b.sketchFile || b.id)}]</em></p>`);
+        out.push(tr("<p><em>[рисунок: {0}]</em></p>", esc(b.sketchFile || b.id)));
         break;
       case 'tags':
-        out.push('<p><em>[блок тегов]</em></p>');
+        out.push(tr("<p><em>[блок тегов]</em></p>"));
         break;
       case 'pdf': {
         const src = b.src ?? '';
@@ -135,7 +136,7 @@ export function pageToHtml(page: Page): string {
 
 /** Полный печатный HTML страницы: пагинация, колонтитулы, @page CSS (без DOM). */
 export function pageToPrintHtml(page: Page, opts: PrintDocumentOptions = {}): string {
-  const title = page.title || 'Без названия';
+  const title = page.title || tr("Без названия");
   const pages = paginateHtml(pageToHtml(page), opts);
   return buildPrintHtml(pages, { title, ...opts });
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Библиотека сниппетов (шаблонов фрагментов) для itsnotes.
  *
@@ -73,7 +74,7 @@ export interface SnippetLibraryFile {
 
 export const SNIPPETS_VERSION = 1;
 export const SNIPPETS_STORAGE_KEY = 'itsnotes.snippets';
-export const DEFAULT_SNIPPET_NAME = 'Новый сниппет';
+export const DEFAULT_SNIPPET_NAME = tr("Новый сниппет");
 
 /** Допустимые типы блоков (совпадает с core/types.ts). */
 const BLOCK_TYPES: ReadonlySet<string> = new Set<BlockType>([
@@ -207,49 +208,49 @@ export function snippetFromMarkdown(text: string, draft: SnippetDraft = {}): Sni
 export const BUILTIN_SNIPPETS: Snippet[] = [
   createSnippet({
     id: 'builtin-meeting',
-    name: 'Встреча',
-    hint: 'Повестка, решения и задачи после встречи',
-    category: 'встречи',
-    tags: ['встреча', 'протокол'],
+    name: tr("Встреча"),
+    hint: tr("Повестка, решения и задачи после встречи"),
+    category: tr("встречи"),
+    tags: [tr("встреча"), tr("протокол")],
     builtin: true,
     blocks: [
-      { type: 'h2', text: 'Встреча: {{title}} — {{date}}' },
-      { type: 'p', text: 'Участники: ' },
-      { type: 'h2', text: 'Повестка' },
-      { type: 'bullets', text: 'Пункт 1' },
-      { type: 'bullets', text: 'Пункт 2' },
-      { type: 'h2', text: 'Решения' },
-      { type: 'callout', text: 'Главное решение встречи', caption: 'note' },
-      { type: 'h2', text: 'Задачи' },
-      { type: 'todo', text: 'Что сделать после встречи', checked: false },
+      { type: 'h2', text: tr("Встреча: {{title}} — {{date}}") },
+      { type: 'p', text: tr("Участники: ") },
+      { type: 'h2', text: tr("Повестка") },
+      { type: 'bullets', text: tr("Пункт 1") },
+      { type: 'bullets', text: tr("Пункт 2") },
+      { type: 'h2', text: tr("Решения") },
+      { type: 'callout', text: tr("Главное решение встречи"), caption: 'note' },
+      { type: 'h2', text: tr("Задачи") },
+      { type: 'todo', text: tr("Что сделать после встречи"), checked: false },
     ],
   }),
   createSnippet({
     id: 'builtin-checklist',
-    name: 'Чек-лист',
-    hint: 'Список задач на день или этап',
-    category: 'чек-листы',
-    tags: ['чек-лист', 'задачи'],
+    name: tr("Чек-лист"),
+    hint: tr("Список задач на день или этап"),
+    category: tr("чек-листы"),
+    tags: [tr("чек-лист"), tr("задачи")],
     builtin: true,
     blocks: [
-      { type: 'h2', text: 'Чек-лист на {{date}}' },
-      { type: 'todo', text: 'Первая задача', checked: false },
-      { type: 'todo', text: 'Вторая задача', checked: false },
-      { type: 'todo', text: 'Третья задача', checked: false },
+      { type: 'h2', text: tr("Чек-лист на {{date}}") },
+      { type: 'todo', text: tr("Первая задача"), checked: false },
+      { type: 'todo', text: tr("Вторая задача"), checked: false },
+      { type: 'todo', text: tr("Третья задача"), checked: false },
     ],
   }),
   createSnippet({
     id: 'builtin-table',
-    name: 'Таблица',
-    hint: 'Пустая таблица 3×3 с заголовком',
-    category: 'таблицы',
-    tags: ['таблица', 'структура'],
+    name: tr("Таблица"),
+    hint: tr("Пустая таблица 3×3 с заголовком"),
+    category: tr("таблицы"),
+    tags: [tr("таблица"), tr("структура")],
     builtin: true,
     blocks: [
       {
         type: 'table',
         text: [
-          '| Задача | Ответственный | Срок |',
+          tr("| Задача | Ответственный | Срок |"),
           '| --- | --- | --- |',
           '|  |  |  |',
           '|  |  |  |',
@@ -259,30 +260,30 @@ export const BUILTIN_SNIPPETS: Snippet[] = [
   }),
   createSnippet({
     id: 'builtin-warning',
-    name: 'Предупреждение',
-    hint: 'Callout-блок «Предупреждение» для важных замечаний',
+    name: tr("Предупреждение"),
+    hint: tr("Callout-блок «Предупреждение» для важных замечаний"),
     category: 'callout',
-    tags: ['callout', 'предупреждение'],
+    tags: ['callout', tr("предупреждение")],
     builtin: true,
     blocks: [
       {
         type: 'callout',
-        text: 'Важно: опишите, что случится, если не учесть это предупреждение.',
+        text: tr("Важно: опишите, что случится, если не учесть это предупреждение."),
         caption: 'warning',
       },
     ],
   }),
   createSnippet({
     id: 'builtin-tip',
-    name: 'Совет',
-    hint: 'Callout-блок «Совет» с полезной подсказкой',
+    name: tr("Совет"),
+    hint: tr("Callout-блок «Совет» с полезной подсказкой"),
     category: 'callout',
-    tags: ['callout', 'совет'],
+    tags: ['callout', tr("совет")],
     builtin: true,
     blocks: [
       {
         type: 'callout',
-        text: 'Совет: короткая подсказка по теме «{{title}}».',
+        text: tr("Совет: короткая подсказка по теме «{{title}}»."),
         caption: 'tip',
       },
     ],
@@ -379,7 +380,7 @@ export function insertSnippet(
 /* ------------------------------------------------------------------ */
 
 function searchNorm(s: string): string {
-  return (s ?? '').toLowerCase().replace(/ё/g, 'е');
+  return (s ?? '').toLowerCase().replace(/ё/g, 'е' /* i18n-keep */);
 }
 
 function snippetHaystack(s: Snippet): string {

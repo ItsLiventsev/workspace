@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 import { normalizeComments } from './comments';
 import { normalizeLang } from './highlight';
@@ -5,12 +6,12 @@ import type { Block, Page } from './types';
 
 /** Безопасное имя файла страницы: заголовок = имя файла. */
 export function slugifyTitle(title: string): string {
-  const cleaned = (title || 'Без названия')
+  const cleaned = (title || tr("Без названия"))
     .replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/[. ]+$/g, '');
-  const base = cleaned || 'Без названия';
+  const base = cleaned || tr("Без названия");
   return base.slice(0, 80);
 }
 
@@ -391,7 +392,7 @@ export function parsePage(md: string, id = newId('p')): Page {
   const { meta, body } = parseFrontmatter(md);
   const blocks = parseMarkdown(body);
 
-  const title = typeof meta.title === 'string' && meta.title ? meta.title : 'Без названия';
+  const title = typeof meta.title === 'string' && meta.title ? meta.title : tr("Без названия");
   const tags = Array.isArray(meta.tags) ? (meta.tags as unknown[]).map(String) : [];
   const comments = normalizeComments(meta.comments);
   const properties: Record<string, string> = {};

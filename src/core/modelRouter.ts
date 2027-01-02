@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Локальный реестр моделей и маршрутизация запросов itsnotes:
  * выбор модели под задачу/бюджет/доступность, приблизительная оценка токенов,
@@ -264,10 +265,10 @@ function toTokens(value: number): number {
 function resolveModel(model: ModelInfo | string): ModelInfo {
   if (typeof model === 'string') {
     const found = getModel(model);
-    if (!found) throw new Error(`Неизвестная модель: ${model}`);
+    if (!found) throw new Error(tr("Неизвестная модель: {0}", model));
     return found;
   }
-  if (!model || typeof model.id !== 'string') throw new Error('Не указана модель');
+  if (!model || typeof model.id !== 'string') throw new Error(tr("Не указана модель"));
   return model;
 }
 
@@ -448,5 +449,5 @@ export function formatCostUsd(amount: number): string {
 
 /** Строковое представление оценки стоимости: итог и разбивка вход/выход. */
 export function formatCostEstimate(est: CostEstimate): string {
-  return `${formatCostUsd(est.totalCost)} (вход ${formatCostUsd(est.inputCost)}, выход ${formatCostUsd(est.outputCost)})`;
+  return tr("{0} (вход {1}, выход {2})", formatCostUsd(est.totalCost), formatCostUsd(est.inputCost), formatCostUsd(est.outputCost));
 }

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Block, Page } from './types';
 import { keyOf } from './pages';
 
@@ -143,7 +144,7 @@ export function resolveBlockRefs(text: string, pages: Page[]): ResolvedBlockRef[
 export function blockExcerpt(block: Block | undefined, maxLen = 60): string {
   if (!block) return '';
   const text = (block.text ?? block.caption ?? block.src ?? '').replace(/\s+/g, ' ').trim();
-  const source = text || `блок «${block.type}»`;
+  const source = text || tr("блок «{0}»", block.type);
   if (source.length <= maxLen) return source;
   return `${source.slice(0, Math.max(1, maxLen - 1))}…`;
 }
@@ -171,7 +172,7 @@ export function buildTransclusionTree(
     const node: TransclusionNode = {
       blockId: block.id,
       pageId: page.id,
-      pageTitle: page.title || 'Без названия',
+      pageTitle: page.title || tr("Без названия"),
       block,
       depth,
       children: [],
@@ -204,7 +205,7 @@ export function buildTransclusionTree(
     return {
       blockId: rootFound.block.id,
       pageId: rootFound.page.id,
-      pageTitle: rootFound.page.title || 'Без названия',
+      pageTitle: rootFound.page.title || tr("Без названия"),
       block: rootFound.block,
       depth: 0,
       cycle: true,
@@ -231,21 +232,21 @@ export function transclusionText(node: TransclusionNode): string {
   const walk = (n: TransclusionNode) => {
     const pad = '  '.repeat(Math.max(0, n.depth));
     if (n.missing) {
-      out.push(`${pad}⟦блок не найден: ${n.blockId}⟧`);
+      out.push(tr("{0}⟦блок не найден: {1}⟧", pad, n.blockId));
       return;
     }
     if (n.cycle) {
       const title = n.pageTitle ? `${n.pageTitle}: ` : '';
-      out.push(`${pad}⟦цикл: ${title}${blockExcerpt(n.block, 40) || n.blockId}⟧`);
+      out.push(tr("{0}⟦цикл: {1}{2}⟧", pad, title, blockExcerpt(n.block, 40) || n.blockId));
       return;
     }
     const text = (n.block?.text ?? '').trim();
     if (text) {
       for (const line of text.split('\n')) out.push(`${pad}${line}`);
     } else {
-      out.push(`${pad}⟦${n.block?.type ?? 'блок'}⟧`);
+      out.push(`${pad}⟦${n.block?.type ?? tr("блок")}⟧`);
     }
-    if (n.truncated) out.push(`${pad}… дальше не раскрывается (лимит глубины)`);
+    if (n.truncated) out.push(tr("{0}… дальше не раскрывается (лимит глубины)", pad));
     for (const c of n.children) walk(c);
   };
   walk(node);
@@ -287,7 +288,7 @@ export function expandBlockRefs(
     } else {
       const res = resolveBlockRef(ref, pages);
       if (!res.resolved || !res.block) {
-        out += ref.alias || `⟦блок не найден: ${ref.id}⟧`;
+        out += ref.alias || tr("⟦блок не найден: {0}⟧", ref.id);
       } else {
         out += ref.alias || blockExcerpt(res.block, 60);
       }

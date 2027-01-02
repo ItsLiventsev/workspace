@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { parsePage, serializePage, slugifyTitle, uniqueFileName } from './md';
 import type { Store } from './store';
 import type { Page } from './types';
@@ -165,7 +166,7 @@ export class FolderStore implements Store {
   }
 
   async savePage(page: Page): Promise<Page> {
-    const title = slugifyTitle(page.title || 'Без названия');
+    const title = slugifyTitle(page.title || tr("Без названия"));
     const names = await this.listMdNames();
 
     // Новая страница всегда получает свободное имя файла: совпадение названий

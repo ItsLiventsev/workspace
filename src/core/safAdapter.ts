@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-18 (core): адаптер Android Storage Access Framework (SAF).
  *
@@ -273,7 +274,7 @@ export function joinSafPath(
 ): string {
   const normBase = normalizeSafPath(base ?? '');
   if (normBase === null) {
-    throw new SafError('INVALID_PATH', `Некорректный базовый путь: ${String(base)}`, {
+    throw new SafError('INVALID_PATH', tr("Некорректный базовый путь: {0}", String(base)), {
       path: String(base),
     });
   }
@@ -281,19 +282,19 @@ export function joinSafPath(
   for (const segment of segments) {
     if (segment === null || segment === undefined || segment === '') continue;
     if (typeof segment !== 'string') {
-      throw new SafError('INVALID_PATH', 'Сегмент пути должен быть строкой');
+      throw new SafError('INVALID_PATH', tr("Сегмент пути должен быть строкой"));
     }
     if (segment === '.') continue;
     if (segment === '..') {
-      throw new SafError('INVALID_PATH', 'Переход по «..» запрещён', { path: segment });
+      throw new SafError('INVALID_PATH', tr("Переход по «..» запрещён"), { path: segment });
     }
     if (/[\\/\u0000-\u001f\u007f]/.test(segment)) {
-      throw new SafError('INVALID_PATH', `Сегмент содержит недопустимый символ: ${segment}`, {
+      throw new SafError('INVALID_PATH', tr("Сегмент содержит недопустимый символ: {0}", segment), {
         path: segment,
       });
     }
     if (!segment.trim() || segment.length > MAX_SEGMENT_LENGTH) {
-      throw new SafError('INVALID_PATH', `Недопустимое имя сегмента: «${segment}»`, {
+      throw new SafError('INVALID_PATH', tr("Недопустимое имя сегмента: «{0}»", segment), {
         path: segment,
       });
     }
@@ -511,7 +512,7 @@ export function buildSafManifest(
 function validatePositiveInt(value: unknown, fallback: number, name: string): number {
   if (value === undefined) return fallback;
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
-    throw new SafError('INVALID_ARGUMENT', `${name} должен быть неотрицательным числом`);
+    throw new SafError('INVALID_ARGUMENT', tr("{0} должен быть неотрицательным числом", name));
   }
   return Math.floor(value);
 }
@@ -534,27 +535,27 @@ function bridgeErrorToSaf(error: unknown, op: string, uri: string, path?: string
   const code = typeof obj.code === 'string' ? obj.code.toUpperCase() : '';
   const message = error instanceof Error ? error.message : String(error);
   if (code === 'ENOENT' || code === 'NOT_FOUND' || code === 'NOTFOUND') {
-    return new SafError('NOT_FOUND', `Элемент не найден: ${path ?? uri}`, { path, cause: error });
+    return new SafError('NOT_FOUND', tr("Элемент не найден: {0}", path ?? uri), { path, cause: error });
   }
   if (code === 'EISDIR' || code === 'IS_DIRECTORY') {
-    return new SafError('IS_DIRECTORY', `Ожидался файл, получена папка: ${path ?? uri}`, {
+    return new SafError('IS_DIRECTORY', tr("Ожидался файл, получена папка: {0}", path ?? uri), {
       path,
       cause: error,
     });
   }
   if (code === 'ENOTDIR' || code === 'NOT_DIRECTORY') {
-    return new SafError('NOT_DIRECTORY', `Ожидалась папка: ${path ?? uri}`, {
+    return new SafError('NOT_DIRECTORY', tr("Ожидалась папка: {0}", path ?? uri), {
       path,
       cause: error,
     });
   }
   if (code === 'EACCES' || code === 'EPERM' || code === 'PERMISSION_DENIED' || code === 'SECURITY') {
-    return new SafError('PERMISSION_DENIED', `Нет доступа (${op}): ${path ?? uri}`, {
+    return new SafError('PERMISSION_DENIED', tr("Нет доступа ({0}): {1}", op, path ?? uri), {
       path,
       cause: error,
     });
   }
-  return new SafError('BRIDGE_ERROR', `Ошибка моста SAF (${op}): ${message}`, {
+  return new SafError('BRIDGE_ERROR', tr("Ошибка моста SAF ({0}): {1}", op, message), {
     path,
     cause: error,
   });
@@ -580,23 +581,23 @@ function validEntryName(name: unknown): name is string {
  */
 export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions): SafAdapter {
   if (!bridge || typeof bridge !== 'object') {
-    throw new SafError('INVALID_ARGUMENT', 'Не передан мост SAF');
+    throw new SafError('INVALID_ARGUMENT', tr("Не передан мост SAF"));
   }
   for (const fn of ['list', 'read', 'write', 'mkdir', 'delete', 'stat'] as const) {
     if (typeof (bridge as unknown as Record<string, unknown>)[fn] !== 'function') {
-      throw new SafError('INVALID_ARGUMENT', `Мост SAF не реализует метод ${fn}`);
+      throw new SafError('INVALID_ARGUMENT', tr("Мост SAF не реализует метод {0}", fn));
     }
   }
   if (!options || typeof options !== 'object') {
-    throw new SafError('INVALID_ARGUMENT', 'Не переданы параметры адаптера SAF');
+    throw new SafError('INVALID_ARGUMENT', tr("Не переданы параметры адаптера SAF"));
   }
   const treeUri = options.treeUri;
   if (typeof treeUri !== 'string') {
-    throw new SafError('INVALID_TREE_URI', 'Не передан tree-URI выбранного дерева');
+    throw new SafError('INVALID_TREE_URI', tr("Не передан tree-URI выбранного дерева"));
   }
   const target = parseTreeUri(treeUri);
   if (!target) {
-    throw new SafError('INVALID_TREE_URI', `Некорректный tree-URI: ${treeUri}`);
+    throw new SafError('INVALID_TREE_URI', tr("Некорректный tree-URI: {0}", treeUri));
   }
   const tree = target;
   const treeNormalized = treeUri.trim();
@@ -621,19 +622,19 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
   function resolveInput(input: unknown): string {
     if (input === undefined || input === null || input === '') return '';
     if (typeof input !== 'string') {
-      throw new SafError('INVALID_PATH', 'Путь должен быть строкой');
+      throw new SafError('INVALID_PATH', tr("Путь должен быть строкой"));
     }
     const trimmed = input.trim();
     if (!trimmed) return '';
     if (/^content:\/\//i.test(trimmed)) {
       if (!isContentUri(trimmed)) {
-        throw new SafError('INVALID_PATH', `Некорректный content URI: ${trimmed}`, {
+        throw new SafError('INVALID_PATH', tr("Некорректный content URI: {0}", trimmed), {
           path: trimmed,
         });
       }
       const rel = toRelativeSafPath(trimmed, treeNormalized);
       if (rel === null) {
-        throw new SafError('OUTSIDE_ROOT', `URI вне выбранного дерева: ${trimmed}`, {
+        throw new SafError('OUTSIDE_ROOT', tr("URI вне выбранного дерева: {0}", trimmed), {
           path: trimmed,
         });
       }
@@ -641,7 +642,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
     }
     const norm = normalizeSafPath(trimmed);
     if (norm === null) {
-      throw new SafError('INVALID_PATH', `Некорректный путь: ${input}`, { path: input });
+      throw new SafError('INVALID_PATH', tr("Некорректный путь: {0}", input), { path: input });
     }
     return norm;
   }
@@ -664,7 +665,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
     const st = await callBridge('stat', uri, rel, () => bridge.stat(uri));
     if (st === null || st === undefined) return null;
     if (typeof st !== 'object') {
-      throw new SafError('BRIDGE_ERROR', `stat вернул некорректный результат: ${rel}`, {
+      throw new SafError('BRIDGE_ERROR', tr("stat вернул некорректный результат: {0}", rel), {
         path: rel,
       });
     }
@@ -678,14 +679,14 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
     const uri = docUri(rel);
     const st = await statAt(rel);
     if (!st) {
-      throw new SafError('NOT_FOUND', `Каталог не найден: ${rel || '/'}`, { path: rel });
+      throw new SafError('NOT_FOUND', tr("Каталог не найден: {0}", rel || '/'), { path: rel });
     }
     if (!st.isDir) {
-      throw new SafError('NOT_DIRECTORY', `Не папка: ${rel || '/'}`, { path: rel });
+      throw new SafError('NOT_DIRECTORY', tr("Не папка: {0}", rel || '/'), { path: rel });
     }
     const raw = await callBridge('list', uri, rel, () => bridge.list(uri));
     if (!Array.isArray(raw)) {
-      throw new SafError('BRIDGE_ERROR', `list вернул некорректный результат: ${rel || '/'}`, {
+      throw new SafError('BRIDGE_ERROR', tr("list вернул некорректный результат: {0}", rel || '/'), {
         path: rel,
       });
     }
@@ -724,7 +725,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
       const st = await statAt(current);
       if (st) {
         if (!st.isDir) {
-          throw new SafError('NOT_DIRECTORY', `Не папка: ${current}`, { path: current });
+          throw new SafError('NOT_DIRECTORY', tr("Не папка: {0}", current), { path: current });
         }
         continue;
       }
@@ -735,7 +736,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
 
   async function deleteTree(rel: string, depth: number, maxDepth: number): Promise<void> {
     if (depth > maxDepth) {
-      throw new SafError('LIMIT_EXCEEDED', `Превышена глубина удаления: ${rel}`, { path: rel });
+      throw new SafError('LIMIT_EXCEEDED', tr("Превышена глубина удаления: {0}", rel), { path: rel });
     }
     const children = await listInternal(rel);
     for (const child of children) {
@@ -771,23 +772,23 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
       const uri = docUri(rel);
       const st = await statAt(rel);
       if (!st) {
-        throw new SafError('NOT_FOUND', `Файл не найден: ${rel || '/'}`, { path: rel });
+        throw new SafError('NOT_FOUND', tr("Файл не найден: {0}", rel || '/'), { path: rel });
       }
       if (st.isDir) {
-        throw new SafError('IS_DIRECTORY', `Ожидался файл, получена папка: ${rel}`, { path: rel });
+        throw new SafError('IS_DIRECTORY', tr("Ожидался файл, получена папка: {0}", rel), { path: rel });
       }
       const size = st.size ?? 0;
       if (size > max) {
-        throw new SafError('TOO_LARGE', `Файл слишком большой: ${size} > ${max} байт`, {
+        throw new SafError('TOO_LARGE', tr("Файл слишком большой: {0} > {1} байт", size, max), {
           path: rel,
         });
       }
       const data = await callBridge('read', uri, rel, () => bridge.read(uri));
       if (typeof data !== 'string') {
-        throw new SafError('BRIDGE_ERROR', `read вернул не строку: ${rel}`, { path: rel });
+        throw new SafError('BRIDGE_ERROR', tr("read вернул не строку: {0}", rel), { path: rel });
       }
       if (utf8Length(data) > max) {
-        throw new SafError('TOO_LARGE', `Содержимое превышает лимит ${max} байт`, { path: rel });
+        throw new SafError('TOO_LARGE', tr("Содержимое превышает лимит {0} байт", max), { path: rel });
       }
       return data;
     },
@@ -798,21 +799,21 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
       opts: { ensureParents?: boolean } = {},
     ): Promise<void> {
       if (typeof text !== 'string') {
-        throw new SafError('INVALID_ARGUMENT', 'Текст для записи должен быть строкой');
+        throw new SafError('INVALID_ARGUMENT', tr("Текст для записи должен быть строкой"));
       }
       const rel = resolveInput(path);
       if (!rel) {
-        throw new SafError('INVALID_PATH', 'Нельзя записать файл в корень дерева', { path: '' });
+        throw new SafError('INVALID_PATH', tr("Нельзя записать файл в корень дерева"), { path: '' });
       }
       const bytes = utf8Length(text);
       if (bytes > maxFileSize) {
-        throw new SafError('TOO_LARGE', `Текст слишком большой: ${bytes} > ${maxFileSize} байт`, {
+        throw new SafError('TOO_LARGE', tr("Текст слишком большой: {0} > {1} байт", bytes, maxFileSize), {
           path: rel,
         });
       }
       const st = await statAt(rel);
       if (st?.isDir) {
-        throw new SafError('IS_DIRECTORY', `Ожидался файл, получена папка: ${rel}`, { path: rel });
+        throw new SafError('IS_DIRECTORY', tr("Ожидался файл, получена папка: {0}", rel), { path: rel });
       }
       if (opts.ensureParents !== false) {
         const parent = parentOf(rel);
@@ -825,7 +826,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
     async delete(path: string, opts: { recursive?: boolean } = {}): Promise<boolean> {
       const rel = resolveInput(path);
       if (!rel) {
-        throw new SafError('INVALID_PATH', 'Нельзя удалить корень дерева', { path: '' });
+        throw new SafError('INVALID_PATH', tr("Нельзя удалить корень дерева"), { path: '' });
       }
       const st = await statAt(rel);
       if (!st) return false;
@@ -833,7 +834,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
         if (!opts.recursive) {
           throw new SafError(
             'IS_DIRECTORY',
-            `Это папка; для удаления укажите recursive: true — ${rel}`,
+            tr("Это папка; для удаления укажите recursive: true — {0}", rel),
             { path: rel },
           );
         }
@@ -870,7 +871,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
           if (sub.length > 0) {
             throw new SafError(
               'LIMIT_EXCEEDED',
-              `Превышена глубина обхода ${maxDepth}: ${dirRel || '/'}`,
+              tr("Превышена глубина обхода {0}: {1}", maxDepth, dirRel || '/'),
               { path: dirRel },
             );
           }
@@ -881,7 +882,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
           if (collected.length >= maxEntries) {
             throw new SafError(
               'LIMIT_EXCEEDED',
-              `Превышен лимит записей обхода: ${maxEntries}`,
+              tr("Превышен лимит записей обхода: {0}", maxEntries),
               { path: child.path },
             );
           }
@@ -899,7 +900,7 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
               if (sub.length > 0) {
                 throw new SafError(
                   'LIMIT_EXCEEDED',
-                  `Превышена глубина обхода ${maxDepth}: ${child.path}`,
+                  tr("Превышена глубина обхода {0}: {1}", maxDepth, child.path),
                   { path: child.path },
                 );
               }
@@ -915,12 +916,12 @@ export function createSafAdapter(bridge: SafBridge, options: SafAdapterOptions):
       void startUri;
       const startStat = await statAt(startRel);
       if (!startStat) {
-        throw new SafError('NOT_FOUND', `Каталог не найден: ${startRel || '/'}`, {
+        throw new SafError('NOT_FOUND', tr("Каталог не найден: {0}", startRel || '/'), {
           path: startRel,
         });
       }
       if (!startStat.isDir) {
-        throw new SafError('NOT_DIRECTORY', `Не папка: ${startRel || '/'}`, { path: startRel });
+        throw new SafError('NOT_DIRECTORY', tr("Не папка: {0}", startRel || '/'), { path: startRel });
       }
 
       await visit(startRel, 1);

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-19 (core): абстракция синхронизации.
  *
@@ -254,7 +255,7 @@ export class WebDavAdapter implements SyncAdapter {
 
   private requireTransport(): WebDavTransport {
     if (!this.transport) {
-      throw new Error('WebDAV-транспорт не задан: сеть отключена');
+      throw new Error(tr("WebDAV-транспорт не задан: сеть отключена"));
     }
     return this.transport;
   }
@@ -511,23 +512,23 @@ export function planDelta(
 
     if (!hasBaseInfo(b)) {
       if (l && !r) {
-        items.push({ kind: 'upload', path, reason: 'только локально', local: l });
+        items.push({ kind: 'upload', path, reason: tr("только локально"), local: l });
       } else if (!l && r) {
-        items.push({ kind: 'download', path, reason: 'только на сервере', remote: r });
+        items.push({ kind: 'download', path, reason: tr("только на сервере"), remote: r });
       } else if (l && r) {
         if (sameVersion(l, r)) {
-          items.push({ kind: 'skip', path, reason: 'без изменений', local: l, remote: r });
+          items.push({ kind: 'skip', path, reason: tr("без изменений"), local: l, remote: r });
         } else {
           items.push({
             kind: 'conflict',
             path,
-            reason: 'разные версии без базового состояния',
+            reason: tr("разные версии без базового состояния"),
             local: l,
             remote: r,
           });
         }
       } else {
-        items.push({ kind: 'skip', path, reason: 'нет файла' });
+        items.push({ kind: 'skip', path, reason: tr("нет файла") });
       }
       continue;
     }
@@ -536,18 +537,18 @@ export function planDelta(
       const localChanged = changedFromBase(l, b);
       const remoteChanged = changedFromBase(r, b);
       if (!localChanged && !remoteChanged) {
-        items.push({ kind: 'skip', path, reason: 'без изменений', local: l, remote: r });
+        items.push({ kind: 'skip', path, reason: tr("без изменений"), local: l, remote: r });
       } else if (localChanged && !remoteChanged) {
-        items.push({ kind: 'upload', path, reason: 'изменено локально', local: l, remote: r });
+        items.push({ kind: 'upload', path, reason: tr("изменено локально"), local: l, remote: r });
       } else if (!localChanged && remoteChanged) {
-        items.push({ kind: 'download', path, reason: 'изменено на сервере', local: l, remote: r });
+        items.push({ kind: 'download', path, reason: tr("изменено на сервере"), local: l, remote: r });
       } else if (sameVersion(l, r)) {
-        items.push({ kind: 'skip', path, reason: 'одинаковые правки', local: l, remote: r });
+        items.push({ kind: 'skip', path, reason: tr("одинаковые правки"), local: l, remote: r });
       } else {
         items.push({
           kind: 'conflict',
           path,
-          reason: 'изменено и локально, и на сервере',
+          reason: tr("изменено и локально, и на сервере"),
           local: l,
           remote: r,
         });
@@ -560,11 +561,11 @@ export function planDelta(
         items.push({
           kind: 'conflict',
           path,
-          reason: 'изменено локально, удалено на сервере',
+          reason: tr("изменено локально, удалено на сервере"),
           local: l,
         });
       } else {
-        items.push({ kind: 'delete-local', path, reason: 'удалено на сервере', local: l });
+        items.push({ kind: 'delete-local', path, reason: tr("удалено на сервере"), local: l });
       }
       continue;
     }
@@ -574,16 +575,16 @@ export function planDelta(
         items.push({
           kind: 'conflict',
           path,
-          reason: 'удалено локально, изменено на сервере',
+          reason: tr("удалено локально, изменено на сервере"),
           remote: r,
         });
       } else {
-        items.push({ kind: 'delete-remote', path, reason: 'удалено локально', remote: r });
+        items.push({ kind: 'delete-remote', path, reason: tr("удалено локально"), remote: r });
       }
       continue;
     }
 
-    items.push({ kind: 'skip', path, reason: 'удалено с обеих сторон' });
+    items.push({ kind: 'skip', path, reason: tr("удалено с обеих сторон") });
   }
 
   const counts: Record<DeltaKind, number> = {
@@ -677,7 +678,7 @@ export class DeltaQueue {
    * попытки и флаги сбрасываются.
    */
   enqueue(path: string, content: string, opts: { baseEtag?: string } = {}): QueuedChange {
-    if (!path || !path.trim()) throw new Error('Пустой путь файла');
+    if (!path || !path.trim()) throw new Error(tr("Пустой путь файла"));
     const now = this.now();
     const existing = this.items.get(path);
     const item: QueuedChange = existing
@@ -888,7 +889,7 @@ export function failSyncStatus(status: SyncStatus, message: string): SyncStatus 
     phase: 'error',
     lastSyncAt: status.lastSyncAt,
     progress: { ...status.progress },
-    error: message || 'Ошибка синхронизации',
+    error: message || tr("Ошибка синхронизации"),
   };
 }
 

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Разделы (коллекции): дерево разделов из страниц, шаблоны по разделу,
  * фильтрация страниц с потомками, переименование и перемещение разделов.
@@ -42,7 +43,7 @@ export function buildSections(pages: Page[]): Section[] {
     const parent = p.parent && p.parent !== p.id && ids.has(p.parent) ? p.parent : null;
     byId.set(p.id, {
       id: p.id,
-      title: p.title || 'Без названия',
+      title: p.title || tr("Без названия"),
       parent,
       pageId: p.id,
       children: [],

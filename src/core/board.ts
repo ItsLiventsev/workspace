@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 import { createSketch, type Sketch } from './sketch';
 import type { Block, Page } from './types';
@@ -17,7 +18,7 @@ export function isBoard(page: Page): boolean {
 }
 
 /** Создаёт новую страницу-доску с пустым холстом. */
-export function createBoardPage(title = 'Новая доска'): Page {
+export function createBoardPage(title = tr("Новая доска")): Page {
   return {
     id: newId('p'),
     title,

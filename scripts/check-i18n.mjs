@@ -40,6 +40,20 @@ function collectFiles() {
       if (name.endsWith('.tsx')) files.push(path.join(components, name));
     }
   }
+  const core = path.join(ROOT, 'src', 'core');
+  if (fs.existsSync(core)) {
+    for (const name of fs.readdirSync(core).sort()) {
+      if (
+        name.endsWith('.ts') &&
+        !name.endsWith('.test.ts') &&
+        !name.endsWith('.bench.ts') &&
+        name !== 'i18n.ts' &&
+        name !== 'i18nAuto.ts'
+      ) {
+        files.push(path.join(core, name));
+      }
+    }
+  }
   return files;
 }
 
@@ -92,6 +106,21 @@ function normalizeSnippet(text) {
   return text.replace(/\s+/g, ' ').trim().slice(0, 90);
 }
 
+/** Строка помечена как данные, а не UI-текст: `// i18n-keep` в той же строке
+ *  или комментарий `i18n-keep` непосредственно перед объявлением/оператором. */
+function isKeptData(node, sourceFile, lines) {
+  const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+  if (/i18n-keep/.test(lines[line] ?? '')) return true;
+  let cur = node;
+  while (cur) {
+    const start = cur.getStart(sourceFile);
+    const before = sourceFile.text.slice(Math.max(0, start - 400), start);
+    if (/\/\*[\s\S]*?i18n-keep[\s\S]*?\*\/\s*$/.test(before)) return true;
+    cur = cur.parent;
+  }
+  return false;
+}
+
 function scanFile(absPath) {
   const source = fs.readFileSync(absPath, 'utf8');
   const rel = path.relative(ROOT, absPath).split(path.sep).join('/');
@@ -103,6 +132,7 @@ function scanFile(absPath) {
     ts.ScriptKind.TSX,
   );
   const findings = [];
+  const lines = source.split(/\r?\n/);
 
   const record = (node, kind, text) => {
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
@@ -127,7 +157,8 @@ function scanFile(absPath) {
         CYRILLIC.test(node.text) &&
         !isModuleSpecifier(node) &&
         !isTypeLiteral(node) &&
-        !isInsideI18n(node)
+        !isInsideI18n(node) &&
+        !isKeptData(node, sourceFile, lines)
       ) {
         record(node, 'строка', node.text);
       }
@@ -137,7 +168,7 @@ function scanFile(absPath) {
     if (ts.isTemplateExpression(node)) {
       const parts = [node.head.text, ...node.templateSpans.map((span) => span.literal.text)];
       const joined = parts.join(' ');
-      if (CYRILLIC.test(joined) && !isInsideI18n(node)) {
+      if (CYRILLIC.test(joined) && !isInsideI18n(node) && !isKeptData(node, sourceFile, lines)) {
         record(node, 'шаблон', joined);
       }
       // Выражения внутри ${…} всё равно обходим, литеральные части уже учтены.
@@ -202,7 +233,7 @@ function main() {
   }
 
   console.log('');
-  console.log('Не проверяются (вне зоны сканера): src/core/*, src/components/*.ts (без .tsx), шаблоны и подсказки из core/*.');
+  console.log('Не проверяются (вне зоны сканера): src/components/*.ts (без .tsx), а также литералы с пометкой i18n-keep (языковые данные, не UI-текст).');
 
   if (maxAllowed !== null && Number.isFinite(maxAllowed) && total > maxAllowed) {
     console.error(`Превышен лимит --max=${maxAllowed}: находок ${total}.`);

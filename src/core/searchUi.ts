@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 import {
   parsePropertyFilters,
@@ -83,7 +84,7 @@ export function validateRegexPattern(
     return { ok: true, error: null };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    return { ok: false, error: `Некорректное регулярное выражение: ${msg}` };
+    return { ok: false, error: tr("Некорректное регулярное выражение: {0}", msg) };
   }
 }
 
@@ -355,7 +356,7 @@ export function buildReplaceRequest(state: Partial<ReplaceUiState> = {}): Replac
   const query = parsed.query ?? '';
   const replacement = ui.replacement ?? '';
   let error: string | null;
-  if (!query.trim()) error = 'Пустой запрос';
+  if (!query.trim()) error = tr("Пустой запрос");
   else error = getGlobalReplaceError(query, parsed.options);
   return { query, replacement, options: parsed.options, error };
 }
@@ -400,29 +401,29 @@ function plural(n: number, one: string, few: string, many: string): string {
 
 /** Текстовый отчёт о результате глобальной замены (для экрана статистики). */
 export function formatReplaceReport(stats: ReplaceStats): string {
-  if (!stats) return 'Нет данных о замене';
-  if (stats.error) return `Ошибка: ${stats.error}`;
+  if (!stats) return tr("Нет данных о замене");
+  if (stats.error) return tr("Ошибка: {0}", stats.error);
   const replaced = Math.max(0, stats.replaced ?? 0);
   const pages = Math.max(0, stats.affectedPages ?? 0);
-  if (replaced === 0) return 'Совпадений не найдено — замен не выполнено';
-  return `Заменено ${replaced} ${plural(replaced, 'совпадение', 'совпадения', 'совпадений')} на ${pages} ${plural(
+  if (replaced === 0) return tr("Совпадений не найдено — замен не выполнено");
+  return tr("Заменено {0} {1} на {2} {3}", replaced, plural(replaced, 'совпадение', 'совпадения', 'совпадений'), pages, plural(
     pages,
     'странице',
     'страницах',
     'страницах',
-  )}`;
+  ));
 }
 
 /** Короткая сводка предпросмотра: сколько совпадений и на скольких страницах. */
 export function formatPreviewSummary(preview: Pick<ReplacePreview, 'totalMatches' | 'affectedPages' | 'error'>): string {
-  if (preview.error) return `Ошибка: ${preview.error}`;
+  if (preview.error) return tr("Ошибка: {0}", preview.error);
   const total = Math.max(0, preview.totalMatches ?? 0);
   const pages = Math.max(0, preview.affectedPages ?? 0);
-  if (total === 0) return 'Совпадений не найдено';
-  return `Найдено ${total} ${plural(total, 'совпадение', 'совпадения', 'совпадений')} на ${pages} ${plural(
+  if (total === 0) return tr("Совпадений не найдено");
+  return tr("Найдено {0} {1} на {2} {3}", total, plural(total, 'совпадение', 'совпадения', 'совпадений'), pages, plural(
     pages,
     'странице',
     'страницах',
     'страницах',
-  )}`;
+  ));
 }

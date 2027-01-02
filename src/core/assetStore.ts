@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Block, Page } from './types';
 
 /**
@@ -93,9 +94,9 @@ export function isSafeAssetMime(mime: string): boolean {
  */
 export function parseDataUrl(dataUrl: string): ParsedDataUrl {
   const raw = (dataUrl ?? '').trim();
-  if (!/^data:/i.test(raw)) throw new Error('Это не data URL');
+  if (!/^data:/i.test(raw)) throw new Error(tr("Это не data URL"));
   const comma = raw.indexOf(',');
-  if (comma < 0) throw new Error('Повреждённый data URL: нет запятой');
+  if (comma < 0) throw new Error(tr("Повреждённый data URL: нет запятой"));
   const meta = raw.slice(5, comma);
   const body = raw.slice(comma + 1);
 
@@ -107,13 +108,13 @@ export function parseDataUrl(dataUrl: string): ParsedDataUrl {
   if (isB64) {
     const clean = body.replace(/\s+/g, '');
     if (clean && !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
-      throw new Error('Повреждённый data URL: неверная base64');
+      throw new Error(tr("Повреждённый data URL: неверная base64"));
     }
     let bytes: Uint8Array;
     try {
       bytes = b64ToBytes(clean);
     } catch {
-      throw new Error('Повреждённый data URL: неверная base64');
+      throw new Error(tr("Повреждённый data URL: неверная base64"));
     }
     return { mime, bytes, base64: clean };
   }
@@ -122,7 +123,7 @@ export function parseDataUrl(dataUrl: string): ParsedDataUrl {
   try {
     decoded = decodeURIComponent(body);
   } catch {
-    throw new Error('Повреждённый data URL: неверная кодировка');
+    throw new Error(tr("Повреждённый data URL: неверная кодировка"));
   }
   return { mime, bytes: encoder().encode(decoded), base64: null };
 }
@@ -133,7 +134,7 @@ export function parseDataUrl(dataUrl: string): ParsedDataUrl {
  */
 export function normalizeAssetExt(mime: string): string {
   const m = normalizeMime(mime);
-  if (!SAFE_MIME_RE.test(m)) throw new Error(`Недопустимый тип ассета: ${mime || 'пусто'}`);
+  if (!SAFE_MIME_RE.test(m)) throw new Error(tr("Недопустимый тип ассета: {0}", mime || 'пусто'));
   const known = MIME_EXT[m];
   if (known) return known;
   const sub = m
@@ -148,19 +149,19 @@ export function normalizeAssetExt(mime: string): string {
 /** Путь ассета в vault: `assets/<hash>.<ext>`. */
 export function assetFileName(hash: string, ext: string): string {
   const h = (hash ?? '').trim();
-  if (!HASH_RE.test(h)) throw new Error('Некорректный хэш ассета');
+  if (!HASH_RE.test(h)) throw new Error(tr("Некорректный хэш ассета"));
   const e = (ext ?? '')
     .trim()
     .replace(/^\.+/, '')
     .toLowerCase();
-  if (!/^[a-z0-9]{1,10}$/.test(e)) throw new Error('Некорректное расширение ассета');
+  if (!/^[a-z0-9]{1,10}$/.test(e)) throw new Error(tr("Некорректное расширение ассета"));
   return `assets/${h}.${e}`;
 }
 
 function normalizeAssetPath(fileName: string): string {
   const p = (fileName ?? '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
   if (!p || p.includes('..') || /^data:/i.test(p) || /[\r\n)\]>]/.test(p)) {
-    throw new Error('Некорректный путь ассета');
+    throw new Error(tr("Некорректный путь ассета"));
   }
   return p;
 }
@@ -179,7 +180,7 @@ export function assetMarkdownRef(fileName: string, alt = ''): string {
 /** SHA-256 байтов в hex — хэш по умолчанию для имён ассетов. */
 export async function hashBytes(bytes: Uint8Array): Promise<string> {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || !c.subtle) throw new Error('WebCrypto недоступен');
+  if (!c || !c.subtle) throw new Error(tr("WebCrypto недоступен"));
   const digest = await c.subtle.digest('SHA-256', bytes as unknown as BufferSource);
   return Array.from(new Uint8Array(digest))
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -247,7 +248,7 @@ export async function extractDataUriAssets(
   opts: ExtractAssetOptions,
 ): Promise<ExtractAssetsReport> {
   if (!opts || typeof opts.writeFile !== 'function') {
-    throw new Error('Нужна функция записи файла writeFile');
+    throw new Error(tr("Нужна функция записи файла writeFile"));
   }
   const hashFn = opts.hash ?? hashBytes;
   const maxBytes = Number.isFinite(opts.maxBytes) ? Number(opts.maxBytes) : DEFAULT_MAX_ASSET_BYTES;

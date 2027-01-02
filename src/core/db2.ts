@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Ядро БД v2: расширенные свойства (связи, формулы, рейтинг, прогресс, файлы,
  * created/updated), представления «Форма» и «Лента», сохраняемые view и
@@ -37,21 +38,21 @@ export interface Db2PropTypeOption {
 
 /** Все типы свойств БД v2 с русскими подписями. */
 export const DB_PROP_TYPES: Db2PropTypeOption[] = [
-  { value: 'text', label: 'Текст' },
-  { value: 'number', label: 'Число' },
-  { value: 'select', label: 'Выбор' },
-  { value: 'multi', label: 'Мультивыбор' },
-  { value: 'date', label: 'Дата' },
-  { value: 'checkbox', label: 'Флажок' },
-  { value: 'url', label: 'Ссылка' },
-  { value: 'relation', label: 'Связь' },
-  { value: 'lookup', label: 'Поиск по связи' },
-  { value: 'formula', label: 'Формула' },
-  { value: 'rating', label: 'Рейтинг' },
-  { value: 'progress', label: 'Прогресс' },
-  { value: 'file', label: 'Файл' },
-  { value: 'created', label: 'Создано' },
-  { value: 'updated', label: 'Изменено' },
+  { value: 'text', label: tr("Текст") },
+  { value: 'number', label: tr("Число") },
+  { value: 'select', label: tr("Выбор") },
+  { value: 'multi', label: tr("Мультивыбор") },
+  { value: 'date', label: tr("Дата") },
+  { value: 'checkbox', label: tr("Флажок") },
+  { value: 'url', label: tr("Ссылка") },
+  { value: 'relation', label: tr("Связь") },
+  { value: 'lookup', label: tr("Поиск по связи") },
+  { value: 'formula', label: tr("Формула") },
+  { value: 'rating', label: tr("Рейтинг") },
+  { value: 'progress', label: tr("Прогресс") },
+  { value: 'file', label: tr("Файл") },
+  { value: 'created', label: tr("Создано") },
+  { value: 'updated', label: tr("Изменено") },
 ];
 
 const PROP_TYPE_VALUES = new Set<string>(DB_PROP_TYPES.map((p) => p.value));
@@ -243,7 +244,7 @@ export function normalizeCellValue(type: Db2PropType, raw: unknown, max?: number
       if (typeof raw === 'boolean') return raw;
       if (typeof raw === 'number') return raw !== 0;
       const v = String(raw ?? '').trim().toLowerCase();
-      return v === 'true' || v === '1' || v === 'да' || v === 'yes' || v === '☑';
+      return v === 'true' || v === '1' || v === "да" /* i18n-keep */ || v === 'yes' || v === '☑';
     }
     case 'number': {
       const n = parseLooseNumber(raw);
@@ -430,7 +431,7 @@ export function feedItems(
     if (!timestamp) timestamp = row.updatedAt || row.createdAt || '';
     return {
       id: row.id,
-      title: title || 'Без названия',
+      title: title || tr("Без названия"),
       text,
       timestamp,
       props: cols.map((col) => {
@@ -486,14 +487,14 @@ export type Db2ViewType =
 
 /** Русские подписи представлений. */
 export const DB2_VIEW_LABELS: Record<Db2ViewType, string> = {
-  table: 'Таблица',
-  board: 'Доска',
-  list: 'Список',
-  gallery: 'Галерея',
-  calendar: 'Календарь',
-  chart: 'Диаграмма',
-  form: 'Форма',
-  feed: 'Лента',
+  table: tr("Таблица"),
+  board: tr("Доска"),
+  list: tr("Список"),
+  gallery: tr("Галерея"),
+  calendar: tr("Календарь"),
+  chart: tr("Диаграмма"),
+  form: tr("Форма"),
+  feed: tr("Лента"),
 };
 
 /** Список представлений с подписями для меню выбора типа. */
@@ -1363,7 +1364,7 @@ export function evaluateFormula(expr: string, ctx: FormulaContext = {}): Formula
 /** Результат формулы в виде строки для показа. */
 export function formatFormulaResult(value: FormulaValue): string {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'boolean') return value ? 'Да' : 'Нет';
+  if (typeof value === 'boolean') return value ? tr("Да") : tr("Нет");
   if (typeof value === 'number') return String(roundTo(value, 6));
   return value;
 }
@@ -1380,38 +1381,38 @@ export interface FormulaSuggestion {
 
 /** Статический справочник формул для автодополнения. */
 export const FORMULA_SUGGESTIONS: readonly FormulaSuggestion[] = [
-  { text: 'note.title', description: 'Заголовок записи', kind: 'note' },
-  { text: 'note.id', description: 'Идентификатор записи', kind: 'note' },
-  { text: 'note.status', description: 'Значение свойства «Статус» (пример)', kind: 'note' },
-  { text: 'note.date', description: 'Значение свойства-даты (пример)', kind: 'note' },
-  { text: 'note.<поле>', description: 'Любое свойство записи по имени', kind: 'note' },
-  { text: 'file.name', description: 'Имя файла заметки', kind: 'file' },
-  { text: 'file.path', description: 'Путь к файлу заметки', kind: 'file' },
-  { text: 'file.ext', description: 'Расширение файла', kind: 'file' },
-  { text: 'file.folder', description: 'Папка заметки', kind: 'file' },
-  { text: 'file.mtime', description: 'Время изменения файла', kind: 'file' },
+  { text: 'note.title', description: tr("Заголовок записи"), kind: 'note' },
+  { text: 'note.id', description: tr("Идентификатор записи"), kind: 'note' },
+  { text: 'note.status', description: tr("Значение свойства «Статус» (пример)"), kind: 'note' },
+  { text: 'note.date', description: tr("Значение свойства-даты (пример)"), kind: 'note' },
+  { text: tr("note.<поле>"), description: tr("Любое свойство записи по имени"), kind: 'note' },
+  { text: 'file.name', description: tr("Имя файла заметки"), kind: 'file' },
+  { text: 'file.path', description: tr("Путь к файлу заметки"), kind: 'file' },
+  { text: 'file.ext', description: tr("Расширение файла"), kind: 'file' },
+  { text: 'file.folder', description: tr("Папка заметки"), kind: 'file' },
+  { text: 'file.mtime', description: tr("Время изменения файла"), kind: 'file' },
   {
-    text: 'formula.<имя>',
-    description: 'Значение другой формулы (циклы безопасно дают null)',
+    text: tr("formula.<имя>"),
+    description: tr("Значение другой формулы (циклы безопасно дают null)"),
     kind: 'formula',
   },
-  { text: 'if(', description: 'if(условие, да, нет) — условный выбор', kind: 'function' },
-  { text: 'round(', description: 'round(число, знаков) — округление', kind: 'function' },
-  { text: 'sum(', description: 'sum(a, b, ...) — сумма чисел', kind: 'function' },
-  { text: 'min(', description: 'min(a, b, ...) — минимум', kind: 'function' },
-  { text: 'max(', description: 'max(a, b, ...) — максимум', kind: 'function' },
-  { text: 'number(', description: 'number(x) — приведение к числу', kind: 'function' },
-  { text: 'date(', description: 'date(x) — дата в формате YYYY-MM-DD', kind: 'function' },
-  { text: 'length(', description: 'length(x) — длина строки/списка', kind: 'function' },
-  { text: 'lower(', description: 'lower(x) — нижний регистр', kind: 'function' },
-  { text: 'upper(', description: 'upper(x) — верхний регистр', kind: 'function' },
-  { text: 'contains(', description: 'contains(a, b) — содержит ли a подстроку b', kind: 'function' },
-  { text: 'abs(', description: 'abs(x) — модуль числа', kind: 'function' },
-  { text: 'floor(', description: 'floor(x) — округление вниз', kind: 'function' },
-  { text: 'ceil(', description: 'ceil(x) — округление вверх', kind: 'function' },
-  { text: '?:', description: 'тернарный оператор: условие ? да : нет', kind: 'operator' },
-  { text: '&&', description: 'логическое И', kind: 'operator' },
-  { text: '||', description: 'логическое ИЛИ', kind: 'operator' },
+  { text: 'if(', description: tr("if(условие, да, нет) — условный выбор"), kind: 'function' },
+  { text: 'round(', description: tr("round(число, знаков) — округление"), kind: 'function' },
+  { text: 'sum(', description: tr("sum(a, b, ...) — сумма чисел"), kind: 'function' },
+  { text: 'min(', description: tr("min(a, b, ...) — минимум"), kind: 'function' },
+  { text: 'max(', description: tr("max(a, b, ...) — максимум"), kind: 'function' },
+  { text: 'number(', description: tr("number(x) — приведение к числу"), kind: 'function' },
+  { text: 'date(', description: tr("date(x) — дата в формате YYYY-MM-DD"), kind: 'function' },
+  { text: 'length(', description: tr("length(x) — длина строки/списка"), kind: 'function' },
+  { text: 'lower(', description: tr("lower(x) — нижний регистр"), kind: 'function' },
+  { text: 'upper(', description: tr("upper(x) — верхний регистр"), kind: 'function' },
+  { text: 'contains(', description: tr("contains(a, b) — содержит ли a подстроку b"), kind: 'function' },
+  { text: 'abs(', description: tr("abs(x) — модуль числа"), kind: 'function' },
+  { text: 'floor(', description: tr("floor(x) — округление вниз"), kind: 'function' },
+  { text: 'ceil(', description: tr("ceil(x) — округление вверх"), kind: 'function' },
+  { text: '?:', description: tr("тернарный оператор: условие ? да : нет"), kind: 'operator' },
+  { text: '&&', description: tr("логическое И"), kind: 'operator' },
+  { text: '||', description: tr("логическое ИЛИ"), kind: 'operator' },
 ];
 
 /** Автодополнение по префиксу: возвращает подсказки, начинающиеся с prefix. */
@@ -1714,8 +1715,8 @@ export interface CsvImportResult {
   header: string[];
 }
 
-const CHECKBOX_TRUE = new Set(['true', '1', 'да', 'yes', '☑']);
-const CHECKBOX_FALSE = new Set(['false', '0', 'нет', 'no', '☐']);
+const CHECKBOX_TRUE = new Set(['true', '1', "да" /* i18n-keep */, 'yes', '☑']);
+const CHECKBOX_FALSE = new Set(['false', '0', "нет" /* i18n-keep */, 'no', '☐']);
 const CHECKBOX_ALL = new Set([...CHECKBOX_TRUE, ...CHECKBOX_FALSE]);
 
 function looksLikeNumber(v: string): boolean {
@@ -1756,7 +1757,7 @@ export function csvImportToTable(csv: string, opts: CsvImportOptions = {}): CsvI
   const headerRaw = hasHeader ? rows[0] : [];
   const header: string[] = Array.from({ length: width }, (_, i) => {
     const name = (headerRaw[i] ?? '').trim();
-    return name || `Колонка ${i + 1}`;
+    return name || tr("Колонка {0}", i + 1);
   });
   // Делаем имена колонок уникальными.
   const used = new Map<string, number>();

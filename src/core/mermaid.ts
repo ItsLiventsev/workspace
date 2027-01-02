@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Минимальный парсер и SVG-рендерер диаграмм в духе Mermaid (flowchart).
  *
@@ -571,7 +572,7 @@ export function renderMermaidSvg(src: string): string {
 
   const out: string[] = [];
   out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" class="mermaid__svg" viewBox="0 0 ${fmt(totalW)} ${fmt(totalH)}" role="img" aria-label="Диаграмма">`,
+    tr("<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"mermaid__svg\" viewBox=\"0 0 {0} {1}\" role=\"img\" aria-label=\"Диаграмма\">", fmt(totalW), fmt(totalH)),
   );
   out.push(
     '<defs><marker id="mermaid-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" class="mermaid__arrowhead"/></marker></defs>',

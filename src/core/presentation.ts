@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-05: презентация из страницы.
  *
@@ -147,7 +148,7 @@ export function splitSlides(page: Page, opts: PresentationOptions = {}): Slide[]
   const byHeading = splitBy === 'heading' || splitBy === 'both';
   const byDivider = splitBy === 'divider' || splitBy === 'both';
 
-  const pageTitle = (page.title ?? '').trim() || 'Без названия';
+  const pageTitle = (page.title ?? '').trim() || tr("Без названия");
   const slides: Slide[] = [];
 
   if (includeTitle) {
@@ -166,7 +167,7 @@ export function splitSlides(page: Page, opts: PresentationOptions = {}): Slide[]
       return;
     }
     const index = slides.length;
-    const title = current.title || (slides.length === 0 ? pageTitle : `Слайд ${index + 1}`);
+    const title = current.title || (slides.length === 0 ? pageTitle : tr("Слайд {0}", index + 1));
     slides.push(makeSlide(index, title, current.blocks));
     current = null;
   };
@@ -253,7 +254,7 @@ export function deckStats(deckOrSlides: Deck | Slide[]): PresentationStats {
 export function buildDeck(page: Page, opts: PresentationOptions = {}): Deck {
   const slides = splitSlides(page, opts);
   return {
-    title: (page.title ?? '').trim() || 'Без названия',
+    title: (page.title ?? '').trim() || tr("Без названия"),
     slides,
     stats: deckStats(slides),
   };
@@ -318,10 +319,10 @@ function slideBlockHtml(block: Block): string {
       if (/^(data:image\/|https?:\/\/)/i.test(src)) {
         return `<figure class="slide-figure"><img src="${escapeHtml(src)}" alt="${escapeHtml(block.caption ?? '')}"></figure>`;
       }
-      return `<p class="slide-media">[изображение: ${escapeHtml(block.caption || src || '')}]</p>`;
+      return tr("<p class=\"slide-media\">[изображение: {0}]</p>", escapeHtml(block.caption || src || ''));
     }
     case 'canvas':
-      return `<p class="slide-media">[рисунок: ${escapeHtml(block.sketchFile || block.id)}]</p>`;
+      return tr("<p class=\"slide-media\">[рисунок: {0}]</p>", escapeHtml(block.sketchFile || block.id));
     case 'table':
     case 'db':
     case 'mermaid':
@@ -377,7 +378,7 @@ export function slideToHtml(slide: Slide, opts: SlideHtmlOptions = {}): string {
   }
   if (opts.includeNotes && slide.notes.trim()) {
     parts.push(
-      `<aside class="slide-notes"><strong>Заметки:</strong> ${escapeHtml(slide.notes)}</aside>`,
+      tr("<aside class=\"slide-notes\"><strong>Заметки:</strong> {0}</aside>", escapeHtml(slide.notes)),
     );
   }
   return `<section class="${classes}" data-slide="${slide.index + 1}">${parts.join('\n')}</section>`;
@@ -463,10 +464,10 @@ export function deckToHtml(deck: Deck, opts: DeckHtmlOptions = {}): string {
   const slides = deck.slides ?? [];
   const slidesHtml = slides.map((s) => slideToHtml(s, opts)).join('\n');
   const navHtml = navigation
-    ? `<nav class="deck-nav" aria-label="Навигация по слайдам">` +
-      `<button type="button" id="deck-prev" disabled>← Назад</button>` +
+    ? tr("<nav class=\"deck-nav\" aria-label=\"Навигация по слайдам\">") +
+      tr("<button type=\"button\" id=\"deck-prev\" disabled>← Назад</button>") +
       `<span id="deck-counter">1 / ${slides.length}</span>` +
-      `<button type="button" id="deck-next"${slides.length <= 1 ? ' disabled' : ''}>Вперёд →</button>` +
+      tr("<button type=\"button\" id=\"deck-next\"{0}>Вперёд →</button>", slides.length <= 1 ? ' disabled' : '') +
       `</nav>`
     : '';
   const script = navigation && slides.length > 0 ? `<script>${DECK_JS}</script>` : '';

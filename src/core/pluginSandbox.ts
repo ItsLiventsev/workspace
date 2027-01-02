@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Песочница плагинов (P1-19) для itsnotes: тестируемое ядро без реального
  * iframe/DOM, без eval/new Function и без сетевых вызовов.
@@ -81,15 +82,15 @@ export type SandboxErrorCode =
   | 'handler_error';
 
 const ERROR_MESSAGES: Readonly<Record<SandboxErrorCode, string>> = Object.freeze({
-  invalid_request: 'Некорректное сообщение песочницы.',
-  permission_denied: 'Недостаточно прав для вызова метода.',
-  method_not_found: 'Метод не зарегистрирован в песочнице.',
-  duplicate_request: 'Запрос с таким id уже выполняется.',
-  timeout: 'Превышено время ожидания вызова метода.',
-  cancelled: 'Вызов метода отменён.',
-  disabled: 'Плагин выключен.',
-  revoked: 'Плагин отозван.',
-  handler_error: 'Ошибка выполнения метода.',
+  invalid_request: tr("Некорректное сообщение песочницы."),
+  permission_denied: tr("Недостаточно прав для вызова метода."),
+  method_not_found: tr("Метод не зарегистрирован в песочнице."),
+  duplicate_request: tr("Запрос с таким id уже выполняется."),
+  timeout: tr("Превышено время ожидания вызова метода."),
+  cancelled: tr("Вызов метода отменён."),
+  disabled: tr("Плагин выключен."),
+  revoked: tr("Плагин отозван."),
+  handler_error: tr("Ошибка выполнения метода."),
 });
 
 /** Нормализованный манифест песочницы. */
@@ -324,27 +325,27 @@ export function normalizeSandboxManifest(raw: unknown): NormalizeSandboxManifest
 
   if (typeof value === 'string') {
     const text = value.replace(/^\uFEFF/, '').trim();
-    if (!text) return { errors: ['Манифест плагина пуст.'] };
+    if (!text) return { errors: [tr("Манифест плагина пуст.")] };
     try {
       value = JSON.parse(text);
     } catch (e) {
       return {
         errors: [
-          `Манифест плагина: некорректный JSON — ${e instanceof Error ? e.message : String(e)}`,
+          tr("Манифест плагина: некорректный JSON — {0}", e instanceof Error ? e.message : String(e)),
         ],
       };
     }
   }
 
   const o = asRecord(value);
-  if (!o) return { errors: ['Манифест плагина должен быть объектом.'] };
+  if (!o) return { errors: [tr("Манифест плагина должен быть объектом.")] };
 
   const id = typeof o.id === 'string' ? o.id.trim() : '';
   if (!id) {
-    errors.push('Идентификатор плагина (id) не может быть пустым.');
+    errors.push(tr("Идентификатор плагина (id) не может быть пустым."));
   } else if (!PLUGIN_ID_RE.test(id)) {
     errors.push(
-      `Некорректный id плагина «${id}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.`,
+      tr("Некорректный id плагина «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.", id),
     );
   }
 
@@ -354,11 +355,11 @@ export function normalizeSandboxManifest(raw: unknown): NormalizeSandboxManifest
   let version = DEFAULT_VERSION;
   if (o.version !== undefined && o.version !== null) {
     if (typeof o.version !== 'string' || !o.version.trim()) {
-      errors.push('Поле version манифеста должно быть непустой строкой.');
+      errors.push(tr("Поле version манифеста должно быть непустой строкой."));
     } else {
       const candidate = o.version.trim();
       if (!VERSION_RE.test(candidate)) {
-        errors.push(`Некорректная версия плагина «${candidate}»: ожидается формат вида 1.0.0.`);
+        errors.push(tr("Некорректная версия плагина «{0}»: ожидается формат вида 1.0.0.", candidate));
       } else {
         version = candidate;
       }
@@ -368,7 +369,7 @@ export function normalizeSandboxManifest(raw: unknown): NormalizeSandboxManifest
   let permissions: SandboxPermission[] = [];
   if (o.permissions !== undefined) {
     if (!Array.isArray(o.permissions)) {
-      errors.push('Поле permissions манифеста должно быть массивом.');
+      errors.push(tr("Поле permissions манифеста должно быть массивом."));
     } else {
       permissions = normalizeSandboxPermissions(o.permissions);
     }
@@ -430,37 +431,37 @@ export function validateSandboxMessage(raw: unknown): SandboxValidationResult {
 
   if (typeof value === 'string') {
     const text = value.trim();
-    if (!text) return { ok: false, error: 'Сообщение песочницы пусто.' };
+    if (!text) return { ok: false, error: tr("Сообщение песочницы пусто.") };
     try {
       value = JSON.parse(text);
     } catch {
-      return { ok: false, error: 'Сообщение песочницы: некорректный JSON.' };
+      return { ok: false, error: tr("Сообщение песочницы: некорректный JSON.") };
     }
   }
 
   const o = asRecord(value);
-  if (!o) return { ok: false, error: 'Сообщение песочницы должно быть объектом.' };
+  if (!o) return { ok: false, error: tr("Сообщение песочницы должно быть объектом.") };
 
   if (o.type !== 'invoke') {
-    return { ok: false, error: 'Неизвестный тип сообщения песочницы.' };
+    return { ok: false, error: tr("Неизвестный тип сообщения песочницы.") };
   }
 
   const id = typeof o.id === 'string' ? o.id : '';
   if (!id || !REQUEST_ID_RE.test(id)) {
-    return { ok: false, error: 'Некорректный идентификатор корреляции (id).' };
+    return { ok: false, error: tr("Некорректный идентификатор корреляции (id).") };
   }
 
   const method = typeof o.method === 'string' ? o.method : '';
   if (!method) {
-    return { ok: false, error: 'Не указан метод вызова.' };
+    return { ok: false, error: tr("Не указан метод вызова.") };
   }
   if (!isSafeMethodName(method)) {
-    return { ok: false, error: 'Недопустимое имя метода.' };
+    return { ok: false, error: tr("Недопустимое имя метода.") };
   }
 
   const args = o.args;
   if (containsForbiddenKey(args)) {
-    return { ok: false, error: 'Аргументы содержат недопустимые ключи.' };
+    return { ok: false, error: tr("Аргументы содержат недопустимые ключи.") };
   }
 
   const request: SandboxRequest = { type: 'invoke', id, method };
@@ -517,11 +518,11 @@ interface RegisteredMethod {
  */
 export function createSandboxController(options: SandboxControllerOptions): SandboxController {
   if (!options || typeof options !== 'object') {
-    throw new Error('Не переданы параметры песочницы плагина.');
+    throw new Error(tr("Не переданы параметры песочницы плагина."));
   }
   const pluginId = typeof options.pluginId === 'string' ? options.pluginId.trim() : '';
   if (!pluginId || !PLUGIN_ID_RE.test(pluginId)) {
-    throw new Error(`Некорректный id плагина песочницы «${pluginId}».`);
+    throw new Error(tr("Некорректный id плагина песочницы «{0}».", pluginId));
   }
 
   const granted: ReadonlySet<SandboxPermission> = new Set<SandboxPermission>(
@@ -636,7 +637,7 @@ export function createSandboxController(options: SandboxControllerOptions): Sand
           request,
           'method_not_found',
           0,
-          `Метод «${request.method}» не зарегистрирован в песочнице.`,
+          tr("Метод «{0}» не зарегистрирован в песочнице.", request.method),
         ),
       );
     }
@@ -646,7 +647,7 @@ export function createSandboxController(options: SandboxControllerOptions): Sand
           request,
           'permission_denied',
           0,
-          `Требуется право «${registered.permission}».`,
+          tr("Требуется право «{0}».", registered.permission),
         ),
       );
     }
@@ -810,7 +811,7 @@ export function createSandboxController(options: SandboxControllerOptions): Sand
  */
 export function createSandboxHost(options: SandboxHostOptions): SandboxHost {
   if (!options || typeof options !== 'object') {
-    throw new Error('Не переданы параметры host плагина.');
+    throw new Error(tr("Не переданы параметры host плагина."));
   }
   const parsed = normalizeSandboxManifest({
     id: options.pluginId,
@@ -819,7 +820,7 @@ export function createSandboxHost(options: SandboxHostOptions): SandboxHost {
     permissions: options.permissions ?? [],
   });
   if (!parsed.manifest) {
-    throw new Error(`Некорректный манифест плагина песочницы: ${parsed.errors.join(' ')}`);
+    throw new Error(tr("Некорректный манифест плагина песочницы: {0}", parsed.errors.join(' ')));
   }
   const manifest = Object.freeze(parsed.manifest) as SandboxManifest;
 
@@ -897,15 +898,15 @@ export function createSandboxRegistry(): SandboxRegistry {
         ? (input as SandboxHostOptions).pluginId
         : '';
     if (incomingId && hosts.has(incomingId)) {
-      throw new Error(`Плагин с id «${incomingId}» уже зарегистрирован в песочнице.`);
+      throw new Error(tr("Плагин с id «{0}» уже зарегистрирован в песочнице.", incomingId));
     }
 
     const host = isSandboxHost(input) ? input : createSandboxHost(input);
     if (hosts.has(host.pluginId)) {
-      throw new Error(`Плагин с id «${host.pluginId}» уже зарегистрирован в песочнице.`);
+      throw new Error(tr("Плагин с id «{0}» уже зарегистрирован в песочнице.", host.pluginId));
     }
     if (host.revoked) {
-      throw new Error(`Нельзя зарегистрировать отозванный плагин «${host.pluginId}».`);
+      throw new Error(tr("Нельзя зарегистрировать отозванный плагин «{0}».", host.pluginId));
     }
     hosts.set(host.pluginId, host);
     return host;

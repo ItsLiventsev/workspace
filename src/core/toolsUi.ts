@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * UI-хелперы диалога «Инструменты»: чистые функции и небольшие адаптеры
  * над готовыми core-модулями (корзина, быстрый захват, импорт/экспорт,
@@ -228,13 +229,13 @@ export function capturePageFromText(
 /** Короткая строка-подсказка о разобранных токенах быстрого захвата. */
 export function describeCapture(capture: QuickCaptureResult | null | undefined): string {
   if (!capture) return '';
-  if (!capture.valid) return capture.error ?? 'Некорректный ввод';
+  if (!capture.valid) return capture.error ?? tr("Некорректный ввод");
   const parts: string[] = [];
-  if (capture.tags.length) parts.push(`теги: ${capture.tags.map((t) => `#${t}`).join(', ')}`);
-  if (capture.due) parts.push(`срок: ${formatReminderTime(capture.due)}`);
-  if (capture.priority) parts.push(`приоритет: ${capture.priority}`);
-  if (capture.section) parts.push(`раздел: ${capture.section}`);
-  if (capture.bodyBlocks.length) parts.push(`блоков тела: ${capture.bodyBlocks.length}`);
+  if (capture.tags.length) parts.push(tr("теги: {0}", capture.tags.map((t) => `#${t}`).join(', ')));
+  if (capture.due) parts.push(tr("срок: {0}", formatReminderTime(capture.due)));
+  if (capture.priority) parts.push(tr("приоритет: {0}", capture.priority));
+  if (capture.section) parts.push(tr("раздел: {0}", capture.section));
+  if (capture.bodyBlocks.length) parts.push(tr("блоков тела: {0}", capture.bodyBlocks.length));
   return parts.join(' · ');
 }
 
@@ -255,7 +256,7 @@ export function safeImportPath(title: string): string {
     .replace(/[\\/:*?"<>|]/g, '_')
     .replace(/^\.+/, '')
     .trim();
-  return `${clean || 'Импорт'}.md`;
+  return `${clean || tr("Импорт")}.md`;
 }
 
 /**
@@ -269,7 +270,7 @@ export function importTextToPage(
   now: Date = new Date(),
 ): ImportTextResult {
   if (typeof text !== 'string' || !text.trim()) {
-    return { page: null, error: 'Введите текст заметки для импорта' };
+    return { page: null, error: tr("Введите текст заметки для импорта") };
   }
   const res = importMarkdownFolder(
     [{ path: safeImportPath(title), content: text }],
@@ -279,7 +280,7 @@ export function importTextToPage(
   if (!first) {
     return {
       page: null,
-      error: res.warnings[0]?.message ?? 'Не удалось разобрать текст',
+      error: res.warnings[0]?.message ?? tr("Не удалось разобрать текст"),
       stats: res.stats,
     };
   }
@@ -288,7 +289,7 @@ export function importTextToPage(
   const page: Page = {
     ...first,
     id: newId('p'),
-    title: cleanTitle || first.title || 'Импорт',
+    title: cleanTitle || first.title || tr("Импорт"),
     fileName: undefined,
     created: nowIso,
     edited: nowIso,
@@ -321,7 +322,7 @@ export function exportVaultBundle(pages: Page[], now: Date = new Date()): VaultE
   for (const f of archive) markdownZip[f.path] = f.content;
   return {
     json: exportVaultJson(list, { exportedAt: now.toISOString() }),
-    html: exportHtmlDocument(list, { title: 'Заметки itsnotes' }),
+    html: exportHtmlDocument(list, { title: tr("Заметки itsnotes") }),
     markdownZip,
   };
 }
@@ -329,7 +330,7 @@ export function exportVaultBundle(pages: Page[], now: Date = new Date()): VaultE
 /** Автономный HTML-документ для одной страницы. */
 export function exportCurrentPageHtml(page: Page): string {
   return exportHtmlDocument([page], {
-    title: (page.title ?? '').trim() || 'Без названия',
+    title: (page.title ?? '').trim() || tr("Без названия"),
   });
 }
 
@@ -353,19 +354,19 @@ export function createReminderFromInput(
   now: Date | string | number = new Date(),
 ): { reminder: Reminder | null; error?: string } {
   const text = (input?.text ?? '').trim();
-  if (!text) return { reminder: null, error: 'Введите текст напоминания' };
+  if (!text) return { reminder: null, error: tr("Введите текст напоминания") };
   const dueRaw = (input?.due ?? '').trim();
   if (!dueRaw) {
     return {
       reminder: null,
-      error: 'Укажите срок: например «завтра 10:00» или «2027-02-01»',
+      error: tr("Укажите срок: например «завтра 10:00» или «2027-02-01»"),
     };
   }
   const due = parseDateTime(dueRaw, now);
   if (!due) {
     return {
       reminder: null,
-      error: 'Не удалось разобрать срок. Примеры: завтра 10:00, 2027-02-01, через 3 дня',
+      error: tr("Не удалось разобрать срок. Примеры: завтра 10:00, 2027-02-01, через 3 дня"),
     };
   }
   const reminder: Reminder = {
@@ -455,12 +456,12 @@ export async function decryptEnvelopeText(
 export function pageFromDecryptedText(
   text: string,
   now: Date = new Date(),
-  fallbackTitle = 'Расшифрованная заметка',
+  fallbackTitle = tr("Расшифрованная заметка"),
 ): Page {
   const parsed = parsePage(text, newId('p'));
   const nowIso = now.toISOString();
   const title =
-    parsed.title && parsed.title !== 'Без названия'
+    parsed.title && parsed.title !== tr("Без названия")
       ? parsed.title
       : (text ?? '').trim().split(/\r?\n/)[0]?.replace(/^#+\s*/, '').trim() || fallbackTitle;
   return {

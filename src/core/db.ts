@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 
 /** Тип свойства (колонки) базы данных. */
@@ -70,12 +71,12 @@ export type DbGroup = { id: string; label: string; rows: DbRow[] };
 
 /** Названия представлений для интерфейса. */
 export const DB_VIEW_LABELS: Record<DbViewType, string> = {
-  table: 'Таблица',
-  board: 'Доска',
-  list: 'Список',
-  gallery: 'Галерея',
-  calendar: 'Календарь',
-  chart: 'Диаграмма',
+  table: tr("Таблица"),
+  board: tr("Доска"),
+  list: tr("Список"),
+  gallery: tr("Галерея"),
+  calendar: tr("Календарь"),
+  chart: tr("Диаграмма"),
 };
 
 const PROP_TYPES: readonly DbPropType[] = [
@@ -105,23 +106,23 @@ const EMPTY_GROUP_ID = '__empty';
 /** Создаёт базу данных с набором свойств и шестью представлениями. */
 export function createDatabase(name?: string): Database {
   const properties: DbProperty[] = [
-    { id: 'title', name: 'Название', type: 'text' },
+    { id: 'title', name: tr("Название"), type: 'text' },
     {
       id: 'status',
-      name: 'Статус',
+      name: tr("Статус"),
       type: 'select',
-      options: ['Не начато', 'В работе', 'Готово'],
+      options: [tr("Не начато"), tr("В работе"), tr("Готово")],
     },
-    { id: 'date', name: 'Дата', type: 'date' },
-    { id: 'done', name: 'Готово', type: 'checkbox' },
+    { id: 'date', name: tr("Дата"), type: 'date' },
+    { id: 'done', name: tr("Готово"), type: 'checkbox' },
   ];
 
   const rows: DbRow[] = [
     {
       id: newId('r'),
       cells: {
-        title: 'Подготовить план',
-        status: 'В работе',
+        title: tr("Подготовить план"),
+        status: tr("В работе"),
         date: '2027-01-12',
         done: false,
       },
@@ -129,8 +130,8 @@ export function createDatabase(name?: string): Database {
     {
       id: newId('r'),
       cells: {
-        title: 'Собрать материалы',
-        status: 'Готово',
+        title: tr("Собрать материалы"),
+        status: tr("Готово"),
         date: '2027-01-05',
         done: true,
       },
@@ -173,7 +174,7 @@ export function createDatabase(name?: string): Database {
 
   return {
     id: newId('d'),
-    name: name && name.trim() ? name.trim() : 'Новая база',
+    name: name && name.trim() ? name.trim() : tr("Новая база"),
     properties,
     rows,
     views: [table, board, list, gallery, calendar, chart],
@@ -194,7 +195,7 @@ export function titlePropOf(db: Database, view?: DbView): DbProperty {
   }
   return (
     db.properties.find((p) => p.type === 'text') ??
-    db.properties[0] ?? { id: 'title', name: 'Название', type: 'text' }
+    db.properties[0] ?? { id: 'title', name: tr("Название"), type: 'text' }
   );
 }
 
@@ -328,8 +329,8 @@ export function groupRows(db: Database, propId: string): DbGroup[] {
       (row.cells[prop.id] ? yes : no).push(copyRow(row));
     }
     return [
-      { id: 'true', label: '☑ Да', rows: yes },
-      { id: 'false', label: '☐ Нет', rows: no },
+      { id: 'true', label: tr("☑ Да"), rows: yes },
+      { id: 'false', label: tr("☐ Нет"), rows: no },
     ];
   }
 
@@ -468,7 +469,7 @@ export function updateCell(
 export function addProperty(db: Database, name: string, type: DbPropType): Database {
   const prop: DbProperty = {
     id: newId('p'),
-    name: (name ?? '').trim() || 'Свойство',
+    name: (name ?? '').trim() || tr("Свойство"),
     type,
   };
   if (type === 'select' || type === 'multi') prop.options = [];

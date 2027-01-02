@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Плагины 2.0 для itsnotes (v0.10): манифест с правами, изолированный host
  * с API и функцией отписки, загрузка плагина из файлов vault и хелперы для
@@ -61,44 +62,44 @@ export function parseManifest(jsonOrObj: unknown): ParseManifestResult {
 
   if (typeof raw === 'string') {
     const text = raw.replace(/^\uFEFF/, '').trim();
-    if (!text) return { errors: ['Манифест плагина пуст.'] };
+    if (!text) return { errors: [tr("Манифест плагина пуст.")] };
     try {
       raw = JSON.parse(text);
     } catch (e) {
       return {
-        errors: [`Манифест плагина: некорректный JSON — ${e instanceof Error ? e.message : String(e)}`],
+        errors: [tr("Манифест плагина: некорректный JSON — {0}", e instanceof Error ? e.message : String(e))],
       };
     }
   }
 
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { errors: ['Манифест плагина должен быть объектом.'] };
+    return { errors: [tr("Манифест плагина должен быть объектом.")] };
   }
   const o = raw as Record<string, unknown>;
 
   const id = typeof o.id === 'string' ? o.id.trim() : '';
   if (!id) {
-    errors.push('Идентификатор плагина (id) не может быть пустым.');
+    errors.push(tr("Идентификатор плагина (id) не может быть пустым."));
   } else if (!PLUGIN_ID_RE.test(id)) {
     errors.push(
-      `Некорректный id плагина «${id}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.`,
+      tr("Некорректный id плагина «{0}»: допустимы строчные латинские буквы, цифры, дефис, подчёркивание и точка; первый символ — буква или цифра.", id),
     );
   }
 
   const name = typeof o.name === 'string' ? o.name.trim() : '';
-  if (!name) errors.push(`У плагина «${id || '?'}» не заполнено название (name).`);
+  if (!name) errors.push(tr("У плагина «{0}» не заполнено название (name).", id || '?'));
 
   const version = typeof o.version === 'string' ? o.version.trim() : '';
   if (!version) {
-    errors.push(`У плагина «${id || '?'}» не заполнена версия (version).`);
+    errors.push(tr("У плагина «{0}» не заполнена версия (version).", id || '?'));
   } else if (!VERSION_RE.test(version)) {
-    errors.push(`Некорректная версия плагина «${version}»: ожидается формат вида 1.0.0.`);
+    errors.push(tr("Некорректная версия плагина «{0}»: ожидается формат вида 1.0.0.", version));
   }
 
   let main = 'main.js';
   if (o.main !== undefined && o.main !== null) {
     if (typeof o.main !== 'string' || !o.main.trim()) {
-      errors.push('Поле main манифеста должно быть непустой строкой.');
+      errors.push(tr("Поле main манифеста должно быть непустой строкой."));
     } else {
       const candidate = o.main.trim().replace(/\\/g, '/');
       const unsafe =
@@ -106,7 +107,7 @@ export function parseManifest(jsonOrObj: unknown): ParseManifestResult {
         candidate.includes('..') ||
         candidate.split('/').some((part) => part === '');
       if (unsafe) {
-        errors.push(`Некорректный путь main «${o.main}»: ожидается относительный путь внутри папки плагина.`);
+        errors.push(tr("Некорректный путь main «{0}»: ожидается относительный путь внутри папки плагина.", o.main));
       } else {
         main = candidate;
       }
@@ -121,7 +122,7 @@ export function parseManifest(jsonOrObj: unknown): ParseManifestResult {
   const permissions: PluginPermission[] = [];
   if (o.permissions !== undefined) {
     if (!Array.isArray(o.permissions)) {
-      errors.push('Поле permissions манифеста должно быть массивом.');
+      errors.push(tr("Поле permissions манифеста должно быть массивом."));
     } else {
       const seen = new Set<string>();
       for (const p of o.permissions) {
@@ -299,7 +300,7 @@ interface Listener {
 export function createPluginHost(manifestInput: Plugin2Manifest, options?: PluginHostOptions): PluginHost {
   const parsed = parseManifest(manifestInput);
   if (!parsed.manifest) {
-    throw new Error(`Некорректный манифест плагина: ${parsed.errors.join(' ')}`);
+    throw new Error(tr("Некорректный манифест плагина: {0}", parsed.errors.join(' ')));
   }
   const manifest = parsed.manifest;
   const perms = new Set<PluginPermission>(manifest.permissions);
@@ -447,7 +448,7 @@ function normalizeDir(dir: string): string {
  * исполнения возвращаются как { error }.
  */
 export function loadPluginFromFiles(files: Record<string, string>, dir?: string): LoadPluginResult {
-  if (!files || typeof files !== 'object') return { error: 'Не переданы файлы плагина.' };
+  if (!files || typeof files !== 'object') return { error: tr("Не переданы файлы плагина.") };
   const normalized = new Map<string, string>();
   for (const [key, value] of Object.entries(files)) {
     if (typeof value !== 'string') continue;
@@ -460,11 +461,11 @@ export function loadPluginFromFiles(files: Record<string, string>, dir?: string)
     base = normalizeDir(dir);
     manifestKey = `${base}manifest.json`;
     if (!normalized.has(manifestKey)) {
-      return { error: `В папке «${base.replace(/\/$/, '')}» не найден manifest.json.` };
+      return { error: tr("В папке «{0}» не найден manifest.json.", base.replace(/\/$/, '')) };
     }
   } else {
     const candidates = [...normalized.keys()].filter((k) => k === 'manifest.json' || k.endsWith('/manifest.json'));
-    if (candidates.length === 0) return { error: 'Не найден manifest.json плагина.' };
+    if (candidates.length === 0) return { error: tr("Не найден manifest.json плагина.") };
     candidates.sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
     manifestKey = candidates[0];
     base = manifestKey === 'manifest.json' ? '' : manifestKey.slice(0, manifestKey.length - 'manifest.json'.length);
@@ -472,14 +473,14 @@ export function loadPluginFromFiles(files: Record<string, string>, dir?: string)
 
   const parsed = parseManifest(normalized.get(manifestKey) ?? '');
   if (!parsed.manifest) {
-    return { error: `Некорректный манифест плагина: ${parsed.errors.join(' ')}` };
+    return { error: tr("Некорректный манифест плагина: {0}", parsed.errors.join(' ')) };
   }
   const manifest = parsed.manifest;
   const mainRel = (manifest.main ?? 'main.js').trim() || 'main.js';
   const mainKey = `${base}${mainRel}`;
   const code = normalized.get(mainKey);
   if (typeof code !== 'string') {
-    return { error: `В папке плагина «${manifest.id}» не найден файл «${mainRel}».` };
+    return { error: tr("В папке плагина «{0}» не найден файл «{1}».", manifest.id, mainRel) };
   }
 
   const host = createPluginHost(manifest);
@@ -493,7 +494,7 @@ export function loadPluginFromFiles(files: Record<string, string>, dir?: string)
   } catch (e) {
     host.dispose();
     return {
-      error: `Ошибка выполнения плагина «${manifest.id}»: ${e instanceof Error ? e.message : String(e)}`,
+      error: tr("Ошибка выполнения плагина «{0}»: {1}", manifest.id, e instanceof Error ? e.message : String(e)),
     };
   }
   return { manifest, host, exports: exportsObj };

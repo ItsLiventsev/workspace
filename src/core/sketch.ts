@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 import {
   addConnector,
@@ -139,15 +140,15 @@ export const NOTE_DEFAULT_H = 140;
 export const CONNECTOR_COLOR = '#3b6cf6';
 export const CONNECTOR_WIDTH = 2;
 export const CONNECTOR_STYLES: readonly { id: ConnectorStyle; label: string }[] = [
-  { id: 'straight', label: 'Прямая' },
-  { id: 'curve', label: 'Кривая' },
-  { id: 'elbow', label: 'Ломаная' },
+  { id: 'straight', label: tr("Прямая") },
+  { id: 'curve', label: tr("Кривая") },
+  { id: 'elbow', label: tr("Ломаная") },
 ];
 
 /** Имя слоя с запасным вариантом «Слой N». */
 export function layerName(layer: SketchLayer, index: number): string {
   const n = (layer.name ?? '').trim();
-  return n || `Слой ${index + 1}`;
+  return n || tr("Слой {0}", index + 1);
 }
 
 /** Прозрачность слоя (0..1), по умолчанию 1. */
@@ -188,7 +189,7 @@ export function createSketch(width = 1200, height = 800): Sketch {
     connectors: [],
     layers: Array.from({ length: SKETCH_LAYERS }, (_, i) => ({
       id: newId('l'),
-      name: `Слой ${i + 1}`,
+      name: tr("Слой {0}", i + 1),
       visible: true,
       opacity: 1,
       locked: false,
@@ -1282,7 +1283,7 @@ function drawItem(ctx: CanvasRenderingContext2D, it: SketchItem): void {
     const fontSize = 15;
     const pad = 14;
     const hasText = it.text.trim().length > 0;
-    const lines = noteTextLines(hasText ? it.text : 'Заметка…', w - pad * 2, fontSize);
+    const lines = noteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
     const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
     ctx.fillStyle = hasText ? '#1f2328' : 'rgba(22, 22, 22, 0.42)';
     ctx.font = `${fontSize}px "Golos Text", sans-serif`;
@@ -1608,7 +1609,7 @@ export function itemToSVG(it: SketchItem): string {
     const pad = 14;
     const fontSize = 15;
     const hasText = it.text.trim().length > 0;
-    const lines = noteTextLines(hasText ? it.text : 'Заметка…', w - pad * 2, fontSize);
+    const lines = noteTextLines(hasText ? it.text : tr("Заметка…"), w - pad * 2, fontSize);
     const maxLines = Math.max(1, Math.floor((h - pad * 2) / (fontSize * 1.4)));
     const shown = lines.slice(0, maxLines);
     const tspans = shown

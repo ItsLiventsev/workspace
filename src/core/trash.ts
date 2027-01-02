@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 import { parsePage } from './md';
 
@@ -41,14 +42,14 @@ type DateInput = Date | string | number;
 /** Приводит дату к ISO 8601; бросает ошибку на некорректное значение. */
 export function toIsoDate(now: DateInput = new Date()): string {
   const d = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(d.getTime())) throw new Error('Некорректная дата');
+  if (Number.isNaN(d.getTime())) throw new Error(tr("Некорректная дата"));
   return d.toISOString();
 }
 
 function toMillis(now: DateInput): number {
   const d = now instanceof Date ? now : new Date(now);
   const t = d.getTime();
-  if (!Number.isFinite(t)) throw new Error('Некорректная дата');
+  if (!Number.isFinite(t)) throw new Error(tr("Некорректная дата"));
   return t;
 }
 
@@ -58,7 +59,7 @@ function toMillis(now: DateInput): number {
  * не теряет ни id, ни fileName, ни комментарии/свойства.
  */
 export function softDelete(page: Page, now: DateInput = new Date()): TrashEntry {
-  if (!page || typeof page !== 'object') throw new Error('Нужна страница для удаления');
+  if (!page || typeof page !== 'object') throw new Error(tr("Нужна страница для удаления"));
   const deletedAt = toIsoDate(now);
   const pageKey = (page.fileName ?? '').trim() || page.id;
   const baseId = page.id || pageKey;
@@ -78,7 +79,7 @@ export function softDelete(page: Page, now: DateInput = new Date()): TrashEntry 
  */
 export function restore(entry: TrashEntry): Page {
   if (!entry || typeof entry.payload !== 'string' || !entry.payload) {
-    throw new Error('Повреждённая запись корзины');
+    throw new Error(tr("Повреждённая запись корзины"));
   }
   let page: Page | null = null;
   try {
@@ -101,7 +102,7 @@ export function restore(entry: TrashEntry): Page {
     // Похоже на JSON, но это не конверт со страницей, — считаем запись повреждённой.
     const trimmed = entry.payload.trim();
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      throw new Error('Повреждённая запись корзины');
+      throw new Error(tr("Повреждённая запись корзины"));
     }
     // Резерв: старый/ручной markdown-пейлоад.
     try {
@@ -111,7 +112,7 @@ export function restore(entry: TrashEntry): Page {
         ...(entry.pageKey && /\.md$/i.test(entry.pageKey) ? { fileName: entry.pageKey } : {}),
       };
     } catch {
-      throw new Error('Повреждённая запись корзины');
+      throw new Error(tr("Повреждённая запись корзины"));
     }
   }
   return JSON.parse(JSON.stringify(page)) as Page;
@@ -170,7 +171,7 @@ export function purgeOlderThan(
 ): TrashEntry[] {
   const nowMs = toMillis(now);
   const age = Number(maxAgeMs);
-  if (!Number.isFinite(age) || age < 0) throw new Error('Некорректный срок хранения');
+  if (!Number.isFinite(age) || age < 0) throw new Error(tr("Некорректный срок хранения"));
   const cutoff = nowMs - age;
   return (entries ?? [])
     .filter((e): e is TrashEntry => !!e && typeof e === 'object')
@@ -296,12 +297,12 @@ export function buildBackupManifest(
 ): BackupManifest {
   const nowMs = toMillis(now);
   const keepRaw = opts.keep === undefined ? DEFAULT_BACKUP_KEEP : Number(opts.keep);
-  if (!Number.isFinite(keepRaw) || keepRaw < 0) throw new Error('Некорректный лимит бэкапов keep');
+  if (!Number.isFinite(keepRaw) || keepRaw < 0) throw new Error(tr("Некорректный лимит бэкапов keep"));
   const keep = Math.floor(keepRaw);
   let maxAgeMs: number | null = null;
   if (opts.maxAgeMs !== undefined && opts.maxAgeMs !== null) {
     const age = Number(opts.maxAgeMs);
-    if (!Number.isFinite(age) || age < 0) throw new Error('Некорректный срок хранения бэкапов');
+    if (!Number.isFinite(age) || age < 0) throw new Error(tr("Некорректный срок хранения бэкапов"));
     maxAgeMs = age;
   }
   const manifestName = (opts.manifestName ?? '').trim() || DEFAULT_MANIFEST_NAME;
@@ -341,7 +342,7 @@ export function buildBackupManifest(
 
 /** Сериализует запись корзины в JSON-строку. */
 export function serializeTrashEntry(entry: TrashEntry): string {
-  if (!entry || typeof entry !== 'object') throw new Error('Некорректная запись корзины');
+  if (!entry || typeof entry !== 'object') throw new Error(tr("Некорректная запись корзины"));
   return JSON.stringify(entry);
 }
 
@@ -365,9 +366,9 @@ export function parseTrashEntry(json: string): TrashEntry {
   try {
     data = JSON.parse(json);
   } catch {
-    throw new Error('Повреждённая запись корзины');
+    throw new Error(tr("Повреждённая запись корзины"));
   }
-  if (!isValidTrashEntry(data)) throw new Error('Повреждённая запись корзины');
+  if (!isValidTrashEntry(data)) throw new Error(tr("Повреждённая запись корзины"));
   return {
     id: data.id,
     pageKey: data.pageKey,
@@ -392,14 +393,14 @@ export function parseTrash(json: string): TrashEntry[] {
   try {
     data = JSON.parse(json);
   } catch {
-    throw new Error('Повреждённый файл корзины');
+    throw new Error(tr("Повреждённый файл корзины"));
   }
   const raw = Array.isArray(data)
     ? data
     : data && typeof data === 'object' && Array.isArray((data as { entries?: unknown }).entries)
       ? (data as { entries: unknown[] }).entries
       : null;
-  if (!raw) throw new Error('Повреждённый файл корзины');
+  if (!raw) throw new Error(tr("Повреждённый файл корзины"));
   const out: TrashEntry[] = [];
   for (const item of raw) {
     if (!isValidTrashEntry(item)) continue;

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getRuntimeLocale, setRuntimeLocale } from './i18n';
 import { parseMermaid } from './mermaid';
 import {
   bm25Search,
@@ -61,6 +62,21 @@ describe('токенизация и стемминг', () => {
     expect(stemWord('studies')).toBe('study');
     expect(stemWord('ёлка')).toBe(stemWord('елка'));
     expect(stemWord('')).toBe('');
+  });
+
+  it('русская морфология heuristics не зависит от локали (EN и псевдолокаль)', () => {
+    const prev = getRuntimeLocale();
+    try {
+      for (const locale of ['en', 'x-pseudo']) {
+        setRuntimeLocale(locale);
+        expect(stemWord('заметки')).toBe(stemWord('заметка'));
+        expect(stemWord('обучение')).toBe(stemWord('обучения'));
+        expect(stemWord('ёлка')).toBe(stemWord('елка'));
+        expect(tokenize('Привет, мир!')).toEqual(['привет', 'мир']);
+      }
+    } finally {
+      setRuntimeLocale(prev);
+    }
   });
 });
 

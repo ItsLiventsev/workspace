@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Граф знаний itsnotes (P1-22).
  *
@@ -491,7 +492,7 @@ export interface GraphFilter {
 }
 
 function normalizeSearch(raw: string | undefined): string {
-  return (raw ?? '').trim().toLowerCase().replace(/ё/g, 'е');
+  return (raw ?? '').trim().toLowerCase().replace(/ё/g, 'е' /* i18n-keep */);
 }
 
 function nodeMatchesSearch(node: GraphNode, needle: string): boolean {
@@ -501,7 +502,7 @@ function nodeMatchesSearch(node: GraphNode, needle: string): boolean {
       if (block && typeof block.text === 'string') parts.push(block.text);
     }
   }
-  const hay = parts.join('\n').toLowerCase().replace(/ё/g, 'е');
+  const hay = parts.join('\n').toLowerCase().replace(/ё/g, 'е' /* i18n-keep */);
   return hay.includes(needle);
 }
 
@@ -633,7 +634,7 @@ export function clustersByTag(graph: KnowledgeGraph): GraphCluster[] {
   const out: GraphCluster[] = [...groups.entries()].map(([key, group]) => ({
     id: key,
     tag: group.tag,
-    label: key === '' ? 'Без тега' : `#${group.tag}`,
+    label: key === '' ? tr("Без тега") : `#${group.tag}`,
     nodeIds: [...group.nodeIds],
     size: group.nodeIds.length,
   }));

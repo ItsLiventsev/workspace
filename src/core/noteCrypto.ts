@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-21: шифрование отдельных заметок.
  *
@@ -64,13 +65,13 @@ function decoder(): TextDecoder {
 
 function subtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || !c.subtle) throw new Error('WebCrypto недоступен');
+  if (!c || !c.subtle) throw new Error(tr("WebCrypto недоступен"));
   return c.subtle;
 }
 
 function randomBytes(n: number): Uint8Array {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || typeof c.getRandomValues !== 'function') throw new Error('WebCrypto недоступен');
+  if (!c || typeof c.getRandomValues !== 'function') throw new Error(tr("WebCrypto недоступен"));
   const out = new Uint8Array(n);
   c.getRandomValues(out);
   return out;
@@ -88,13 +89,13 @@ function bytesToB64(bytes: Uint8Array): string {
 function b64ToBytes(b64: string): Uint8Array {
   const clean = b64.replace(/\s+/g, '');
   if (!clean || !/^[A-Za-z0-9+/]+={0,2}$/.test(clean)) {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   let bin: string;
   try {
     bin = atob(clean);
   } catch {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -103,7 +104,7 @@ function b64ToBytes(b64: string): Uint8Array {
 
 function assertPassphrase(passphrase: string): string {
   if (typeof passphrase !== 'string' || passphrase.length === 0) {
-    throw new Error('Нужна парольная фраза');
+    throw new Error(tr("Нужна парольная фраза"));
   }
   return passphrase;
 }
@@ -111,14 +112,14 @@ function assertPassphrase(passphrase: string): string {
 function normalizeIterations(value: unknown): number {
   const n = Number(value);
   if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > MAX_NOTE_ITERATIONS) {
-    throw new Error('Некорректное число итераций KDF');
+    throw new Error(tr("Некорректное число итераций KDF"));
   }
   return n;
 }
 
 function assertBytes(value: unknown, name: string): Uint8Array {
   if (!(value instanceof Uint8Array) || value.length === 0) {
-    throw new Error(`Некорректные параметры шифрования: ${name}`);
+    throw new Error(tr("Некорректные параметры шифрования: {0}", name));
   }
   return value;
 }
@@ -167,7 +168,7 @@ export async function encryptNote(
   opts: NoteCryptoOptions = {},
 ): Promise<EncryptedNotePayload> {
   const pass = assertPassphrase(passphrase);
-  if (typeof plaintext !== 'string') throw new Error('Текст заметки должен быть строкой');
+  if (typeof plaintext !== 'string') throw new Error(tr("Текст заметки должен быть строкой"));
   const iterations =
     opts.iterations === undefined ? DEFAULT_NOTE_ITERATIONS : normalizeIterations(opts.iterations);
   const salt = opts.salt === undefined ? randomBytes(NOTE_SALT_BYTES) : new Uint8Array(assertBytes(opts.salt, 'salt'));
@@ -181,7 +182,7 @@ export async function encryptNote(
       encoder().encode(plaintext) as unknown as BufferSource,
     );
   } catch {
-    throw new Error('Не удалось зашифровать заметку');
+    throw new Error(tr("Не удалось зашифровать заметку"));
   }
   return {
     v: NOTE_CRYPTO_VERSION,
@@ -194,20 +195,20 @@ export async function encryptNote(
 }
 
 function assertPayloadShape(value: unknown): EncryptedNotePayload {
-  if (!value || typeof value !== 'object') throw new Error('Повреждённый шифрованный текст');
+  if (!value || typeof value !== 'object') throw new Error(tr("Повреждённый шифрованный текст"));
   const p = value as Partial<EncryptedNotePayload>;
-  if (p.v !== NOTE_CRYPTO_VERSION) throw new Error('Неподдерживаемая версия шифрованной заметки');
-  if (p.kdf !== NOTE_KDF) throw new Error('Неподдерживаемый KDF шифрованной заметки');
+  if (p.v !== NOTE_CRYPTO_VERSION) throw new Error(tr("Неподдерживаемая версия шифрованной заметки"));
+  if (p.kdf !== NOTE_KDF) throw new Error(tr("Неподдерживаемый KDF шифрованной заметки"));
   if (
     typeof p.iter !== 'number' ||
     !Number.isInteger(p.iter) ||
     p.iter < 1 ||
     p.iter > MAX_NOTE_ITERATIONS
   ) {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   if (typeof p.salt !== 'string' || typeof p.iv !== 'string' || typeof p.ct !== 'string') {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   return {
     v: NOTE_CRYPTO_VERSION,
@@ -237,14 +238,14 @@ export async function decryptNote(
     iv = b64ToBytes(p.iv);
     ct = b64ToBytes(p.ct);
   } catch {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
-  if (salt.length === 0 || iv.length === 0) throw new Error('Повреждённый шифрованный текст');
+  if (salt.length === 0 || iv.length === 0) throw new Error(tr("Повреждённый шифрованный текст"));
   let key: CryptoKey;
   try {
     key = await deriveKey(pass, salt, p.iter);
   } catch {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   try {
     const pt = await subtle().decrypt(
@@ -254,7 +255,7 @@ export async function decryptNote(
     );
     return decoder().decode(new Uint8Array(pt));
   } catch {
-    throw new Error('Не удалось расшифровать: неверный пароль или повреждённые данные');
+    throw new Error(tr("Не удалось расшифровать: неверный пароль или повреждённые данные"));
   }
 }
 
@@ -269,14 +270,14 @@ export function serializeEncryptedPayload(payload: EncryptedNotePayload): string
 export function parseEncryptedPayload(text: string): EncryptedNotePayload {
   const raw = (text ?? '').trim();
   if (!raw.startsWith(NOTE_CRYPTO_PREFIX)) {
-    throw new Error('Неверный формат шифрованной заметки');
+    throw new Error(tr("Неверный формат шифрованной заметки"));
   }
   let parsed: unknown;
   try {
     const json = decoder().decode(b64ToBytes(raw.slice(NOTE_CRYPTO_PREFIX.length)));
     parsed = JSON.parse(json);
   } catch {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   return assertPayloadShape(parsed);
 }

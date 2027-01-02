@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Загрузчик плагинов 2.0 для itsnotes (v0.10): собирает плагины из набора
  * файлов vault (manifest.json + main.js), проверяет манифест и права,
@@ -89,13 +90,13 @@ export interface PluginDuplicateReport {
 
 /** Русские подписи прав плагина для интерфейса. */
 export const PLUGIN_PERMISSION_LABELS: Record<PluginPermission, string> = {
-  'vault.read': 'Чтение заметок',
-  'vault.write': 'Запись заметок',
-  commands: 'Команды в палитре',
-  slash: 'Пункты /-меню',
-  themes: 'Темы оформления',
-  blockTypes: 'Типы блоков',
-  ui: 'Интерфейс',
+  'vault.read': tr("Чтение заметок"),
+  'vault.write': tr("Запись заметок"),
+  commands: tr("Команды в палитре"),
+  slash: tr("Пункты /-меню"),
+  themes: tr("Темы оформления"),
+  blockTypes: tr("Типы блоков"),
+  ui: tr("Интерфейс"),
 };
 
 export interface PluginLoaderOptions {
@@ -273,7 +274,7 @@ export class PluginLoader {
         parsed = parseManifest(text);
       } catch (e) {
         parsed = {
-          errors: [`Ошибка разбора манифеста: ${e instanceof Error ? e.message : String(e)}`],
+          errors: [tr("Ошибка разбора манифеста: {0}", e instanceof Error ? e.message : String(e))],
         };
       }
 
@@ -284,7 +285,7 @@ export class PluginLoader {
           files: scoped,
           exports: {},
           enabled: false,
-          error: `Некорректный манифест плагина: ${parsed.errors.join(' ')}`,
+          error: tr("Некорректный манифест плагина: {0}", parsed.errors.join(' ')),
         });
         continue;
       }
@@ -301,9 +302,7 @@ export class PluginLoader {
           exports: {},
           enabled: false,
           duplicateOf: firstDir,
-          error: `Дубликат идентификатора плагина «${manifest.id}»: плагин уже найден в папке «${
-            firstDir || '.'
-          }».`,
+          error: tr("Дубликат идентификатора плагина «{0}»: плагин уже найден в папке «{1}».", manifest.id, firstDir || '.'),
         });
         continue;
       }
@@ -460,7 +459,7 @@ export class PluginLoader {
     this.disposeEntry(entry);
     if (!Object.keys(entry.files).length) {
       entry.enabled = false;
-      entry.error = `Файлы плагина «${entry.manifest.id}» недоступны.`;
+      entry.error = tr("Файлы плагина «{0}» недоступны.", entry.manifest.id);
       return false;
     }
     let res;
@@ -468,9 +467,7 @@ export class PluginLoader {
       res = loadPluginFromFiles(entry.files);
     } catch (e) {
       entry.enabled = false;
-      entry.error = `Ошибка загрузки плагина «${entry.manifest.id}»: ${
-        e instanceof Error ? e.message : String(e)
-      }`;
+      entry.error = tr("Ошибка загрузки плагина «{0}»: {1}", entry.manifest.id, e instanceof Error ? e.message : String(e));
       return false;
     }
     if ('error' in res) {

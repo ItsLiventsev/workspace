@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Живые блоки: метрики и логи, подстановка переменных `$key`, TTL-кэш,
  * singleflight, демо-симуляция ряда и inline SVG-графики.
@@ -97,7 +98,7 @@ export function parseMetricSpec(input: string): MetricSpec | null {
   }
   if (!isRecord(raw)) return null;
 
-  const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : 'Метрика';
+  const title = typeof raw.title === 'string' && raw.title.trim() ? raw.title.trim() : tr("Метрика");
   const unit = typeof raw.unit === 'string' ? raw.unit.trim() : '';
   const source = typeof raw.source === 'string' ? raw.source.trim() : '';
 
@@ -483,7 +484,7 @@ export function renderSparklineSvg(values: number[], opts: SparklineOptions = {}
     typeof opts.strokeWidth === 'number' && Number.isFinite(opts.strokeWidth) && opts.strokeWidth > 0
       ? opts.strokeWidth
       : 1.5;
-  const label = opts.ariaLabel ?? opts.title ?? 'График';
+  const label = opts.ariaLabel ?? opts.title ?? tr("График");
   const nums = (Array.isArray(values) ? values : []).filter(
     (v): v is number => typeof v === 'number' && Number.isFinite(v),
   );
@@ -588,7 +589,7 @@ export function renderLineChartSvg(
       ? Math.max(0, Math.min(6, Math.round(opts.decimals)))
       : 1;
   const unit = typeof opts.unit === 'string' ? opts.unit : '';
-  const label = opts.ariaLabel ?? opts.title ?? 'Линейный график';
+  const label = opts.ariaLabel ?? opts.title ?? tr("Линейный график");
 
   const points = (Array.isArray(series) ? series : [])
     .filter(
@@ -629,7 +630,7 @@ export function renderLineChartSvg(
   if (points.length === 0) {
     if (showLabels) {
       parts.push(
-        `<text class="chart__label chart__empty" x="${svgNum(width / 2)}" y="${svgNum(height / 2)}" text-anchor="middle" font-size="11">Нет данных</text>`,
+        tr("<text class=\"chart__label chart__empty\" x=\"{0}\" y=\"{1}\" text-anchor=\"middle\" font-size=\"11\">Нет данных</text>", svgNum(width / 2), svgNum(height / 2)),
       );
     }
     parts.push('</svg>');

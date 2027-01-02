@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-19 (core): наблюдатель за внешними изменениями файлов.
  *
@@ -203,7 +204,7 @@ export function buildSnapshot(
   const maxFiles =
     opts.maxFiles === undefined ? DEFAULT_MAX_SNAPSHOT_FILES : opts.maxFiles;
   if (typeof maxFiles !== 'number' || !Number.isFinite(maxFiles) || maxFiles < 0) {
-    throw new RangeError('maxFiles должен быть неотрицательным числом');
+    throw new RangeError(tr("maxFiles должен быть неотрицательным числом"));
   }
   const list = normalizeSnapshotList(files, opts);
   return list.slice(0, Math.floor(maxFiles));
@@ -410,7 +411,7 @@ export function normalizeEvent(
  */
 export function coalesceEvents(events: readonly unknown[], windowMs: number): FileChangeEvent[] {
   if (typeof windowMs !== 'number' || !Number.isFinite(windowMs) || windowMs <= 0) {
-    throw new RangeError('windowMs должен быть положительным конечным числом');
+    throw new RangeError(tr("windowMs должен быть положительным конечным числом"));
   }
   const normalized: FileChangeEvent[] = [];
   for (const raw of Array.isArray(events) ? events : []) {
@@ -503,29 +504,29 @@ interface PendingEntry {
  */
 export function createChangeCoalescer(options: ChangeCoalescerOptions): ChangeCoalescer {
   if (!options || typeof options !== 'object') {
-    throw new TypeError('Не переданы параметры коалесцера');
+    throw new TypeError(tr("Не переданы параметры коалесцера"));
   }
   const debounceMs = options.debounceMs;
   if (typeof debounceMs !== 'number' || !Number.isFinite(debounceMs) || debounceMs < 0) {
-    throw new RangeError('debounceMs должен быть неотрицательным конечным числом');
+    throw new RangeError(tr("debounceMs должен быть неотрицательным конечным числом"));
   }
   const maxWaitMs =
     options.maxWaitMs === undefined ? Number.POSITIVE_INFINITY : options.maxWaitMs;
   if (typeof maxWaitMs !== 'number' || Number.isNaN(maxWaitMs) || maxWaitMs < 0) {
-    throw new RangeError('maxWaitMs должен быть неотрицательным числом');
+    throw new RangeError(tr("maxWaitMs должен быть неотрицательным числом"));
   }
   if (Number.isFinite(maxWaitMs) && maxWaitMs < debounceMs) {
-    throw new RangeError('maxWaitMs не может быть меньше debounceMs');
+    throw new RangeError(tr("maxWaitMs не может быть меньше debounceMs"));
   }
   if (typeof options.onFlush !== 'function') {
-    throw new TypeError('onFlush должен быть функцией');
+    throw new TypeError(tr("onFlush должен быть функцией"));
   }
   const maxPendingPaths =
     options.maxPendingPaths === undefined
       ? DEFAULT_MAX_PENDING_PATHS
       : options.maxPendingPaths;
   if (!Number.isInteger(maxPendingPaths) || maxPendingPaths <= 0) {
-    throw new RangeError('maxPendingPaths должен быть положительным целым числом');
+    throw new RangeError(tr("maxPendingPaths должен быть положительным целым числом"));
   }
   const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
   const scheduleFn = typeof options.schedule === 'function' ? options.schedule : defaultSchedule;

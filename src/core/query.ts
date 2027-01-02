@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 import { pageAllTags } from './wiki';
 
@@ -123,7 +124,7 @@ const WORD_CHAR_RE = /[\p{L}\p{N}_\-./:]/u;
 const TAG_CHAR_RE = /[\p{L}\p{N}_-]/u;
 
 function formatPos(source: string, pos: number): string {
-  return `позиции ${pos}` + (pos >= 0 && pos < source.length ? ` («${source[pos]}»)` : '');
+  return tr("позиции {0}", pos) + (pos >= 0 && pos < source.length ? ` («${source[pos]}»)` : '');
 }
 
 function tokenize(source: string): Token[] {
@@ -160,7 +161,7 @@ function tokenize(source: string): Token[] {
       }
       if (ch === '!') {
         throw new QueryParseError(
-          `Неизвестный оператор «!» в ${formatPos(source, i)}; возможно, имелось в виду «!=»`,
+          tr("Неизвестный оператор «!» в {0}; возможно, имелось в виду «!=»", formatPos(source, i)),
           i,
         );
       }
@@ -192,7 +193,7 @@ function tokenize(source: string): Token[] {
         i++;
       }
       if (!closed) {
-        throw new QueryParseError(`Незакрытая кавычка в ${formatPos(source, start)}`, start);
+        throw new QueryParseError(tr("Незакрытая кавычка в {0}", formatPos(source, start)), start);
       }
       tokens.push({ kind: 'string', value: out, pos: start });
       continue;
@@ -206,7 +207,7 @@ function tokenize(source: string): Token[] {
         i++;
       }
       if (!tag) {
-        throw new QueryParseError(`Ожидалось имя тега после «#» в ${formatPos(source, start)}`, start);
+        throw new QueryParseError(tr("Ожидалось имя тега после «#» в {0}", formatPos(source, start)), start);
       }
       tokens.push({ kind: 'tag', value: tag, pos: start });
       continue;
@@ -221,7 +222,7 @@ function tokenize(source: string): Token[] {
       tokens.push({ kind: 'word', value: word, pos: start });
       continue;
     }
-    throw new QueryParseError(`Неожиданный символ «${ch}» в ${formatPos(source, i)}`, i);
+    throw new QueryParseError(tr("Неожиданный символ «{0}» в {1}", ch, formatPos(source, i)), i);
   }
   tokens.push({ kind: 'eof', value: '', pos: len });
   return tokens;
@@ -281,7 +282,7 @@ class Parser {
     const tok = this.peek();
     if (!this.isWord(tok, word)) {
       throw new QueryParseError(
-        message ?? `Ожидалось ключевое слово ${word} в ${formatPos(this.source, tok.pos)}`,
+        message ?? tr("Ожидалось ключевое слово {0} в {1}", word, formatPos(this.source, tok.pos)),
         tok.pos,
       );
     }
@@ -296,11 +297,11 @@ class Parser {
   parse(): QueryAst {
     const first = this.peek();
     if (first.kind === 'eof') {
-      this.fail('Пустой запрос: ожидалось ключевое слово LIST');
+      this.fail(tr("Пустой запрос: ожидалось ключевое слово LIST"));
     }
     if (!this.isWord(first, 'LIST')) {
       this.fail(
-        `Ожидалось ключевое слово LIST в ${formatPos(this.source, first.pos)}, получено «${first.value}»`,
+        tr("Ожидалось ключевое слово LIST в {0}, получено «{1}»", formatPos(this.source, first.pos), first.value),
         first.pos,
       );
     }
@@ -319,27 +320,27 @@ class Parser {
     for (;;) {
       const tok = this.peek();
       if (this.isWord(tok, 'WHERE')) {
-        if (seenWhere) this.fail('Клауза WHERE указана повторно', tok.pos);
+        if (seenWhere) this.fail(tr("Клауза WHERE указана повторно"), tok.pos);
         seenWhere = true;
         this.next();
         ast.where = this.parseOr();
         continue;
       }
       if (this.isWord(tok, 'SORT')) {
-        if (seenSort) this.fail('Клауза SORT указана повторно', tok.pos);
+        if (seenSort) this.fail(tr("Клауза SORT указана повторно"), tok.pos);
         seenSort = true;
         this.next();
         ast.sort = this.parseSortList();
         continue;
       }
       if (this.isWord(tok, 'ORDER')) {
-        if (seenSort) this.fail('Клауза сортировки указана повторно', tok.pos);
+        if (seenSort) this.fail(tr("Клауза сортировки указана повторно"), tok.pos);
         seenSort = true;
         this.next();
         const by = this.peek();
         if (!this.isWord(by, 'BY')) {
           this.fail(
-            `Ожидалось BY после ORDER в ${formatPos(this.source, by.pos)}`,
+            tr("Ожидалось BY после ORDER в {0}", formatPos(this.source, by.pos)),
             by.pos,
           );
         }
@@ -348,23 +349,23 @@ class Parser {
         continue;
       }
       if (this.isWord(tok, 'LIMIT')) {
-        if (seenLimit) this.fail('Клауза LIMIT указана повторно', tok.pos);
+        if (seenLimit) this.fail(tr("Клауза LIMIT указана повторно"), tok.pos);
         seenLimit = true;
         this.next();
         const num = this.peek();
         if (num.kind !== 'word' || !/^\d+$/.test(num.value)) {
           this.fail(
-            `Ожидалось целое неотрицательное число после LIMIT в ${formatPos(
+            tr("Ожидалось целое неотрицательное число после LIMIT в {0}", formatPos(
               this.source,
               num.pos,
-            )}`,
+            )),
             num.pos,
           );
         }
         this.next();
         const n = Number(num.value);
         if (!Number.isFinite(n) || n < 0) {
-          this.fail(`Некорректный LIMIT «${num.value}»`, num.pos);
+          this.fail(tr("Некорректный LIMIT «{0}»", num.value), num.pos);
         }
         ast.limit = n;
         continue;
@@ -375,8 +376,8 @@ class Parser {
     const rest = this.peek();
     if (rest.kind !== 'eof') {
       this.fail(
-        `Лишний текст «${rest.value}» в ${formatPos(this.source, rest.pos)}; ` +
-          'ожидались WHERE, SORT, ORDER BY, LIMIT или конец запроса',
+        tr("Лишний текст «{0}» в {1}; ", rest.value, formatPos(this.source, rest.pos)) +
+          tr("ожидались WHERE, SORT, ORDER BY, LIMIT или конец запроса"),
         rest.pos,
       );
     }
@@ -394,7 +395,7 @@ class Parser {
         this.next();
       } else {
         this.fail(
-          `Ожидался тег вида #тег или ALL после FROM в ${formatPos(this.source, tok.pos)}`,
+          tr("Ожидался тег вида #тег или ALL после FROM в {0}", formatPos(this.source, tok.pos)),
           tok.pos,
         );
       }
@@ -457,7 +458,7 @@ class Parser {
       const close = this.peek();
       if (close.kind !== 'rparen') {
         this.fail(
-          `Ожидалась закрывающая скобка «)» в ${formatPos(this.source, close.pos)}`,
+          tr("Ожидалась закрывающая скобка «)» в {0}", formatPos(this.source, close.pos)),
           close.pos,
         );
       }
@@ -471,8 +472,8 @@ class Parser {
     const tok = this.peek();
     if (tok.kind !== 'word') {
       this.fail(
-        `Ожидалось имя поля в ${formatPos(this.source, tok.pos)}` +
-          (tok.kind === 'eof' ? ' (конец запроса)' : `, получено «${tok.value}»`),
+        tr("Ожидалось имя поля в {0}", formatPos(this.source, tok.pos)) +
+          (tok.kind === 'eof' ? tr(" (конец запроса)") : tr(", получено «{0}»", tok.value)),
         tok.pos,
       );
     }
@@ -484,14 +485,14 @@ class Parser {
     if (lower === 'tag' || lower === 'tags') return { kind: 'tags' };
     if (lower.startsWith('prop.')) {
       const key = raw.slice(5);
-      if (!key) this.fail(`Пустое имя свойства после «prop.» в ${formatPos(this.source, tok.pos)}`, tok.pos);
+      if (!key) this.fail(tr("Пустое имя свойства после «prop.» в {0}", formatPos(this.source, tok.pos)), tok.pos);
       return { kind: 'prop', key };
     }
     if (lower.startsWith('properties.')) {
       const key = raw.slice(11);
       if (!key) {
         this.fail(
-          `Пустое имя свойства после «properties.» в ${formatPos(this.source, tok.pos)}`,
+          tr("Пустое имя свойства после «properties.» в {0}", formatPos(this.source, tok.pos)),
           tok.pos,
         );
       }
@@ -513,10 +514,10 @@ class Parser {
       op = 'contains';
     } else {
       this.fail(
-        `Ожидался оператор сравнения (=, !=, >, >=, <, <=, CONTAINS) в ${formatPos(
+        tr("Ожидался оператор сравнения (=, !=, >, >=, <, <=, CONTAINS) в {0}, получено «{1}»", formatPos(
           this.source,
           opTok.pos,
-        )}, получено «${opTok.value || 'конец запроса'}»`,
+        ), opTok.value || 'конец запроса'),
         opTok.pos,
       );
     }
@@ -531,7 +532,7 @@ class Parser {
       const v = valueTok.value;
       if (ISO_DATE_RE.test(v)) {
         if (!isValidIsoDate(v)) {
-          this.fail(`Некорректная дата «${v}» в ${formatPos(this.source, valueTok.pos)}`, valueTok.pos);
+          this.fail(tr("Некорректная дата «{0}» в {1}", v, formatPos(this.source, valueTok.pos)), valueTok.pos);
         }
         value = { value: v, kind: 'date' };
       } else if (NUMBER_RE.test(v)) {
@@ -543,7 +544,7 @@ class Parser {
       }
     } else {
       this.fail(
-        `Ожидалось значение после оператора «${op}» в ${formatPos(this.source, valueTok.pos)}`,
+        tr("Ожидалось значение после оператора «{0}» в {1}", op, formatPos(this.source, valueTok.pos)),
         valueTok.pos,
       );
     }
@@ -848,8 +849,8 @@ export function executeQuery(ast: QueryAst, pages: Page[]): QueryResult {
 
   const propKeys = collectPropertyKeys(ast);
   const columns: QueryColumn[] = [
-    { key: 'title', label: 'Заголовок', type: 'text' },
-    { key: 'tags', label: 'Теги', type: 'list' },
+    { key: 'title', label: tr("Заголовок"), type: 'text' },
+    { key: 'tags', label: tr("Теги"), type: 'list' },
   ];
   for (const key of propKeys) {
     columns.push({ key: `prop.${key}`, label: key, type: inferPropType(ast, key) });

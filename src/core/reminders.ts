@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Напоминания и задачи (P1-16) для itsnotes.
  *
@@ -152,16 +153,16 @@ export function parseDateTime(input: string, now: Date | string | number = new D
   let d: number;
   const word = (dayForm[1] ?? '').toLowerCase();
 
-  if (word === 'сегодня') {
+  if (word === "сегодня" /* i18n-keep */) {
     y = base.getFullYear();
     m = base.getMonth() + 1;
     d = base.getDate();
-  } else if (word === 'завтра') {
+  } else if (word === "завтра" /* i18n-keep */) {
     const dt = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1);
     y = dt.getFullYear();
     m = dt.getMonth() + 1;
     d = dt.getDate();
-  } else if (word === 'послезавтра') {
+  } else if (word === "послезавтра" /* i18n-keep */) {
     const dt = new Date(base.getFullYear(), base.getMonth(), base.getDate() + 2);
     y = dt.getFullYear();
     m = dt.getMonth() + 1;
@@ -613,7 +614,7 @@ export function buildIcs(reminders: readonly Reminder[], opts: BuildIcsOptions =
     lines.push(`UID:${uid}`);
     lines.push(`DTSTAMP:${dtstamp}`);
     lines.push(`DTSTART:${formatIcsUtc(due)}`);
-    lines.push(`SUMMARY:${escapeIcsText(reminder.text || 'Без названия')}`);
+    lines.push(`SUMMARY:${escapeIcsText(reminder.text || tr("Без названия"))}`);
     const meta = buildDescriptionMeta(reminder);
     if (meta) lines.push(`DESCRIPTION:${escapeIcsText(meta)}`);
     lines.push('END:VEVENT');

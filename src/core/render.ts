@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Block, Page } from './types';
 import { parseDatabase } from './db';
 import { parseBaseEmbed } from './db2';
@@ -212,10 +213,10 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
           b.caption ?? '',
         )}">${cap}</figure>`;
       }
-      return `<p${id} class="md-placeholder">🖼 ${escapeHtml(b.caption || src || 'Изображение')}</p>`;
+      return `<p${id} class="md-placeholder">🖼 ${escapeHtml(b.caption || src || tr("Изображение"))}</p>`;
     }
     case 'canvas':
-      return `<p${id} class="md-placeholder">✏️ Рисунок на канвасе</p>`;
+      return tr("<p{0} class=\"md-placeholder\">✏️ Рисунок на канвасе</p>", id);
     case 'pdf': {
       const src = b.src ?? '';
       if (/^(data:application\/pdf|blob:|https?:\/\/)/i.test(src)) {
@@ -228,12 +229,12 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
     case 'db': {
       const db = parseDatabase(b.text);
       const name = db && db.name ? `: ${escapeHtml(db.name)}` : '';
-      return `<p${id} class="md-placeholder">🗂 База данных${name}</p>`;
+      return tr("<p{0} class=\"md-placeholder\">🗂 База данных{1}</p>", id, name);
     }
     case 'mermaid': {
       const svg = renderMermaidSvg(b.text);
       if (svg) return `<div${id} class="preview__mermaid">${svg}</div>`;
-      return `<p${id} class="md-placeholder">📊 Диаграмма Mermaid (нет данных)</p>`;
+      return tr("<p{0} class=\"md-placeholder\">📊 Диаграмма Mermaid (нет данных)</p>", id);
     }
     case 'pagebreak':
       return `<hr${id} class="md-pagebreak">`;
@@ -242,14 +243,14 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
       if (/^https?:\/\//i.test(src)) {
         return `<audio${id} class="md-audio" controls src="${escapeHtml(src)}"></audio>`;
       }
-      return `<p${id} class="md-placeholder">🎵 Аудио: ${escapeHtml(src)}</p>`;
+      return tr("<p{0} class=\"md-placeholder\">🎵 Аудио: {1}</p>", id, escapeHtml(src));
     }
     case 'video': {
       const src = b.src ?? '';
       if (/^https?:\/\//i.test(src)) {
         return `<video${id} class="md-video" controls src="${escapeHtml(src)}"></video>`;
       }
-      return `<p${id} class="md-placeholder">🎬 Видео: ${escapeHtml(src)}</p>`;
+      return tr("<p{0} class=\"md-placeholder\">🎬 Видео: {1}</p>", id, escapeHtml(src));
     }
     case 'link': {
       const src = b.src ?? '';
@@ -257,17 +258,17 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
       if (href) {
         return `<p${id}><a class="md-link-card" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">🔗 ${escapeHtml(src)}</a></p>`;
       }
-      return `<p${id} class="md-placeholder">🔗 Ссылка</p>`;
+      return tr("<p{0} class=\"md-placeholder\">🔗 Ссылка</p>", id);
     }
     case 'toggle': {
-      const summary = escapeHtml(b.caption || 'Подробнее');
+      const summary = escapeHtml(b.caption || tr("Подробнее"));
       const lines = (b.text ?? '').split(/\r?\n/).filter((l) => l.trim() !== '');
       const body = lines.length ? lines.map((l) => `<p>${renderInline(l)}</p>`).join('') : '';
       return `<details${id} class="md-toggle"><summary>${summary}</summary><div class="md-toggle__body">${body}</div></details>`;
     }
     case 'math': {
       const html = renderMathBlock(b.text ?? '');
-      return html ? `<div${id} class="md-math">${html}</div>` : `<p${id} class="md-placeholder">∑ Формула (пусто)</p>`;
+      return html ? `<div${id} class="md-math">${html}</div>` : tr("<p{0} class=\"md-placeholder\">∑ Формула (пусто)</p>", id);
     }
     case 'metric': {
       const metricText = vars ? substituteVars(b.text ?? '', vars) : (b.text ?? '');
@@ -282,7 +283,7 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
         const val = `${spec.value}${spec.unit ? ' ' + spec.unit : ''}`;
         return (
           `<div${id} class="md-metric">` +
-          `<div class="md-metric__head"><span class="md-metric__title">${escapeHtml(spec.title || 'Показатель')}</span>` +
+          `<div class="md-metric__head"><span class="md-metric__title">${escapeHtml(spec.title || tr("Показатель"))}</span>` +
           `<span class="md-metric__value">${escapeHtml(val)}</span></div>` +
           (chart ? `<div class="md-metric__chart">${chart}</div>` : '') +
           '</div>'
@@ -292,7 +293,7 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
       if (series.length >= 2) {
         return `<div${id} class="md-metric"><div class="md-metric__chart">${renderLineChartSvg(series)}</div></div>`;
       }
-      return `<p${id} class="md-placeholder">📈 Живой показатель (нет данных)</p>`;
+      return tr("<p{0} class=\"md-placeholder\">📈 Живой показатель (нет данных)</p>", id);
     }
     case 'columns': {
       const model = parseColumns(b.text ?? '');
@@ -301,7 +302,7 @@ function renderBlockHtml(b: Block, vars?: PageVars): string {
           const lines = c.split(/\r?\n/).filter((l) => l.trim() !== '');
           const html = lines.length
             ? lines.map((l) => `<p>${renderInline(l)}</p>`).join('')
-            : '<p class="md-placeholder">Пусто</p>';
+            : tr("<p class=\"md-placeholder\">Пусто</p>");
           return `<div class="md-columns__cell">${html}</div>`;
         })
         .join('');
@@ -383,15 +384,15 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
       const kids = opts.pages ? opts.pages.filter((p) => p.parent === key) : [];
       const items = kids
         .map((k) => {
-          const t = escapeHtml(k.title || 'Без названия');
+          const t = escapeHtml(k.title || tr("Без названия"));
           return `<li><a class="wikilink" href="#" data-wiki="${t}">${t}</a></li>`;
         })
         .join('');
       out.push(
-        `<div data-block-id="${b.id}" class="md-children"><div class="md-children__head">Вложенные документы</div>` +
+        tr("<div data-block-id=\"{0}\" class=\"md-children\"><div class=\"md-children__head\">Вложенные документы</div>", b.id) +
           (kids.length
             ? `<ul>${items}</ul>`
-            : `<p class="md-placeholder">${opts.pages ? 'Вложенных документов нет' : 'Вложенные документы'}</p>`) +
+            : `<p class="md-placeholder">${opts.pages ? tr("Вложенных документов нет") : tr("Вложенные документы")}</p>`) +
           '</div>',
       );
       i += 1;
@@ -405,15 +406,15 @@ export function renderPageHtml(page: Page, opts: RenderPageOptions = {}): string
       const chips = tags
         .map(
           (t) =>
-            `<button type="button" class="md-tag" data-tag="${escapeHtml(t.tag)}" title="Показать страницы с тегом #${escapeHtml(t.tag)}">` +
+            tr("<button type=\"button\" class=\"md-tag\" data-tag=\"{0}\" title=\"Показать страницы с тегом #{1}\">", escapeHtml(t.tag), escapeHtml(t.tag)) +
             `<span>#${escapeHtml(t.tag)}</span><span class="md-tag__count">${t.count}</span></button>`,
         )
         .join('');
       out.push(
-        `<div data-block-id="${b.id}" class="md-tags"><div class="md-tags__head">Теги</div>` +
+        tr("<div data-block-id=\"{0}\" class=\"md-tags\"><div class=\"md-tags__head\">Теги</div>", b.id) +
           (tags.length
             ? `<div class="md-tags__list">${chips}</div>`
-            : '<p class="md-placeholder">Тегов пока нет</p>') +
+            : tr("<p class=\"md-placeholder\">Тегов пока нет</p>")) +
           '</div>',
       );
       i += 1;

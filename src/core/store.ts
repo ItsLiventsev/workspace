@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 import { parsePage, serializePage, slugifyTitle, uniqueFileName } from './md';
 import type { Page } from './types';
@@ -95,7 +96,7 @@ export class LocalStore implements Store {
   async savePage(page: Page): Promise<Page> {
     const all = readAll();
     const files = readFiles();
-    const title = slugifyTitle(page.title || 'Без названия');
+    const title = slugifyTitle(page.title || tr("Без названия"));
 
     const blocks = page.blocks.map((b) => {
       if (b.type === 'canvas' && b.sketch) {
@@ -169,35 +170,35 @@ export function createLocalStore(): Store {
 
 // ——— Демо-страница (создаётся при первом запуске, пока стор пуст) ———
 
-export const DEMO_TITLE = 'Добро пожаловать в itsnotes';
+export const DEMO_TITLE = tr("Добро пожаловать в itsnotes");
 
 export function demoMarkdown(): string {
   return [
     '---',
-    'title: "Добро пожаловать в itsnotes"',
+    tr("title: \"Добро пожаловать в itsnotes\""),
     'tags: ["itsnotes"]',
     '---',
     '',
     '# itsnotes',
     '',
-    'Печатайте / — откроется меню блоков. Работают Markdown-сокращения: # заголовок, - список, 1. нумерация, [] задача, > цитата, ``` код, --- разделитель.',
+    tr("Печатайте / — откроется меню блоков. Работают Markdown-сокращения: # заголовок, - список, 1. нумерация, [] задача, > цитата, ``` код, --- разделитель."),
     '',
-    '## Что уже умеет',
+    tr("## Что уже умеет"),
     '',
-    '- Блоки и /-меню',
-    '- Канвас пером, фигуры, слои, ластик',
-    '- Файлы страниц — обычные .md с frontmatter',
+    tr("- Блоки и /-меню"),
+    tr("- Канвас пером, фигуры, слои, ластик"),
+    tr("- Файлы страниц — обычные .md с frontmatter"),
     '',
-    '- [ ] Попробовать меню блоков',
+    tr("- [ ] Попробовать меню блоков"),
     '',
-    '> Ctrl+Z и Ctrl+Shift+Z — отмена и повтор',
+    tr("> Ctrl+Z и Ctrl+Shift+Z — отмена и повтор"),
     '',
     '```',
     'node build.mjs',
     'npm test',
     '```',
     '',
-    '> [!note] Канвас для рисования — в блоке ниже.',
+    tr("> [!note] Канвас для рисования — в блоке ниже."),
     '',
   ].join('\n');
 }

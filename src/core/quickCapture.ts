@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Быстрый захват (P1-17, core) для itsnotes.
  *
@@ -100,7 +101,7 @@ export interface QuickCaptureValidation {
 /** Проверяет, что ввод не пустой и содержит текст заголовка. */
 export function validateQuickCapture(text: string): QuickCaptureValidation {
   if (typeof text !== 'string' || !text.trim()) {
-    return { ok: false, error: 'Пустой быстрый захват: введите текст заметки.' };
+    return { ok: false, error: tr("Пустой быстрый захват: введите текст заметки.") };
   }
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   let hasContent = false;
@@ -113,12 +114,12 @@ export function validateQuickCapture(text: string): QuickCaptureValidation {
       if (!stripped) {
         return {
           ok: false,
-          error: 'Не удалось получить заголовок: после удаления токенов текст пуст.',
+          error: tr("Не удалось получить заголовок: после удаления токенов текст пуст."),
         };
       }
     }
   }
-  if (!hasContent) return { ok: false, error: 'Пустой быстрый захват: введите текст заметки.' };
+  if (!hasContent) return { ok: false, error: tr("Пустой быстрый захват: введите текст заметки.") };
   return { ok: true };
 }
 
@@ -273,7 +274,7 @@ export function buildQuickCapture(
       tags: [],
       bodyBlocks: [],
       valid: false,
-      error: 'Пустой быстрый захват: введите текст заметки.',
+      error: tr("Пустой быстрый захват: введите текст заметки."),
     };
   }
 
@@ -291,7 +292,7 @@ export function buildQuickCapture(
       tags: [],
       bodyBlocks: [],
       valid: false,
-      error: 'Пустой быстрый захват: введите текст заметки.',
+      error: tr("Пустой быстрый захват: введите текст заметки."),
     };
   }
 
@@ -303,7 +304,7 @@ export function buildQuickCapture(
       tags: stripped.tags,
       bodyBlocks: [],
       valid: false,
-      error: 'Не удалось получить заголовок: после удаления токенов текст пуст.',
+      error: tr("Не удалось получить заголовок: после удаления токенов текст пуст."),
     };
   }
 
@@ -408,7 +409,7 @@ export interface QuickCaptureWindowSpec {
 /** Спецификация команды/хоткея быстрого захвата для electron/main.cjs. */
 export const QUICK_CAPTURE_COMMAND: QuickCaptureCommandSpec = Object.freeze({
   id: 'quick-capture',
-  title: 'Быстрый захват',
+  title: tr("Быстрый захват"),
   accelerator: 'CommandOrControl+Shift+Space',
   type: 'normal',
   globalShortcut: true,
@@ -425,7 +426,7 @@ export const QUICK_CAPTURE_WINDOW: QuickCaptureWindowSpec = Object.freeze({
 });
 
 /** Заголовок пункта меню и ускоритель одной строкой (для подсказок UI). */
-export const QUICK_CAPTURE_HINT = 'Быстрый захват (Ctrl/Cmd+Shift+Space)';
+export const QUICK_CAPTURE_HINT = tr("Быстрый захват (Ctrl/Cmd+Shift+Space)");
 
 /** Собирает объект пункта меню Electron из спецификации (без импорта electron). */
 export function buildQuickCaptureMenuTemplate(): Array<{

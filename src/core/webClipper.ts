@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Wave 4 (core): веб-клипер — офлайн-разбор уже полученного HTML-кода статьи.
  *
@@ -806,7 +807,7 @@ function convertDetails(el: HtmlElement, ctx: ClipContext, out: Block[], indent:
   emit(ctx, out, {
     type: 'toggle',
     text: textLines.join('\n'),
-    caption: caption || 'Подробнее',
+    caption: caption || tr("Подробнее"),
   });
 }
 
@@ -1182,17 +1183,17 @@ export function clipHtmlToPage(html: string, opts: ClipOptions): ClipResult {
   let input = rawInput;
   if (input.length > MAX_HTML_CHARS) {
     input = input.slice(0, MAX_HTML_CHARS);
-    warnings.push('HTML слишком большой — обработана только начальная часть');
+    warnings.push(tr("HTML слишком большой — обработана только начальная часть"));
   }
   const isEmpty = input.trim() === '';
-  if (isEmpty) warnings.push('HTML пуст — нечего сохранять');
+  if (isEmpty) warnings.push(tr("HTML пуст — нечего сохранять"));
 
   let root: HtmlElement = { tag: '#document', attrs: {}, children: [], parent: null };
   if (!isEmpty) {
     try {
       root = parseHtml(input);
     } catch {
-      warnings.push('Не удалось разобрать HTML');
+      warnings.push(tr("Не удалось разобрать HTML"));
     }
   }
 
@@ -1206,7 +1207,7 @@ export function clipHtmlToPage(html: string, opts: ClipOptions): ClipResult {
       ? Math.floor(maxBlocksRaw)
       : DEFAULT_MAX_BLOCKS;
 
-  const title = cleanText(opts?.title ?? '') || meta.title || 'Без названия';
+  const title = cleanText(opts?.title ?? '') || meta.title || tr("Без названия");
   const key = hashString(`${rawSourceUrl}|${meta.title}`);
   const ctx: ClipContext = {
     baseUrl,
@@ -1222,11 +1223,11 @@ export function clipHtmlToPage(html: string, opts: ClipOptions): ClipResult {
     const measured = measureTree(root);
     const content = selectContent(root, measured);
     if (content) convertFlow(content.children, ctx, blocks, 0);
-    if (!blocks.length) warnings.push('Не удалось выделить основной текст статьи');
+    if (!blocks.length) warnings.push(tr("Не удалось выделить основной текст статьи"));
   }
 
-  if (ctx.truncated) warnings.push(`Список блоков ограничен: не более ${maxBlocks}`);
-  if (ctx.skippedUnsafe > 0) warnings.push(`Пропущено небезопасных ссылок/изображений: ${ctx.skippedUnsafe}`);
+  if (ctx.truncated) warnings.push(tr("Список блоков ограничен: не более {0}", maxBlocks));
+  if (ctx.skippedUnsafe > 0) warnings.push(tr("Пропущено небезопасных ссылок/изображений: {0}", ctx.skippedUnsafe));
 
   const sourceUrl = meta.canonical || rawSourceUrl;
   const nowIso = toIsoString(opts?.now);

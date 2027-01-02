@@ -9,11 +9,11 @@ import { codeFileExtension, downloadCodeBlock, downloadPageMd, printPage } from 
 import {
   SUPPORTED_LANGUAGES,
   detectLanguage,
-  highlightCode,
   normalizeLang,
 } from '../core/highlight';
+import { highlightCodeInWorker } from '../core/highlightWorker';
 import { parseMarkdown, serializeBlock } from '../core/md';
-import { renderPageHtml } from '../core/render';
+import { escapeHtml, renderPageHtml } from '../core/render';
 import { keyOf } from '../core/pages';
 import { findInPage, replaceInPage, getFindError, type FindOptions } from '../core/findreplace';
 import { smartPasteToBlocks } from '../core/smartpaste';
@@ -1088,6 +1088,7 @@ function CodeBlock({
   const copiedTimer = useRef<number | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const focusAfterExpand = useRef(false);
+  const [highlighted, setHighlighted] = useState('');
 
   useEffect(
     () => () => {
@@ -1107,6 +1108,27 @@ function CodeBlock({
   }, [expanded]);
 
   const collapsed = isLong && !expanded;
+
+  useEffect(() => {
+    if (!collapsed) {
+      setHighlighted('');
+      return undefined;
+    }
+    let alive = true;
+    const snippet = lines.slice(0, CODE_COLLAPSE_LINES).join('\n');
+    setHighlighted('');
+    highlightCodeInWorker(snippet, lang)
+      .then((html) => {
+        if (alive) setHighlighted(html);
+      })
+      .catch(() => {
+        if (alive) setHighlighted(escapeHtml(snippet));
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collapsed, lang, text]);
 
   const doCopy = async () => {
     const ok = await copyCodeText(text);
@@ -1231,7 +1253,9 @@ function CodeBlock({
           >
             <code
               dangerouslySetInnerHTML={{
-                __html: highlightCode(lines.slice(0, CODE_COLLAPSE_LINES).join('\n'), lang),
+                __html:
+                  highlighted ||
+                  escapeHtml(lines.slice(0, CODE_COLLAPSE_LINES).join('\n')),
               }}
             />
           </pre>

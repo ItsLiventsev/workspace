@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Библиотека ИИ-навыков itsnotes: разбор и сериализация SKILL.md
  * (простой frontmatter без внешних YAML-библиотек), встроенные навыки,
@@ -132,7 +133,7 @@ export function parseSkillMarkdown(markdown: string): Skill {
   const src = (typeof markdown === 'string' ? markdown : '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   const lines = src.split('\n');
   if (lines.length === 0 || lines[0].trim() !== '---') {
-    throw new Error('Не найден frontmatter навыка (ожидается строка ---)');
+    throw new Error(tr("Не найден frontmatter навыка (ожидается строка ---)"));
   }
   let end = -1;
   for (let i = 1; i < lines.length; i += 1) {
@@ -141,7 +142,7 @@ export function parseSkillMarkdown(markdown: string): Skill {
       break;
     }
   }
-  if (end === -1) throw new Error('Не закрыт frontmatter навыка (нет завершающей строки ---)');
+  if (end === -1) throw new Error(tr("Не закрыт frontmatter навыка (нет завершающей строки ---)"));
 
   const fields = new Map<string, string>();
   for (let i = 1; i < end; i += 1) {
@@ -154,7 +155,7 @@ export function parseSkillMarkdown(markdown: string): Skill {
   }
 
   const name = parseScalar(fields.get('name') ?? '');
-  if (!name.trim()) throw new Error('Во frontmatter навыка не указано поле name');
+  if (!name.trim()) throw new Error(tr("Во frontmatter навыка не указано поле name"));
   const description = parseScalar(fields.get('description') ?? '');
   const explicitId = parseScalar(fields.get('id') ?? '').trim();
   const tags = fields.has('tags') ? parseList(fields.get('tags') ?? '') : [];
@@ -198,68 +199,68 @@ export function serializeSkillMarkdown(skill: Skill): string {
 export const BUILTIN_SKILLS: Skill[] = [
   {
     id: 'review',
-    name: 'Рецензия',
-    description: 'Подробная рецензия фрагмента: структура, ясность, аргументация и правки.',
+    name: tr("Рецензия"),
+    description: tr("Подробная рецензия фрагмента: структура, ясность, аргументация и правки."),
     instructions:
-      'Ты — внимательный редактор. Дай рецензию на фрагмент ниже: оцени структуру, ясность и аргументацию, ' +
-      'перечисли сильные и слабые места, предложи конкретные правки. Пиши по-русски, без лишних вступлений.\n\n' +
-      'Фрагмент:\n{{selection}}',
-    tags: ['редактура', 'анализ'],
-    category: 'Редактура',
+      tr("Ты — внимательный редактор. Дай рецензию на фрагмент ниже: оцени структуру, ясность и аргументацию, ") +
+      tr("перечисли сильные и слабые места, предложи конкретные правки. Пиши по-русски, без лишних вступлений.\n\n") +
+      tr("Фрагмент:\n{{selection}}"),
+    tags: [tr("редактура"), tr("анализ")],
+    category: tr("Редактура"),
   },
   {
     id: 'simplify',
-    name: 'Переписать проще',
-    description: 'Переписать текст проще и короче, сохранив смысл и факты.',
+    name: tr("Переписать проще"),
+    description: tr("Переписать текст проще и короче, сохранив смысл и факты."),
     instructions:
-      'Перепиши текст ниже проще и короче: убери канцеляризмы и повторы, разбей длинные предложения, ' +
-      'сохрани смысл и факты. Верни только исправленный текст на русском языке.\n\n' +
-      'Текст:\n{{selection}}',
-    tags: ['редактура', 'стиль'],
-    category: 'Редактура',
+      tr("Перепиши текст ниже проще и короче: убери канцеляризмы и повторы, разбей длинные предложения, ") +
+      tr("сохрани смысл и факты. Верни только исправленный текст на русском языке.\n\n") +
+      tr("Текст:\n{{selection}}"),
+    tags: [tr("редактура"), tr("стиль")],
+    category: tr("Редактура"),
   },
   {
     id: 'meeting-notes',
-    name: 'Конспект встречи',
-    description: 'Собрать конспект встречи: решения, задачи, ответственные и сроки.',
+    name: tr("Конспект встречи"),
+    description: tr("Собрать конспект встречи: решения, задачи, ответственные и сроки."),
     instructions:
-      'Составь конспект встречи по тексту заметки: краткое резюме, принятые решения, ' +
-      'задачи с ответственными и сроками (если указаны), открытые вопросы. Пиши по-русски.\n\n' +
-      'Заметка:\n{{page}}',
-    tags: ['встречи', 'конспект'],
+      tr("Составь конспект встречи по тексту заметки: краткое резюме, принятые решения, ") +
+      tr("задачи с ответственными и сроками (если указаны), открытые вопросы. Пиши по-русски.\n\n") +
+      tr("Заметка:\n{{page}}"),
+    tags: [tr("встречи"), tr("конспект")],
     model: 'gpt-4o',
-    category: 'Встречи',
+    category: tr("Встречи"),
   },
   {
     id: 'checklist',
-    name: 'Чек-лист',
-    description: 'Превратить задачу или текст в практичный пошаговый чек-лист.',
+    name: tr("Чек-лист"),
+    description: tr("Превратить задачу или текст в практичный пошаговый чек-лист."),
     instructions:
-      'Составь пошаговый чек-лист по теме запроса с учётом контекста. Пункты короткие, действия в повелительном ' +
-      'наклонении, без воды. Верни маркированный список на русском языке.\n\n' +
-      'Запрос: {{query}}\n\nКонтекст:\n{{selection}}',
-    tags: ['планирование', 'чек-лист'],
+      tr("Составь пошаговый чек-лист по теме запроса с учётом контекста. Пункты короткие, действия в повелительном ") +
+      tr("наклонении, без воды. Верни маркированный список на русском языке.\n\n") +
+      tr("Запрос: {{query}}\n\nКонтекст:\n{{selection}}"),
+    tags: [tr("планирование"), tr("чек-лист")],
     model: 'gpt-4o-mini',
-    category: 'Планирование',
+    category: tr("Планирование"),
   },
   {
     id: 'compare-pages',
-    name: 'Сравнение страниц',
-    description: 'Сравнить две страницы или заметки: общее, различия, выводы.',
+    name: tr("Сравнение страниц"),
+    description: tr("Сравнить две страницы или заметки: общее, различия, выводы."),
     instructions:
-      'Сравни материалы из контекста: выдели общее, ключевые различия и сделай вывод. ' +
-      'Оформи сравнительную таблицу и короткое резюме на русском языке.\n\n' +
-      'Фокус сравнения: {{query}}\n\nМатериалы:\n{{page}}',
-    tags: ['анализ', 'сравнение', 'страницы'],
+      tr("Сравни материалы из контекста: выдели общее, ключевые различия и сделай вывод. ") +
+      tr("Оформи сравнительную таблицу и короткое резюме на русском языке.\n\n") +
+      tr("Фокус сравнения: {{query}}\n\nМатериалы:\n{{page}}"),
+    tags: [tr("анализ"), tr("сравнение"), tr("страницы")],
     allowedTools: ['read_pages', 'search_notes'],
     model: 'gpt-4o',
-    category: 'Анализ',
+    category: tr("Анализ"),
   },
 ];
 
 /** Нормализация строки для поиска: регистр и ё → е. */
 function normText(s: string): string {
-  return (typeof s === 'string' ? s : '').toLowerCase().replace(/ё/g, 'е');
+  return (typeof s === 'string' ? s : '').toLowerCase().replace(/ё/g, 'е' /* i18n-keep */);
 }
 
 /** Фильтр навыков по тегу и категории (без учёта регистра). */
@@ -348,40 +349,40 @@ export function renderSkill(skill: Skill, vars: SkillVars = {}): string {
 export function validateSkill(skill: Skill, existingIds: Iterable<string> = []): SkillValidationResult {
   const errors: string[] = [];
   const s = skill as Partial<Skill> | null | undefined;
-  if (!s || typeof s !== 'object') return { ok: false, errors: ['Навык не передан'] };
+  if (!s || typeof s !== 'object') return { ok: false, errors: [tr("Навык не передан")] };
   const id = typeof s.id === 'string' ? s.id.trim() : '';
-  if (!id) errors.push('Не указан id навыка');
+  if (!id) errors.push(tr("Не указан id навыка"));
   else if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || id.length > 64) {
-    errors.push('Некорректный id навыка: допустимы латинские буквы в нижнем регистре, цифры и дефис');
+    errors.push(tr("Некорректный id навыка: допустимы латинские буквы в нижнем регистре, цифры и дефис"));
   } else {
     const taken = new Set<string>();
     for (const ex of existingIds ?? []) {
       if (typeof ex === 'string') taken.add(ex.trim().toLowerCase());
     }
-    if (taken.has(id.toLowerCase())) errors.push(`Идентификатор навыка уже занят: ${id}`);
+    if (taken.has(id.toLowerCase())) errors.push(tr("Идентификатор навыка уже занят: {0}", id));
   }
-  if (typeof s.name !== 'string' || !s.name.trim()) errors.push('Не указано название навыка (name)');
+  if (typeof s.name !== 'string' || !s.name.trim()) errors.push(tr("Не указано название навыка (name)"));
   if (typeof s.description !== 'string' || !s.description.trim()) {
-    errors.push('Не указано описание навыка (description)');
+    errors.push(tr("Не указано описание навыка (description)"));
   }
   if (typeof s.instructions !== 'string' || !s.instructions.trim()) {
-    errors.push('Не заданы инструкции навыка (instructions)');
+    errors.push(tr("Не заданы инструкции навыка (instructions)"));
   }
   if (s.tags !== undefined) {
-    if (!Array.isArray(s.tags)) errors.push('Поле tags должно быть массивом строк');
-    else if (s.tags.some((t) => typeof t !== 'string' || !t.trim())) errors.push('Пустой тег в tags');
+    if (!Array.isArray(s.tags)) errors.push(tr("Поле tags должно быть массивом строк"));
+    else if (s.tags.some((t) => typeof t !== 'string' || !t.trim())) errors.push(tr("Пустой тег в tags"));
   }
   if (s.allowedTools !== undefined) {
-    if (!Array.isArray(s.allowedTools)) errors.push('Поле allowedTools должно быть массивом строк');
+    if (!Array.isArray(s.allowedTools)) errors.push(tr("Поле allowedTools должно быть массивом строк"));
     else if (s.allowedTools.some((t) => typeof t !== 'string' || !t.trim())) {
-      errors.push('Пустой инструмент в allowedTools');
+      errors.push(tr("Пустой инструмент в allowedTools"));
     }
   }
   if (s.model !== undefined && (typeof s.model !== 'string' || !s.model.trim())) {
-    errors.push('Пустое значение model');
+    errors.push(tr("Пустое значение model"));
   }
   if (s.category !== undefined && (typeof s.category !== 'string' || !s.category.trim())) {
-    errors.push('Пустое значение category');
+    errors.push(tr("Пустое значение category"));
   }
   return { ok: errors.length === 0, errors };
 }

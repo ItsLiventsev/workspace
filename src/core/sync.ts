@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { AppSettings } from './settings';
 import type { Store } from './store';
 import { basicAuth, davUrl, webdavPut, type FetchLike } from './webdav';
@@ -241,7 +242,7 @@ export async function syncWithWebDav(
     errors: [],
   };
 
-  if (!settings.webdavUrl.trim()) throw new Error('Не указан адрес WebDAV');
+  if (!settings.webdavUrl.trim()) throw new Error(tr("Не указан адрес WebDAV"));
   const base = davUrl(settings.webdavUrl, 'itsnotes');
 
   await mkcol(base, user, pass, f);
@@ -373,7 +374,7 @@ export async function syncWithWebDav(
       if (lc === undefined && re !== undefined) {
         const content = await davGet(fileUrl, user, pass, f);
         if (content == null) {
-          summary.errors.push(`${path}: GET не удался`);
+          summary.errors.push(tr("{0}: GET не удался", path));
         } else {
           await store.writeFile(path, content);
           summary.downloaded += 1;
@@ -409,7 +410,7 @@ export async function syncWithWebDav(
       if (!localChanged && remoteChanged) {
         const content = await davGet(fileUrl, user, pass, f);
         if (content == null) {
-          summary.errors.push(`${path}: GET не удался`);
+          summary.errors.push(tr("{0}: GET не удался", path));
         } else if (hashText(content) === lh) {
           // содержимое фактически не изменилось — только обновляем ETag в состоянии
           if (bases[path] === undefined) setSyncBase(bases, path, lc);

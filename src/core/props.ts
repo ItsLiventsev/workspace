@@ -1,16 +1,17 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 
 /** Тип свойства страницы (влияет на редактор значения в панели «Свойства»). */
 export type PropType = 'text' | 'number' | 'date' | 'checkbox' | 'url' | 'select' | 'multi';
 
 export const PROP_TYPE_OPTIONS: { value: PropType; label: string }[] = [
-  { value: 'text', label: 'Текст' },
-  { value: 'number', label: 'Число' },
-  { value: 'date', label: 'Дата' },
-  { value: 'checkbox', label: 'Чекбокс' },
-  { value: 'url', label: 'Ссылка' },
-  { value: 'select', label: 'Выбор' },
-  { value: 'multi', label: 'Мультивыбор' },
+  { value: 'text', label: tr("Текст") },
+  { value: 'number', label: tr("Число") },
+  { value: 'date', label: tr("Дата") },
+  { value: 'checkbox', label: tr("Чекбокс") },
+  { value: 'url', label: tr("Ссылка") },
+  { value: 'select', label: tr("Выбор") },
+  { value: 'multi', label: tr("Мультивыбор") },
 ];
 
 const PROP_TYPES: PropType[] = ['text', 'number', 'date', 'checkbox', 'url', 'select', 'multi'];
@@ -97,7 +98,7 @@ export function normalizePropValue(type: PropType, raw: string): string {
   const v = (raw ?? '').trim();
   switch (type) {
     case 'checkbox':
-      return v === 'true' || v === '1' || v.toLowerCase() === 'да' || v.toLowerCase() === 'yes'
+      return v === 'true' || v === '1' || v.toLowerCase() === "да" /* i18n-keep */ || v.toLowerCase() === 'yes'
         ? 'true'
         : 'false';
     case 'number': {

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Настройки внешнего вида: акцентные палитры, шрифты, размер текста и плотность.
  * Отдельный модуль без DOM-зависимостей: применяет значения к любому корню
@@ -18,13 +19,13 @@ export interface AccentPreset {
 }
 
 export const ACCENTS: AccentPreset[] = [
-  { id: 'steel', label: 'Сталь', color: '#2f5b74', soft: '#e1ecf1', colorDark: '#96c2da', softDark: '#1d2c36' },
-  { id: 'clay', label: 'Терракота', color: '#a8421c', soft: '#f7e3d7', colorDark: '#f0a17f', softDark: '#33231c' },
-  { id: 'olive', label: 'Олива', color: '#5a6a12', soft: '#eef0d2', colorDark: '#cfd47a', softDark: '#2b2f1a' },
-  { id: 'plum', label: 'Слива', color: '#8b3a62', soft: '#f3e0ea', colorDark: '#eba1c0', softDark: '#34212d' },
-  { id: 'violet', label: 'Фиолет', color: '#55447a', soft: '#eae5f1', colorDark: '#bfaee0', softDark: '#282338' },
-  { id: 'ochre', label: 'Охра', color: '#8a5a00', soft: '#f5e8c6', colorDark: '#e8c26a', softDark: '#332e1b' },
-  { id: 'green', label: 'Зелень', color: '#2c7450', soft: '#e4efe7', colorDark: '#8bd3ae', softDark: '#1a3229' },
+  { id: 'steel', label: tr("Сталь"), color: '#2f5b74', soft: '#e1ecf1', colorDark: '#96c2da', softDark: '#1d2c36' },
+  { id: 'clay', label: tr("Терракота"), color: '#a8421c', soft: '#f7e3d7', colorDark: '#f0a17f', softDark: '#33231c' },
+  { id: 'olive', label: tr("Олива"), color: '#5a6a12', soft: '#eef0d2', colorDark: '#cfd47a', softDark: '#2b2f1a' },
+  { id: 'plum', label: tr("Слива"), color: '#8b3a62', soft: '#f3e0ea', colorDark: '#eba1c0', softDark: '#34212d' },
+  { id: 'violet', label: tr("Фиолет"), color: '#55447a', soft: '#eae5f1', colorDark: '#bfaee0', softDark: '#282338' },
+  { id: 'ochre', label: tr("Охра"), color: '#8a5a00', soft: '#f5e8c6', colorDark: '#e8c26a', softDark: '#332e1b' },
+  { id: 'green', label: tr("Зелень"), color: '#2c7450', soft: '#e4efe7', colorDark: '#8bd3ae', softDark: '#1a3229' },
 ];
 
 export interface FontPreset {
@@ -38,16 +39,16 @@ export interface FontPreset {
 
 /** Доступные офлайн шрифты: Golos Text, Unbounded, JetBrains Mono. */
 export const FONTS: FontPreset[] = [
-  { id: 'golos', label: 'Голос', stack: '"Golos Text", sans-serif' },
+  { id: 'golos', label: tr("Голос"), stack: '"Golos Text", sans-serif' },
   {
     id: 'unbounded',
     label: 'Unbounded',
     stack: '"Golos Text", "Unbounded", sans-serif',
     display: '"Unbounded", "Golos Text", sans-serif',
   },
-  { id: 'system', label: 'Системный', stack: 'ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif' },
-  { id: 'serif', label: 'С засечками', stack: 'Georgia, "Times New Roman", serif' },
-  { id: 'mono', label: 'Моноширинный', stack: '"JetBrains Mono", monospace' },
+  { id: 'system', label: tr("Системный"), stack: 'ui-sans-serif, system-ui, "Segoe UI", Arial, sans-serif' },
+  { id: 'serif', label: tr("С засечками"), stack: 'Georgia, "Times New Roman", serif' },
+  { id: 'mono', label: tr("Моноширинный"), stack: '"JetBrains Mono", monospace' },
 ];
 
 export type Density = 'compact' | 'normal' | 'comfortable';

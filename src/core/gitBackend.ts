@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-20 (core): Git-бэкенд без библиотеки git.
  *
@@ -181,7 +182,7 @@ function cleanFileBase(input: string): string {
     .replace(/^\.+/, '')
     .replace(/[. ]+$/g, '');
   if (base.length > 80) base = base.slice(0, 80).trim().replace(/[. ]+$/g, '');
-  if (!base) base = 'Без названия';
+  if (!base) base = tr("Без названия");
   if (RESERVED_WIN.test(base)) base = `_${base}`;
   return base;
 }
@@ -201,22 +202,22 @@ function cleanFolderSegment(segment: string): string {
 function sanitizeFolder(folder: unknown): string {
   if (folder === undefined || folder === null) return '';
   if (typeof folder !== 'string') {
-    throw new GitBackendError('INVALID_PATH', 'Папка должна быть строкой');
+    throw new GitBackendError('INVALID_PATH', tr("Папка должна быть строкой"));
   }
   const raw = folder.trim().replace(/\\/g, '/');
   if (!raw) return '';
   if (/[\u0000-\u001f\u007f]/.test(raw)) {
-    throw new GitBackendError('INVALID_PATH', 'Папка содержит управляющие символы');
+    throw new GitBackendError('INVALID_PATH', tr("Папка содержит управляющие символы"));
   }
   const out: string[] = [];
   for (const seg of raw.split('/')) {
     if (seg === '' || seg === '.') continue;
     if (seg === '..') {
-      throw new GitBackendError('INVALID_PATH', `Папка не может содержать «..»: ${folder}`);
+      throw new GitBackendError('INVALID_PATH', tr("Папка не может содержать «..»: {0}", folder));
     }
     const clean = cleanFolderSegment(seg);
     if (!clean) {
-      throw new GitBackendError('INVALID_PATH', `Недопустимый сегмент папки: ${seg}`);
+      throw new GitBackendError('INVALID_PATH', tr("Недопустимый сегмент папки: {0}", seg));
     }
     out.push(clean);
   }
@@ -257,7 +258,7 @@ function asText(value: unknown): string {
 }
 
 function pageTitle(page: Page): string {
-  return typeof page.title === 'string' && page.title.trim() ? page.title : 'Без названия';
+  return typeof page.title === 'string' && page.title.trim() ? page.title : tr("Без названия");
 }
 
 // ——— Экспорт страниц ———
@@ -501,7 +502,7 @@ export function parseGitMarkdown(text: string): ParsedGitMarkdown {
     fileName: asText(raw.fileName),
     extra,
   };
-  const title = meta.title.trim() ? meta.title : firstHeading(body) || 'Без названия';
+  const title = meta.title.trim() ? meta.title : firstHeading(body) || tr("Без названия");
   return { meta, title, body };
 }
 
@@ -546,7 +547,7 @@ export function gitFilesToPages(files: readonly GitFileInput[]): Page[] {
     const heading = headingMatch && headingMatch[1] ? headingMatch[1].trim() : '';
     const title = meta.title.trim()
       ? meta.title
-      : heading || stemOfPath(fileName) || 'Без названия';
+      : heading || stemOfPath(fileName) || tr("Без названия");
 
     let blocks = parseMarkdown(parsed.body);
     if (blocks.length === 0) {
@@ -672,7 +673,7 @@ export function applySyncPlan(
 ): Record<string, string> {
   const resolution = opts.conflictResolution ?? 'skip';
   if (resolution !== 'skip' && resolution !== 'local' && resolution !== 'remote') {
-    throw new RangeError(`Неизвестное разрешение конфликта: ${String(resolution)}`);
+    throw new RangeError(tr("Неизвестное разрешение конфликта: {0}", String(resolution)));
   }
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(files ?? {})) {
@@ -758,12 +759,12 @@ export function commitMessageForPlan(
 
   const total = toWrite.length + toDelete.length + conflicts.length;
   if (total === 0) {
-    return opts.title && opts.title.trim() ? opts.title.trim() : 'sync: нет изменений';
+    return opts.title && opts.title.trim() ? opts.title.trim() : tr("sync: нет изменений");
   }
   const header =
     opts.title && opts.title.trim()
       ? opts.title.trim()
-      : `sync: записать ${toWrite.length}, удалить ${toDelete.length}, конфликтов ${conflicts.length}`;
+      : tr("sync: записать {0}, удалить {1}, конфликтов {2}", toWrite.length, toDelete.length, conflicts.length);
 
   const lines: string[] = [header];
   const section = (label: string, paths: string[]): void => {
@@ -771,10 +772,10 @@ export function commitMessageForPlan(
     lines.push('', `${label} (${paths.length}):`);
     const shown = paths.slice(0, maxPaths);
     for (const p of shown) lines.push(`- ${p}`);
-    if (paths.length > shown.length) lines.push(`- … ещё ${paths.length - shown.length}`);
+    if (paths.length > shown.length) lines.push(tr("- … ещё {0}", paths.length - shown.length));
   };
-  section('Записано', toWrite);
-  section('Удалено', toDelete);
-  section('Конфликты', conflicts);
+  section(tr("Записано"), toWrite);
+  section(tr("Удалено"), toDelete);
+  section(tr("Конфликты"), conflicts);
   return lines.join('\n');
 }

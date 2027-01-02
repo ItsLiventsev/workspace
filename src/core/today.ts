@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Данные для дашборда «Сегодня».
  *
@@ -33,28 +34,28 @@ export function todayIso(now: Date = new Date()): string {
 }
 
 const MONTHS_GENITIVE = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
+  tr("января"),
+  tr("февраля"),
+  tr("марта"),
+  tr("апреля"),
+  tr("мая"),
+  tr("июня"),
+  tr("июля"),
+  tr("августа"),
+  tr("сентября"),
+  tr("октября"),
+  tr("ноября"),
+  tr("декабря"),
 ];
 
 const WEEKDAYS = [
-  'воскресенье',
-  'понедельник',
-  'вторник',
-  'среда',
-  'четверг',
-  'пятница',
-  'суббота',
+  tr("воскресенье"),
+  tr("понедельник"),
+  tr("вторник"),
+  tr("среда"),
+  tr("четверг"),
+  tr("пятница"),
+  tr("суббота"),
 ];
 
 /** Подпись даты для шапки: «2 января 2027, суббота». Невалидная дата → ''. */
@@ -90,10 +91,10 @@ export function daysOverdue(due: string, today: string): number {
 export function dueLabel(due: string, today: string): string {
   const diff = daysBetween(today, due);
   if (diff === null) return '';
-  if (diff < 0) return `просрочено на ${-diff} дн.`;
-  if (diff === 0) return 'сегодня';
-  if (diff === 1) return 'завтра';
-  return `через ${diff} дн.`;
+  if (diff < 0) return tr("просрочено на {0} дн.", -diff);
+  if (diff === 0) return tr("сегодня");
+  if (diff === 1) return tr("завтра");
+  return tr("через {0} дн.", diff);
 }
 
 /** Понедельник — начало недели: ключ недели `YYYY-MM-DD` для группировки. */

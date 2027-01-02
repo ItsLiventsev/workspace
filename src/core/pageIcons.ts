@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { IconName } from '../components/Icon';
 
 /** Цвета иконок страниц. */
@@ -25,29 +26,29 @@ export const PAGE_EMOJIS = [
 
 /** Базовый набор встроенных SVG-иконок (имена из Icon.tsx). */
 export const PAGE_GLYPHS: { name: IconName; label: string }[] = [
-  { name: 'file', label: 'Заметка' },
-  { name: 'star', label: 'Звезда' },
-  { name: 'pencil', label: 'Карандаш' },
-  { name: 'comment', label: 'Комментарий' },
-  { name: 'link', label: 'Ссылка' },
-  { name: 'cloud', label: 'Облако' },
-  { name: 'sparkles', label: 'Искры' },
-  { name: 'palette', label: 'Палитра' },
-  { name: 'puzzle', label: 'Пазл' },
-  { name: 'archive', label: 'Архив' },
-  { name: 'history', label: 'История' },
-  { name: 'search', label: 'Поиск' },
-  { name: 'sun', label: 'Солнце' },
-  { name: 'moon', label: 'Луна' },
-  { name: 'help', label: 'Справка' },
-  { name: 'list', label: 'Список' },
-  { name: 'tree', label: 'Структура' },
-  { name: 'eye', label: 'Просмотр' },
-  { name: 'printer', label: 'Печать' },
-  { name: 'download', label: 'Загрузка' },
-  { name: 'sliders', label: 'Настройки' },
-  { name: 'panel', label: 'Панель' },
-  { name: 'plus', label: 'Плюс' },
+  { name: 'file', label: tr("Заметка") },
+  { name: 'star', label: tr("Звезда") },
+  { name: 'pencil', label: tr("Карандаш") },
+  { name: 'comment', label: tr("Комментарий") },
+  { name: 'link', label: tr("Ссылка") },
+  { name: 'cloud', label: tr("Облако") },
+  { name: 'sparkles', label: tr("Искры") },
+  { name: 'palette', label: tr("Палитра") },
+  { name: 'puzzle', label: tr("Пазл") },
+  { name: 'archive', label: tr("Архив") },
+  { name: 'history', label: tr("История") },
+  { name: 'search', label: tr("Поиск") },
+  { name: 'sun', label: tr("Солнце") },
+  { name: 'moon', label: tr("Луна") },
+  { name: 'help', label: tr("Справка") },
+  { name: 'list', label: tr("Список") },
+  { name: 'tree', label: tr("Структура") },
+  { name: 'eye', label: tr("Просмотр") },
+  { name: 'printer', label: tr("Печать") },
+  { name: 'download', label: tr("Загрузка") },
+  { name: 'sliders', label: tr("Настройки") },
+  { name: 'panel', label: tr("Панель") },
+  { name: 'plus', label: tr("Плюс") },
 ];
 
 export type ParsedPageIcon =

@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * Adapter-слой между старым форматом блока `itsnotes-db` (core/db: Database с
  * properties/rows/views) и ядром БД v2 (core/db2: колонки/строки/сохраняемые view).
@@ -116,26 +117,26 @@ export interface FilterOpOption {
 
 /** Операторы фильтрации, поддерживаемые адаптером. */
 export const FILTER_OPS: FilterOpOption[] = [
-  { value: 'contains', label: 'содержит' },
-  { value: 'not_contains', label: 'не содержит' },
+  { value: 'contains', label: tr("содержит") },
+  { value: 'not_contains', label: tr("не содержит") },
   { value: 'equals', label: '=' },
   { value: 'not_equals', label: '≠' },
   { value: 'gt', label: '>' },
   { value: 'gte', label: '≥' },
   { value: 'lt', label: '<' },
   { value: 'lte', label: '≤' },
-  { value: 'empty', label: 'пусто' },
-  { value: 'not_empty', label: 'не пусто' },
+  { value: 'empty', label: tr("пусто") },
+  { value: 'not_empty', label: tr("не пусто") },
 ];
 
 /** Варианты итоговой статистики колонки для UI. */
 export const STAT_OPTIONS: FilterOpOption[] = [
-  { value: '', label: 'Нет' },
-  { value: 'sum', label: 'Сумма' },
-  { value: 'avg', label: 'Среднее' },
-  { value: 'min', label: 'Минимум' },
-  { value: 'max', label: 'Максимум' },
-  { value: 'count', label: 'Количество' },
+  { value: '', label: tr("Нет") },
+  { value: 'sum', label: tr("Сумма") },
+  { value: 'avg', label: tr("Среднее") },
+  { value: 'min', label: tr("Минимум") },
+  { value: 'max', label: tr("Максимум") },
+  { value: 'count', label: tr("Количество") },
 ];
 
 /* ------------------------------------------------------------------ */
@@ -253,7 +254,7 @@ function sanitizeTemplate(raw: unknown): Db2UiTemplate | null {
         ? raw.name.trim()
         : typeof raw.title === 'string' && raw.title.trim()
           ? raw.title.trim()
-          : 'Шаблон',
+          : tr("Шаблон"),
     cells,
   };
   if (typeof raw.createdAt === 'string' && raw.createdAt) tpl.createdAt = raw.createdAt;
@@ -383,7 +384,7 @@ export function viewToLegacy(view: DbViewConfig): DbView {
     : 'list';
   const out: DbView = {
     id: view.id,
-    name: view.name || DB2_VIEW_LABELS[view.type] || 'Таблица',
+    name: view.name || DB2_VIEW_LABELS[view.type] || tr("Таблица"),
     type: legacyType,
   };
   if (view.groupBy) out.groupBy = view.groupBy;
@@ -869,10 +870,10 @@ export function serializeDbUi(model: Db2UiModel): string {
 
 function nextColumnName(columns: Db2Column[]): string {
   const names = new Set(columns.map((c) => c.name));
-  if (!names.has('Свойство')) return 'Свойство';
+  if (!names.has(tr("Свойство"))) return tr("Свойство");
   let n = 2;
-  while (names.has(`Свойство ${n}`)) n++;
-  return `Свойство ${n}`;
+  while (names.has(tr("Свойство {0}", n))) n++;
+  return tr("Свойство {0}", n);
 }
 
 export function updateModelName(model: Db2UiModel, name: string): Db2UiModel {
@@ -1122,7 +1123,7 @@ export function addTemplate(
     id,
     name:
       (template.name ?? template.title ?? '').trim() ||
-      `Шаблон ${model.templates.length + 1}`,
+      tr("Шаблон {0}", model.templates.length + 1),
     cells,
   };
   return { ...model, templates: [...model.templates, tpl] };
@@ -1151,7 +1152,7 @@ export function templateFromRow(model: Db2UiModel, rowId: string, name?: string)
     if (value !== undefined) cells[col.id] = cloneCellValue(value);
   }
   return addTemplate(model, {
-    name: (name ?? '').trim() || `Шаблон ${model.templates.length + 1}`,
+    name: (name ?? '').trim() || tr("Шаблон {0}", model.templates.length + 1),
     cells,
   });
 }
@@ -1175,7 +1176,7 @@ export function createViewConfig(
   const id = opts.id && opts.id.trim() ? opts.id.trim() : newId('v');
   const view: DbViewConfig = {
     id,
-    name: (opts.name ?? '').trim() || DB2_VIEW_LABELS[t] || 'Таблица',
+    name: (opts.name ?? '').trim() || DB2_VIEW_LABELS[t] || tr("Таблица"),
     type: t,
   };
   const cols = columns ?? [];
@@ -1343,18 +1344,18 @@ function matchCondition(
   };
   switch (op) {
     case 'contains':
-    case 'содержит':
+    case "содержит" /* i18n-keep */:
       return lowerText.includes(lowerTarget);
     case 'not_contains':
-    case 'не_содержит':
+    case "не_содержит" /* i18n-keep */:
       return !lowerText.includes(lowerTarget);
     case 'starts_with':
-    case 'начинается_с':
+    case "начинается_с" /* i18n-keep */:
       return lowerText.startsWith(lowerTarget);
     case 'equals':
     case 'eq':
     case '=':
-    case 'равно': {
+    case "равно" /* i18n-keep */: {
       const num = numeric();
       if (
         num &&
@@ -1367,7 +1368,7 @@ function matchCondition(
     case 'not_equals':
     case 'ne':
     case '!=':
-    case 'не_равно': {
+    case "не_равно" /* i18n-keep */: {
       const num = numeric();
       if (
         num &&
@@ -1379,7 +1380,7 @@ function matchCondition(
     }
     case 'gt':
     case '>':
-    case 'больше': {
+    case "больше" /* i18n-keep */: {
       if (col.type === 'checkbox') return Number(Boolean(value)) > Number(Boolean(target));
       const num = numeric();
       if (num && (col.type === 'number' || col.type === 'rating' || col.type === 'progress')) {
@@ -1389,7 +1390,7 @@ function matchCondition(
     }
     case 'gte':
     case '>=':
-    case 'больше_или_равно': {
+    case "больше_или_равно" /* i18n-keep */: {
       const num = numeric();
       if (num && (col.type === 'number' || col.type === 'rating' || col.type === 'progress')) {
         return num.a >= num.b;
@@ -1398,7 +1399,7 @@ function matchCondition(
     }
     case 'lt':
     case '<':
-    case 'меньше': {
+    case "меньше" /* i18n-keep */: {
       if (col.type === 'checkbox') return Number(Boolean(value)) < Number(Boolean(target));
       const num = numeric();
       if (num && (col.type === 'number' || col.type === 'rating' || col.type === 'progress')) {
@@ -1408,7 +1409,7 @@ function matchCondition(
     }
     case 'lte':
     case '<=':
-    case 'меньше_или_равно': {
+    case "меньше_или_равно" /* i18n-keep */: {
       const num = numeric();
       if (num && (col.type === 'number' || col.type === 'rating' || col.type === 'progress')) {
         return num.a <= num.b;
@@ -1417,11 +1418,11 @@ function matchCondition(
     }
     case 'empty':
     case 'is_empty':
-    case 'пусто':
+    case "пусто" /* i18n-keep */:
       return isEmptyCell(col, value);
     case 'not_empty':
     case 'filled':
-    case 'не_пусто':
+    case "не_пусто" /* i18n-keep */:
       return !isEmptyCell(col, value);
     default:
       return lowerText.includes(lowerTarget);
@@ -1579,8 +1580,8 @@ export function groupModelRows(
       (row.cells?.[prop.id] ? yes : no).push(row);
     }
     return [
-      { id: 'true', label: '☑ Да', rows: yes },
-      { id: 'false', label: '☐ Нет', rows: no },
+      { id: 'true', label: tr("☑ Да"), rows: yes },
+      { id: 'false', label: tr("☐ Нет"), rows: no },
     ];
   }
   if (prop.type === 'select') {

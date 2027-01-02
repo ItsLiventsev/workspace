@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * P2-06: лента-таймлайн.
  *
@@ -61,33 +62,33 @@ export interface TimelineStats {
 const DEFAULT_EXCERPT = 140;
 
 const MONTHS_NOMINATIVE = [
-  'январь',
-  'февраль',
-  'март',
-  'апрель',
-  'май',
-  'июнь',
-  'июль',
-  'август',
-  'сентябрь',
-  'октябрь',
-  'ноябрь',
-  'декабрь',
+  tr("январь"),
+  tr("февраль"),
+  tr("март"),
+  tr("апрель"),
+  tr("май"),
+  tr("июнь"),
+  tr("июль"),
+  tr("август"),
+  tr("сентябрь"),
+  tr("октябрь"),
+  tr("ноябрь"),
+  tr("декабрь"),
 ];
 
 const MONTHS_GENITIVE = [
-  'января',
-  'февраля',
-  'марта',
-  'апреля',
-  'мая',
-  'июня',
-  'июля',
-  'августа',
-  'сентября',
-  'октября',
-  'ноября',
-  'декабря',
+  tr("января"),
+  tr("февраля"),
+  tr("марта"),
+  tr("апреля"),
+  tr("мая"),
+  tr("июня"),
+  tr("июля"),
+  tr("августа"),
+  tr("сентября"),
+  tr("октября"),
+  tr("ноября"),
+  tr("декабря"),
 ];
 
 interface ParsedDate {
@@ -284,7 +285,7 @@ export function toTimelineEntry(page: Page, opts: TimelineOptions = {}): Timelin
 
   return {
     pageId: page.id,
-    title: (page.title ?? '').trim() || 'Без названия',
+    title: (page.title ?? '').trim() || tr("Без названия"),
     date: key,
     timestamp: parsed.toISOString(),
     tags,

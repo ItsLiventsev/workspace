@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 /**
  * ИИ-правки заметок itsnotes (v0.10): протокол propose_edit, применение правок
  * к странице, режимы Write/Review, один undo, чат в доке с историей и разбор
@@ -50,7 +51,7 @@ export interface ParsedEdits {
 
 function extractJsonLoose(raw: string): { value?: unknown; error?: string } {
   const text = raw.replace(/^\uFEFF/, '').trim();
-  if (!text) return { error: 'Пустой ответ: нет JSON.' };
+  if (!text) return { error: tr("Пустой ответ: нет JSON.") };
   const candidates: string[] = [];
   const fenceRe = /```[a-zA-Z0-9_-]*\s*\n?([\s\S]*?)```/g;
   let m: RegExpExecArray | null;
@@ -73,58 +74,58 @@ function extractJsonLoose(raw: string): { value?: unknown; error?: string } {
       lastError = e instanceof Error ? e.message : String(e);
     }
   }
-  return { error: `Не удалось разобрать JSON правок: ${lastError}` };
+  return { error: tr("Не удалось разобрать JSON правок: {0}", lastError) };
 }
 
 function normalizeBlockPatch(raw: unknown, where: string): { patch?: Partial<Block>; error?: string } {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { error: `${where}: поле block должно быть объектом.` };
+    return { error: tr("{0}: поле block должно быть объектом.", where) };
   }
   const o = raw as Record<string, unknown>;
   const patch: Partial<Block> = {};
   if (o.id !== undefined) {
-    if (typeof o.id !== 'string' || !o.id.trim()) return { error: `${where}: block.id должен быть непустой строкой.` };
+    if (typeof o.id !== 'string' || !o.id.trim()) return { error: tr("{0}: block.id должен быть непустой строкой.", where) };
     patch.id = o.id.trim();
   }
   if (o.type !== undefined) {
-    if (typeof o.type !== 'string' || !o.type.trim()) return { error: `${where}: block.type должен быть непустой строкой.` };
+    if (typeof o.type !== 'string' || !o.type.trim()) return { error: tr("{0}: block.type должен быть непустой строкой.", where) };
     patch.type = o.type.trim() as BlockType;
   }
   if (o.text !== undefined) {
-    if (typeof o.text !== 'string') return { error: `${where}: block.text должен быть строкой.` };
+    if (typeof o.text !== 'string') return { error: tr("{0}: block.text должен быть строкой.", where) };
     patch.text = o.text;
   }
   if (o.checked !== undefined) {
-    if (typeof o.checked !== 'boolean') return { error: `${where}: block.checked должен быть логическим значением.` };
+    if (typeof o.checked !== 'boolean') return { error: tr("{0}: block.checked должен быть логическим значением.", where) };
     patch.checked = o.checked;
   }
   if (o.indent !== undefined) {
-    if (typeof o.indent !== 'number' || !Number.isFinite(o.indent)) return { error: `${where}: block.indent должен быть числом.` };
+    if (typeof o.indent !== 'number' || !Number.isFinite(o.indent)) return { error: tr("{0}: block.indent должен быть числом.", where) };
     patch.indent = o.indent;
   }
   if (o.sketch !== undefined) {
-    if (!o.sketch || typeof o.sketch !== 'object') return { error: `${where}: block.sketch должен быть объектом.` };
+    if (!o.sketch || typeof o.sketch !== 'object') return { error: tr("{0}: block.sketch должен быть объектом.", where) };
     patch.sketch = o.sketch as Block['sketch'];
   }
   if (o.sketchFile !== undefined) {
-    if (typeof o.sketchFile !== 'string') return { error: `${where}: block.sketchFile должен быть строкой.` };
+    if (typeof o.sketchFile !== 'string') return { error: tr("{0}: block.sketchFile должен быть строкой.", where) };
     patch.sketchFile = o.sketchFile;
   }
   if (o.src !== undefined) {
-    if (typeof o.src !== 'string') return { error: `${where}: block.src должен быть строкой.` };
+    if (typeof o.src !== 'string') return { error: tr("{0}: block.src должен быть строкой.", where) };
     patch.src = o.src;
   }
   if (o.caption !== undefined) {
-    if (typeof o.caption !== 'string') return { error: `${where}: block.caption должен быть строкой.` };
+    if (typeof o.caption !== 'string') return { error: tr("{0}: block.caption должен быть строкой.", where) };
     patch.caption = o.caption;
   }
   return { patch };
 }
 
 function normalizeEdit(raw: unknown, index: number): { edit?: ProposedEdit; error?: string } {
-  const where = `Правка №${index + 1}`;
+  const where = tr("Правка №{0}", index + 1);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { error: `${where}: ожидается объект.` };
+    return { error: tr("{0}: ожидается объект.", where) };
   }
   const o = raw as Record<string, unknown>;
   const id = typeof o.id === 'string' && o.id.trim() ? o.id.trim() : undefined;
@@ -132,15 +133,15 @@ function normalizeEdit(raw: unknown, index: number): { edit?: ProposedEdit; erro
   // find/replace — если в объекте есть find или replace.
   if ('find' in o || 'replace' in o) {
     if (typeof o.find !== 'string' || o.find.length === 0) {
-      return { error: `${where}: поле find должно быть непустой строкой.` };
+      return { error: tr("{0}: поле find должно быть непустой строкой.", where) };
     }
     if (typeof o.replace !== 'string') {
-      return { error: `${where}: поле replace должно быть строкой.` };
+      return { error: tr("{0}: поле replace должно быть строкой.", where) };
     }
     let blockId: string | undefined;
     if (o.blockId !== undefined && o.blockId !== null) {
       if (typeof o.blockId !== 'string' || !o.blockId.trim()) {
-        return { error: `${where}: поле blockId должно быть непустой строкой.` };
+        return { error: tr("{0}: поле blockId должно быть непустой строкой.", where) };
       }
       blockId = o.blockId.trim();
     }
@@ -153,14 +154,14 @@ function normalizeEdit(raw: unknown, index: number): { edit?: ProposedEdit; erro
   // Правка над блоком.
   const type = o.type;
   if (type !== 'replace' && type !== 'insert' && type !== 'delete') {
-    return { error: `${where}: неизвестный тип правки «${String(type ?? '')}».` };
+    return { error: tr("{0}: неизвестный тип правки «{1}».", where, String(type ?? '')) };
   }
   const blockId = typeof o.blockId === 'string' ? o.blockId.trim() : '';
-  if (!blockId) return { error: `${where}: поле blockId обязательно.` };
+  if (!blockId) return { error: tr("{0}: поле blockId обязательно.", where) };
 
   let text: string | undefined;
   if (o.text !== undefined) {
-    if (typeof o.text !== 'string') return { error: `${where}: поле text должно быть строкой.` };
+    if (typeof o.text !== 'string') return { error: tr("{0}: поле text должно быть строкой.", where) };
     text = o.text;
   }
   let blockPatch: Partial<Block> | undefined;
@@ -170,7 +171,7 @@ function normalizeEdit(raw: unknown, index: number): { edit?: ProposedEdit; erro
     blockPatch = r.patch;
   }
   if (type !== 'delete' && text === undefined && !blockPatch) {
-    return { error: `${where}: для правки «${type}» нужен text или block.` };
+    return { error: tr("{0}: для правки «{1}» нужен text или block.", where, type) };
   }
   const edit: BlockEdit = { type, blockId };
   if (id) edit.id = id;
@@ -199,9 +200,9 @@ export function parseProposedEdits(raw: unknown): ParsedEdits {
     const o = value as Record<string, unknown>;
     if (Array.isArray(o.edits)) items = o.edits;
     else if ('find' in o || 'replace' in o || 'type' in o) items = [o];
-    else return { edits: [], errors: ['В ответе нет списка правок (edits).'] };
+    else return { edits: [], errors: [tr("В ответе нет списка правок (edits).")] };
   } else {
-    return { edits: [], errors: ['Ожидается массив правок или JSON-строка.'] };
+    return { edits: [], errors: [tr("Ожидается массив правок или JSON-строка.")] };
   }
   const edits: ProposedEdit[] = [];
   items.forEach((item, i) => {
@@ -265,32 +266,32 @@ function mergeBlock(original: Block, edit: BlockEdit): Block {
  */
 export function applyProposedEdit(page: Page, edit: ProposedEdit): ApplyEditResult {
   if (!edit || typeof edit !== 'object') {
-    return { page, applied: false, reason: 'Некорректная правка.' };
+    return { page, applied: false, reason: tr("Некорректная правка.") };
   }
   const blocks = page.blocks ?? [];
 
   if (!isBlockEdit(edit)) {
     const find = typeof edit.find === 'string' ? edit.find : '';
-    if (!find) return { page, applied: false, reason: 'Пустой шаблон поиска (find).' };
+    if (!find) return { page, applied: false, reason: tr("Пустой шаблон поиска (find).") };
     if (typeof edit.replace !== 'string') {
-      return { page, applied: false, reason: 'Поле replace должно быть строкой.' };
+      return { page, applied: false, reason: tr("Поле replace должно быть строкой.") };
     }
     let idx = -1;
     if (edit.blockId) {
       idx = blocks.findIndex((b) => b.id === edit.blockId);
-      if (idx < 0) return { page, applied: false, reason: `Блок «${edit.blockId}» не найден.` };
+      if (idx < 0) return { page, applied: false, reason: tr("Блок «{0}» не найден.", edit.blockId) };
       if (!blocks[idx].text.includes(find)) {
-        return { page, applied: false, reason: `Фрагмент не найден в блоке «${edit.blockId}».` };
+        return { page, applied: false, reason: tr("Фрагмент не найден в блоке «{0}».", edit.blockId) };
       }
     } else {
       idx = blocks.findIndex((b) => typeof b.text === 'string' && b.text.includes(find));
-      if (idx < 0) return { page, applied: false, reason: 'Фрагмент не найден ни в одном блоке.' };
+      if (idx < 0) return { page, applied: false, reason: tr("Фрагмент не найден ни в одном блоке.") };
     }
     const block = blocks[idx];
     const pos = block.text.indexOf(find);
     const text = block.text.slice(0, pos) + edit.replace + block.text.slice(pos + find.length);
     if (text === block.text) {
-      return { page, applied: false, reason: 'Текст блока не изменится.' };
+      return { page, applied: false, reason: tr("Текст блока не изменится.") };
     }
     const nextBlocks = blocks.map((b, i) => (i === idx ? { ...b, text } : b));
     return { page: { ...page, blocks: nextBlocks }, applied: true };
@@ -302,7 +303,7 @@ export function applyProposedEdit(page: Page, edit: ProposedEdit): ApplyEditResu
       insertAt = blocks.length;
     } else {
       const idx = blocks.findIndex((b) => b.id === edit.blockId);
-      if (idx < 0) return { page, applied: false, reason: `Блок «${edit.blockId}» не найден.` };
+      if (idx < 0) return { page, applied: false, reason: tr("Блок «{0}» не найден.", edit.blockId) };
       insertAt = idx + 1;
     }
     const ids = new Set(blocks.map((b) => b.id));
@@ -313,7 +314,7 @@ export function applyProposedEdit(page: Page, edit: ProposedEdit): ApplyEditResu
 
   if (edit.type === 'replace') {
     const idx = blocks.findIndex((b) => b.id === edit.blockId);
-    if (idx < 0) return { page, applied: false, reason: `Блок «${edit.blockId}» не найден.` };
+    if (idx < 0) return { page, applied: false, reason: tr("Блок «{0}» не найден.", edit.blockId) };
     const next = mergeBlock(blocks[idx], edit);
     const nextBlocks = blocks.map((b, i) => (i === idx ? next : b));
     return { page: { ...page, blocks: nextBlocks }, applied: true };
@@ -321,12 +322,12 @@ export function applyProposedEdit(page: Page, edit: ProposedEdit): ApplyEditResu
 
   if (edit.type === 'delete') {
     const idx = blocks.findIndex((b) => b.id === edit.blockId);
-    if (idx < 0) return { page, applied: false, reason: `Блок «${edit.blockId}» не найден.` };
+    if (idx < 0) return { page, applied: false, reason: tr("Блок «{0}» не найден.", edit.blockId) };
     const nextBlocks = blocks.filter((_, i) => i !== idx);
     return { page: { ...page, blocks: nextBlocks }, applied: true };
   }
 
-  return { page, applied: false, reason: 'Неизвестный тип правки.' };
+  return { page, applied: false, reason: tr("Неизвестный тип правки.") };
 }
 
 export interface NextEditResult {
@@ -351,7 +352,7 @@ export function applyNextEdit(page: Page, edits: readonly ProposedEdit[], index:
       edit: null,
       rest: list.slice(),
       applied: false,
-      reason: 'В очереди нет правки с таким индексом.',
+      reason: tr("В очереди нет правки с таким индексом."),
     };
   }
   const edit = list[index];
@@ -426,14 +427,14 @@ export function acceptEdit(page: Page, queue: ReviewQueue, editId: string): Acce
   const items = queue && Array.isArray(queue.items) ? queue.items : [];
   const idx = items.findIndex((it) => it.id === editId);
   if (idx < 0) {
-    return { page, queue, applied: false, reason: `Правка «${editId}» не найдена в очереди.` };
+    return { page, queue, applied: false, reason: tr("Правка «{0}» не найдена в очереди.", editId) };
   }
   const item = items[idx];
   if (item.status === 'accepted') {
-    return { page, queue, applied: false, reason: 'Правка уже принята.' };
+    return { page, queue, applied: false, reason: tr("Правка уже принята.") };
   }
   if (item.status === 'rejected') {
-    return { page, queue, applied: false, reason: 'Правка отклонена.' };
+    return { page, queue, applied: false, reason: tr("Правка отклонена.") };
   }
   const res = applyProposedEdit(page, item.edit);
   if (!res.applied) {
@@ -441,7 +442,7 @@ export function acceptEdit(page: Page, queue: ReviewQueue, editId: string): Acce
       page,
       queue,
       applied: false,
-      reason: res.reason ?? 'Правка не применилась.',
+      reason: res.reason ?? tr("Правка не применилась."),
       edit: item.edit,
     };
     return out;
@@ -497,7 +498,7 @@ export function acceptAllEdits(page: Page, queue: ReviewQueue): AcceptAllResult 
       applied += 1;
       nextItems.push({ ...item, status: 'accepted' });
     } else {
-      failed.push({ id: item.id, reason: res.reason ?? 'Правка не применилась.' });
+      failed.push({ id: item.id, reason: res.reason ?? tr("Правка не применилась.") });
       nextItems.push(item);
     }
   }
@@ -517,8 +518,8 @@ export interface UndoRecord {
 }
 
 /** Создаёт запись undo для одной ИИ-правки (подпись по умолчанию «ИИ-правка»). */
-export function createUndoRecord(before: Page, after: Page, label = 'ИИ-правка'): UndoRecord {
-  const text = typeof label === 'string' && label.trim() ? label.trim() : 'ИИ-правка';
+export function createUndoRecord(before: Page, after: Page, label = tr("ИИ-правка")): UndoRecord {
+  const text = typeof label === 'string' && label.trim() ? label.trim() : tr("ИИ-правка");
   return { pageId: before.id, before, after, label: text };
 }
 

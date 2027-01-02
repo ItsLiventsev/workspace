@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { newId } from './ids';
 import type { Block, BlockType, Page } from './types';
 
@@ -5,7 +6,7 @@ export function createBlock(type: BlockType = 'p', text = ''): Block {
   return { id: newId(), type, text };
 }
 
-export function createPage(title = 'Без названия'): Page {
+export function createPage(title = tr("Без названия")): Page {
   return { id: newId('p'), title, tags: [], blocks: [createBlock('p')] };
 }
 

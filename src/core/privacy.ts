@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import type { Page } from './types';
 
 const ENC_PREFIX = 'itsenc1.';
@@ -32,7 +33,7 @@ function b64url(bytes: Uint8Array): string {
 
 function randomBytes(n: number): Uint8Array {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || typeof c.getRandomValues !== 'function') throw new Error('WebCrypto недоступен');
+  if (!c || typeof c.getRandomValues !== 'function') throw new Error(tr("WebCrypto недоступен"));
   const out = new Uint8Array(n);
   c.getRandomValues(out);
   return out;
@@ -40,7 +41,7 @@ function randomBytes(n: number): Uint8Array {
 
 function subtle(): SubtleCrypto {
   const c = (globalThis as { crypto?: Crypto }).crypto;
-  if (!c || !c.subtle) throw new Error('WebCrypto недоступен');
+  if (!c || !c.subtle) throw new Error(tr("WebCrypto недоступен"));
   return c.subtle;
 }
 
@@ -99,7 +100,7 @@ export async function hashPin(
   iterations: number = DEFAULT_ITER,
 ): Promise<string> {
   const p = (pin ?? '').trim();
-  if (!p) throw new Error('PIN не может быть пустым');
+  if (!p) throw new Error(tr("PIN не может быть пустым"));
   const hash = await deriveBits(p, salt, iterations);
   return `pbkdf2$sha256$${iterations}$${bytesToB64(salt)}$${bytesToB64(hash)}`;
 }
@@ -145,7 +146,7 @@ export async function encryptText(
   passphrase: string,
   opts: CryptoOptions = {},
 ): Promise<string> {
-  if (!passphrase) throw new Error('Нужна парольная фраза');
+  if (!passphrase) throw new Error(tr("Нужна парольная фраза"));
   const iterations = opts.iterations ?? DEFAULT_ITER;
   const salt = opts.salt ?? randomBytes(16);
   const iv = opts.iv ?? randomBytes(12);
@@ -168,18 +169,18 @@ export async function encryptText(
 /** Расшифровывает конверт `itsenc1.…`; неверный пароль/битые данные → ошибка. */
 export async function decryptText(envelope: string, passphrase: string): Promise<string> {
   const raw = (envelope ?? '').trim();
-  if (!raw.startsWith(ENC_PREFIX)) throw new Error('Неверный формат шифрованного текста');
+  if (!raw.startsWith(ENC_PREFIX)) throw new Error(tr("Неверный формат шифрованного текста"));
   let env: EnvelopeV1;
   try {
     env = JSON.parse(dec().decode(b64ToBytes(raw.slice(ENC_PREFIX.length)))) as EnvelopeV1;
   } catch {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   if (!env || env.v !== 1 || typeof env.ct !== 'string' || typeof env.salt !== 'string' || typeof env.iv !== 'string') {
-    throw new Error('Повреждённый шифрованный текст');
+    throw new Error(tr("Повреждённый шифрованный текст"));
   }
   const iterations = Number(env.it);
-  if (!Number.isFinite(iterations) || iterations <= 0) throw new Error('Повреждённый шифрованный текст');
+  if (!Number.isFinite(iterations) || iterations <= 0) throw new Error(tr("Повреждённый шифрованный текст"));
   let key: CryptoKey;
   try {
     const salt = b64ToBytes(env.salt);
@@ -193,7 +194,7 @@ export async function decryptText(envelope: string, passphrase: string): Promise
     );
     return dec().decode(new Uint8Array(pt));
   } catch {
-    throw new Error('Не удалось расшифровать: неверный пароль или повреждённые данные');
+    throw new Error(tr("Не удалось расшифровать: неверный пароль или повреждённые данные"));
   }
 }
 
@@ -216,11 +217,11 @@ export async function decryptBackup(
   try {
     parsed = JSON.parse(plain);
   } catch {
-    throw new Error('Повреждённый бэкап');
+    throw new Error(tr("Повреждённый бэкап"));
   }
   const files = (parsed as { files?: unknown })?.files;
   if (!files || typeof files !== 'object' || Array.isArray(files)) {
-    throw new Error('Повреждённый бэкап');
+    throw new Error(tr("Повреждённый бэкап"));
   }
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(files as Record<string, unknown>)) {
@@ -261,7 +262,7 @@ export function buildWebAuthnOptions(userName: string, rpId = 'itsnotes.local', 
     user: {
       id: b64url(randomBytes(16)),
       name: userName || 'user',
-      displayName: userName || 'Пользователь',
+      displayName: userName || tr("Пользователь"),
     },
     pubKeyCredParams: [
       { type: 'public-key' as const, alg: -7 },
