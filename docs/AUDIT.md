@@ -162,4 +162,25 @@
 
 ### Где смотреть изменения
 
-Ветка `main`, рабочее дерево: 52 файла изменено (+1057/−464), 12 новых файлов (включая `ConfirmDialog.tsx`, `docs/AUDIT.md`, `hash.ts`, `escape.ts`, `contentUri.ts`, `jsonStorage.ts`, `pluginManifest.ts`, 3 новых теста, `data_extraction_rules.xml`). Коммитов нет — изменения ждут ревью/приёмки.
+Ветка `main`, рабочее дерево: 52 файла изменено (+1057/−464), 12 новых файлов (включая `ConfirmDialog.tsx`, `docs/AUDIT.md`, `hash.ts`, `escape.ts`, `contentUri.ts`, `jsonStorage.ts`, `pluginManifest.ts`, 3 новых теста, `data_extraction_rules.xml`).
+
+---
+
+## 7. После приёмки: ветки, P0-1 и покрытие тестами (2027-01-02)
+
+**Git-дисциплина.** Принятые изменения разбиты на 7 веток-коммитов и запушены в `origin`:
+`docs/audit-wave-0`, `ci/release-build-hygiene`, `fix/android-hardening`, `fix/electron-vault-security`, `feat/pwa-service-worker`, `fix/ui-a11y-copy`, `refactor/core-dedupe`; собрана интеграционная ветка `feat/audit-waves-1-4`. `gh` не авторизован — PR через API не создавались (ветки готовы для PR из UI).
+
+**P0-1 ✅ — единый фасад слоя БД.**
+- `db2ui.ts` реэкспортирует публичную поверхность БД (`createDatabase`, `parseDatabase`, `serializeDatabase`, `Database`, `parseBaseEmbed`, `parseBaseFile`, `serializeBaseFile`, `DB_PROP_TYPES`, `DB2_VIEW_TYPES`, `BaseEmbed`, `BaseFileData`, `FormField` и др.).
+- Потребители (`BlockEditor.tsx`, `DatabaseBlock.tsx`, `render.ts`, `dbLinks.ts`, `baseEmbed.ts`, `baseEmbed.test.ts`) импортируют только из `db2ui`; прямые импорты `db.ts`/`db2.ts` вне DB-слоя запрещены.
+- Коллизии `addRow`/`updateCell` разрешены в пользу семантики `db2ui` (над `Db2UiModel`); legacy-версии остались внутренними для `db.ts`/`db.test.ts`.
+- Страж `src/core/dbFacade.test.ts` (3 теста): падает при прямом импорте `./db`/`./db2` вне `src/core/db*.ts` и сверяет экспорты фасада.
+
+**P1-2 (покрытие, часть) ✅ — +101 тест в 8 новых файлах:**
+`i18nAuto.test.ts` (8), `syncMerge.test.ts` (24), `recent.test.ts` (20), `modal.test.ts` (13), `history.test.ts` (11), `pageIcons.test.ts` (10), `tagColor.test.ts` (9), `ids.test.ts` (6).
+Попутно замечено (не исправлялось): `pushHistory` при `limit<=0` даёт `{stack: [], index: -1}`; `parsePageIcon('ico:')` возвращает глиф с пустым именем.
+
+**Верификация:** `tsc --noEmit` — exit 0; `check-i18n --max=0` — 0; `vitest run` — **134 файла / 2724 passed / 1 skipped**; `build.mjs` — exit 0 (`dist/itsnotes.html` ≈ 1913.7 КБ).
+
+**Остаётся отложенным:** P1-1 (решение по `skills.ts`/`assistantChecks.ts`/`automationRules.ts` — включить или удалить), компонентные тесты (нет jsdom), декомпозиция `app.tsx`/`BlockEditor.tsx`, `app.css` raw px, worker-per-request, lazy splitting, P3-2/P3-3, PNG-иконки PWA 192/512/180, `parsePropertyFilters` (search.ts/searchUi.ts).
