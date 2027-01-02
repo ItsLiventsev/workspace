@@ -2,6 +2,7 @@
   "name": "itsnotes",
   "short_name": "itsnotes",
   "description": "Заметки, сканы и рисунки от руки — офлайн, .md-файлы и WebDAV",
+  "id": "./itsnotes.html",
   "lang": "ru",
   "start_url": "./itsnotes.html",
   "scope": "./",
