@@ -6,6 +6,7 @@ const {
   Menu,
   Tray,
   safeStorage,
+  session,
   shell,
   screen,
 } = require('electron');
@@ -168,6 +169,26 @@ function openExternalSafe(url) {
     shell.openExternal(url).catch(() => {
       /* внешний браузер недоступен — молча пропускаем */
     });
+  }
+}
+
+// ——— Разрешения Electron (P2-9) ———
+// Приложение не использует камеру, микрофон, геолокацию и веб-уведомления
+// (getUserMedia/Notification/geolocation в renderer отсутствуют), поэтому все
+// запросы разрешений по умолчанию отклоняются. Исключение — буфер обмена:
+// renderer использует navigator.clipboard.readText/writeText.
+const ALLOWED_PERMISSIONS = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+
+function configurePermissions() {
+  try {
+    session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+      callback(ALLOWED_PERMISSIONS.has(permission));
+    });
+  } catch (err) {
+    console.warn(
+      'itsnotes: permission request handler failed',
+      err && err.message ? err.message : 'error',
+    );
   }
 }
 
@@ -527,7 +548,18 @@ function loadSecrets() {
 function saveSecrets() {
   const entries = {};
   for (const [k, v] of loadSecrets()) entries[k] = v;
-  return writeJsonSafe(secretsFile(), { version: 1, entries }, 0o600);
+  const file = secretsFile();
+  const ok = writeJsonSafe(file, { version: 1, entries }, 0o600);
+  if (ok) {
+    // writeJsonSafe с mode не меняет права уже существующего файла:
+    // настраиваем права явно (chmod ограничен на Windows — не страшно).
+    try {
+      fsSync.chmodSync(file, 0o600);
+    } catch {
+      /* Windows: chmod может быть недоступен, права по ACL и так привязаны к владельцу */
+    }
+  }
+  return ok;
 }
 
 function encryptionAvailable() {
@@ -633,7 +665,12 @@ async function secretSet(key, value) {
       console.error('itsnotes: secret encryption failed, using file fallback');
     }
   }
-  if (!entry) entry = { enc: 'plain', data: value };
+  if (!entry) {
+    entry = { enc: 'plain', data: value };
+    console.warn(
+      'itsnotes: safeStorage недоступен — секреты сохраняются в открытом виде (plaintext) в secrets.json; включите шифрование ОС или не храните чувствительные данные',
+    );
+  }
 
   loadSecrets().set(k, entry);
   return saveSecrets();
@@ -831,6 +868,8 @@ if (!gotLock) {
 
   app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
+
+    configurePermissions();
 
     Menu.setApplicationMenu(
       buildAppMenu({
