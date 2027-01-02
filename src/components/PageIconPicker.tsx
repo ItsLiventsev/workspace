@@ -1,5 +1,5 @@
 import { tr } from '../core/i18n';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
 import { Icon } from './Icon';
 import {
@@ -15,13 +15,23 @@ export interface PageIconPickerProps {
   y: number;
   icon?: string;
   color?: string;
+  /** С какого раздела начать: эмодзи или встроенные иконки. */
+  section?: 'emoji' | 'glyph';
   onPick: (icon: string | undefined, color?: string) => void;
   onClose: () => void;
 }
 
 /** Пикер иконки страницы: эмодзи, базовые SVG-иконки, цвет и свой эмодзи. */
-export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconPickerProps) {
+export function PageIconPicker({ x, y, icon, color, section, onPick, onClose }: PageIconPickerProps) {
   const [custom, setCustom] = useState('');
+  const emojiFirstRef = useRef<HTMLButtonElement | null>(null);
+  const glyphFirstRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const el = section === 'glyph' ? glyphFirstRef.current : emojiFirstRef.current;
+    if (el && typeof el.focus === 'function') {
+      window.setTimeout(() => el.focus(), 30);
+    }
+  }, [section]);
   const { panelRef, dialogProps } = useModal<HTMLDivElement>({
     open: true,
     onClose,
@@ -48,10 +58,11 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
         <div class="icon-picker__section">
           <div class="icon-picker__title">{tr("Эмодзи")}</div>
           <div class="icon-picker__grid icon-picker__grid--emoji">
-            {PAGE_EMOJIS.map((em) => (
+            {PAGE_EMOJIS.map((em, emIndex) => (
               <button
                 type="button"
                 key={em}
+                ref={emIndex === 0 ? emojiFirstRef : undefined}
                 class={icon === em ? 'icon-picker__emoji is-active' : 'icon-picker__emoji'}
                 title={em}
                 onClick={() => {
@@ -88,10 +99,11 @@ export function PageIconPicker({ x, y, icon, color, onPick, onClose }: PageIconP
         <div class="icon-picker__section">
           <div class="icon-picker__title">{tr("Иконки")}</div>
           <div class="icon-picker__grid">
-            {PAGE_GLYPHS.map((g) => (
+            {PAGE_GLYPHS.map((g, glyphIndex) => (
               <button
                 type="button"
                 key={g.name}
+                ref={glyphIndex === 0 ? glyphFirstRef : undefined}
                 class={icon === makeGlyphIcon(g.name) ? 'icon-picker__glyph is-active' : 'icon-picker__glyph'}
                 title={g.label}
                 aria-label={g.label}

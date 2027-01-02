@@ -419,6 +419,7 @@ export function TodayPanel({
   return (
     <section
       class="today-panel"
+      id="today"
       aria-label={t('today.title')}
       style={{
         width: '100%',

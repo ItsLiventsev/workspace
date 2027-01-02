@@ -1,6 +1,6 @@
 # itsnotes — анализ и роудмап развития
 
-Обновлено: 2027-01-02 (актуализировано после P0–P3: 2491 тест в 107 файлах, сборка ≈ 1,55 МБ, i18n полностью вынесен, чистая нейтральная тема). Дополняет [TZ.md](TZ.md).
+Обновлено: 2027-01-02 (актуализировано после P0–P4: 2498 тестов в 109 файлах, сборка ≈ 1,56 МБ, i18n полностью вынесен, чистая тема, виртуализация/Worker/ленивые диалоги/бенчмарки/visual regression/WCAG-чеклист). Дополняет [TZ.md](TZ.md).
 
 ## 1. Что уже есть
 
@@ -105,8 +105,11 @@
 - **Доступность**: aria-атрибуты, общий focus-trap в диалогах, клавиатурная навигация меню; остаётся пройти полный чек-лист WCAG 2.2 (focus-not-obscured, dragging alternatives, target size, consistent help, redundant entry) (`Eidos\packages\eidos-file-ui\src\ui\menu-navigation.ts`).
 
 ### 2.7. Качество
-- **E2E-тесты** (Playwright) ✅ — smoke + axe WCAG 2.2 в `e2e/smoke.e2e.ts`; ⏳ полный набор сценариев и визуальные скриншоты панелей (`Textus playwright.shots.config.ts`).
-- **Бенчмарки** набора/скролла/больших документов (`Textus\bench\*`) — ⏳.
+- **E2E-тесты** (Playwright) ✅ — smoke + axe WCAG 2.2 в `e2e/smoke.e2e.ts`, UI/WCAG-проверки в `e2e/ui-quality.e2e.ts` (7 тестов); visual regression — `e2e/visual.e2e.ts` (`VISUAL_REGRESSION=1`, эталоны light/dark).
+- **Бенчмарки** ✅ — `npm run bench` (`src/core/perf.bench.ts`, результаты в `docs/PERFORMANCE.md`); ⏳ бенчмарки рендера markdown/подсветки и на больших vault.
+- **Виртуализация** ✅ — `src/core/virtual.ts` + виртуализация строк `TableBlock` (>80 строк) и `content-visibility` для блоков/БД/таблиц; ⏳ виртуализация произвольных блоков редактора.
+- **Web Worker** ✅ — `src/core/searchWorker.ts` + фоновый поиск в `SearchDialog` (fallback синхронный); ленивые диалоги — `src/components/Lazy.tsx` для настроек/инструментов/поиска/истории.
+- **WCAG 2.2** — чек-лист `docs/WCAG_2_2_CHECKLIST.md`; ✅ автоматические проверки контраста/целей/доступных имён/фокуса; ⏳ ручные проверки скринридеров/drag-альтернатив/reflow.
 - **Проверка на реальном WebDAV-сервере** — ⏳; **i18n** ✅ — все строки компонентов вынесены через `tr()` в `src/core/i18nAuto.ts` (1334 строки), RU/EN + псевдолокаль, тесты отсутствия кириллицы в EN и псевдолокали, сканер `i18n:check --max=0` — 0 находок; импорт Samsung Notes — ⏳.
 - **CI и релиз** ✅ — `.github/workflows/ci.yml` (typecheck + test + build + e2e), `.github/workflows/release.yml`, `CHANGELOG.md`, `docs/RELEASING.md`, `npm run package:electron`; GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован со всеми артефактами (itsnotes.html, PWA zip, Electron win-x64, debug APK).
 
@@ -144,7 +147,7 @@
 - Ревью-ветки `.md` (draft → diff → approve).
 
 **Доработать (качество):**
-- Roundtrip-корпус `.md` и тесты сохранения; виртуализация длинных страниц/таблиц; Web Worker для поиска/подсветки; ленивая загрузка тяжёлых диалогов; бенчмарки и visual regression; полный чек-лист WCAG 2.2; клавиатурная навигация меню; подсветка текущего раздела в оглавлении (motion-токены, FLIP и E2E smoke уже внедрены).
+- Roundtrip-корпус `.md` и тесты сохранения; виртуализация произвольных блоков редактора; Web Worker для подсветки кода; бенчмарки рендера/подсветки; ручные проверки WCAG (скринридеры, drag-альтернативы, reflow); клавиатурная навигация меню; подсветка текущего раздела в оглавлении (виртуализация таблиц, Worker поиска, ленивые диалоги, бенчмарки, visual regression и WCAG-чеклист уже внедрены).
 
 **Итог по лицензиям:** перенимать код — только MIT/Apache-2.0 (AFFiNE core, Textus, Oxynote, MIT-пакеты Eidos и Lydie) с сохранением copyright; из AGPL-проектов (Docmost, Eidos-app, Lydie-app, PrivacyNotes, writedown) — только идеи и паттерны; `@tiptap-pro/*` и `packages/ee` не копировать.
 
@@ -248,5 +251,5 @@
 
 ### v1.0 — «Экспорт, качество, релиз» (в работе)
 - Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view ✅; импорт Samsung Notes — ⏳.
-- E2E (Playwright) smoke + axe ✅, бенчмарки набора/скролла/больших документов и visual regression — ⏳; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств и reduced-motion ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke ✅, полный чек-лист WCAG 2.2 — ⏳; i18n RU/EN + псевдолокаль ✅ (вынесены все 1334 строки, тесты EN/псевдолокали); чистая нейтральная палитра `#ffffff`/`#f7f7f7`/`#f2f2f2` и белые меню ✅.
-- Инфраструктура: **2491 тест в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,55 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован.
+- E2E (Playwright) smoke + axe + UI/WCAG ✅, visual regression ✅ (`VISUAL_REGRESSION=1`) — ⏳ бенчмарки на больших vault; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств, reduced-motion и единые анимации меню ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke, чек-лист `docs/WCAG_2_2_CHECKLIST.md` ✅ (⏳ ручные проверки); i18n RU/EN + псевдолокаль ✅; чистая нейтральная палитра и белые меню ✅; виртуализация таблиц + `content-visibility` ✅; Web Worker поиска ✅; ленивые диалоги ✅; кнопка «Домой»/«Сегодня», фильтры-кнопка, вкладки в настройках, эмодзи/иконки в контекстном меню, единые панели Mermaid/метрик/таблиц/БД/кода/канваса ✅.
+- Инфраструктура: **2498 тестов в 109 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,56 МБ; CI (typecheck + i18n + test + build + e2e) и release workflow готовы; первый GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован.

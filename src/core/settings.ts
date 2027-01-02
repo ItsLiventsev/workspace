@@ -14,6 +14,8 @@ export type Language = 'ru' | 'en';
 
 export interface GeneralSettings {
   language: Language;
+  /** Показывать панель вкладок над рабочей областью. */
+  showTabs: boolean;
   /** Проверять обновления при запуске приложения (раз в сутки). */
   autoCheckUpdates: boolean;
   /** Запускать приложение при входе в систему (Electron). */
@@ -73,6 +75,7 @@ export interface AppSettings {
 export function defaultGeneral(): GeneralSettings {
   return {
     language: 'ru',
+    showTabs: true,
     autoCheckUpdates: true,
     launchAtLogin: false,
     updateChannel: DEFAULT_UPDATE_CHANNEL,
@@ -126,6 +129,7 @@ export function normalizeGeneral(v: unknown): GeneralSettings {
   const lastCheck = o.lastUpdateCheckAt;
   return {
     language: o.language === 'en' ? 'en' : 'ru',
+    showTabs: typeof o.showTabs === 'boolean' ? o.showTabs : d.showTabs,
     autoCheckUpdates: typeof o.autoCheckUpdates === 'boolean' ? o.autoCheckUpdates : d.autoCheckUpdates,
     launchAtLogin: typeof o.launchAtLogin === 'boolean' ? o.launchAtLogin : d.launchAtLogin,
     updateChannel: isUpdateChannel(o.updateChannel) ? o.updateChannel : d.updateChannel,

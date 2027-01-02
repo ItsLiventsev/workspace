@@ -26,9 +26,25 @@ import { BlockEditor } from './components/BlockEditor';
 import { BoardPage } from './components/BoardPage';
 import { Sidebar } from './components/Sidebar';
 import { ContextMenu, type CtxItem } from './components/ContextMenu';
-import { SearchDialog } from './components/SearchDialog';
-import { HistoryDialog } from './components/HistoryDialog';
-import { SettingsDialog } from './components/SettingsDialog';
+import { PageIconPicker } from './components/PageIconPicker';
+import { lazyNamedWhenOpen } from './components/Lazy';
+import type { SearchDialogProps } from './components/SearchDialog';
+import type { HistoryDialogProps } from './components/HistoryDialog';
+import type { SettingsDialogProps } from './components/SettingsDialog';
+import type { ToolsDialogProps } from './components/ToolsDialog';
+
+const SearchDialog = lazyNamedWhenOpen<SearchDialogProps>(
+  () => import('./components/SearchDialog'),
+  'SearchDialog',
+);
+const HistoryDialog = lazyNamedWhenOpen<HistoryDialogProps>(
+  () => import('./components/HistoryDialog'),
+  'HistoryDialog',
+);
+const SettingsDialog = lazyNamedWhenOpen<SettingsDialogProps>(
+  () => import('./components/SettingsDialog'),
+  'SettingsDialog',
+);
 import { Resizer } from './components/Resizer';
 import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
@@ -149,7 +165,10 @@ import { loadSnippetLibrary, saveSnippetLibrary } from './core/snippets';
 import { WebClipDialog } from './components/WebClipDialog';
 import { PublishDialog } from './components/PublishDialog';
 import { GitExportDialog } from './components/GitExportDialog';
-import { ToolsDialog } from './components/ToolsDialog';
+const ToolsDialog = lazyNamedWhenOpen<ToolsDialogProps>(
+  () => import('./components/ToolsDialog'),
+  'ToolsDialog',
+);
 import type { TrashEntry } from './core/trash';
 import type { Reminder } from './core/reminders';
 import {
@@ -323,7 +342,7 @@ export function App() {
   const [aiBlockText, setAiBlockText] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [tabsState, setTabsState] = useState<TabsState>(loadTabsState);
-  const [tabsVisible, setTabsVisible] = useState<boolean>(loadTabsVisible);
+  const [tabsVisible, setTabsVisible] = useState<boolean>(() => settings.general.showTabs !== false);
   const [zenMode, setZenMode] = useState(false);
   const [graphOpen, setGraphOpen] = useState(false);
   const [navHistory, setNavHistory] = useState<NavHistoryState>(() => createNavHistory());
@@ -353,6 +372,12 @@ export function App() {
   const [lockState, setLockState] = useState(() => initialAppLockState(lockConfig));
   const [snippetLibrary, setSnippetLibrary] = useState(() => loadSnippetLibrary());
   const [ctx, setCtx] = useState<{ x: number; y: number; page: Page } | null>(null);
+  const [pageIconPicker, setPageIconPicker] = useState<{
+    x: number;
+    y: number;
+    page: Page;
+    section: 'emoji' | 'glyph';
+  } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
@@ -363,6 +388,19 @@ export function App() {
   if (!storeRef.current) storeRef.current = createLocalStore();
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const tabsVisibleRef = useRef(tabsVisible);
+  tabsVisibleRef.current = tabsVisible;
+  const applyTabsVisible = (on: boolean) => {
+    setTabsVisible(on);
+    const next: AppSettings = {
+      ...settingsRef.current,
+      general: { ...settingsRef.current.general, showTabs: on },
+    };
+    settingsRef.current = next;
+    setSettings(next);
+    saveSettings(next);
+  };
+  const toggleTabsVisible = () => applyTabsVisible(!tabsVisibleRef.current);
   const appRef = useRef<HTMLDivElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const tabsStateRef = useRef<TabsState>(tabsState);
@@ -932,7 +970,7 @@ export function App() {
       }
       if (k === 't' && e.shiftKey) {
         e.preventDefault();
-        setTabsVisible((v) => !v);
+        toggleTabsVisible();
         return;
       }
       if (k === 'f' && e.shiftKey) {
@@ -1146,6 +1184,22 @@ export function App() {
     }
   };
 
+
+  /** Кнопка «Домой»: возвращает к стартовому экрану «Сегодня» и прокручивает его в начало. */
+  const goHome = () => {
+    const scrollTop = () => {
+      const el = mainRef.current;
+      if (!el) return;
+      const reduce = document.documentElement.dataset.reduceMotion === 'true';
+      el.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    };
+    if (view !== 'start') {
+      withViewTransition(() => setView('start'));
+      window.requestAnimationFrame(() => window.requestAnimationFrame(scrollTop));
+      return;
+    }
+    scrollTop();
+  };
 
   /** Переход назад/вперёд по истории (Alt+←/Alt+→, кнопки TabsBar). */
   const goHistory = (dir: 'back' | 'forward') => {
@@ -1449,9 +1503,41 @@ export function App() {
     notify(tr("Создана копия страницы"), 'success');
   };
 
+  /** Устанавливает эмодзи или встроенную иконку странице из контекстного меню/пикера. */
+  const updatePageIcon = async (p: Page, icon: string | undefined, color?: string) => {
+    const next: Page = {
+      ...p,
+      icon: icon ?? '',
+      iconColor: color ?? '',
+    };
+    const saved = await storeRef.current!.savePage(next);
+    await reloadPages();
+    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
+      setDoc((s) => ({
+        ...s,
+        page: { ...s.page, icon: saved.icon ?? '', iconColor: saved.iconColor ?? '' },
+      }));
+    }
+    notify(tr("Иконка страницы обновлена"), 'success');
+  };
+
   const ctxItems: CtxItem[] = ctx
     ? [
         { label: tr("Открыть"), onClick: () => openPage(ctx.page) },
+        {
+          label: tr("Эмодзи…"),
+          onClick: () => {
+            setPageIconPicker({ x: ctx.x, y: ctx.y, page: ctx.page, section: 'emoji' });
+            setCtx(null);
+          },
+        },
+        {
+          label: tr("Иконка…"),
+          onClick: () => {
+            setPageIconPicker({ x: ctx.x, y: ctx.y, page: ctx.page, section: 'glyph' });
+            setCtx(null);
+          },
+        },
         { label: tr("Новая подстраница"), onClick: () => void createChild(ctx.page) },
         {
           label: tr("Переименовать…"),
@@ -1612,7 +1698,7 @@ export function App() {
     settings: () => setSettingsOpen(true),
     'toggle-sidebar': () => setSidebarOpen((v) => !v),
     'toggle-dock': () => setDockOpen((v) => !v),
-    'toggle-tabs': () => setTabsVisible((v) => !v),
+    'toggle-tabs': () => toggleTabsVisible(),
     'toggle-focus': () => setZenMode((v) => !v),
     'open-graph': () => setGraphOpen(true),
     'toggle-split': () => {
@@ -1721,7 +1807,7 @@ export function App() {
         setDockOpen((v) => !v);
         break;
       case 'toggle-tabs':
-        setTabsVisible((v) => !v);
+        toggleTabsVisible();
         break;
       case 'toggle-focus':
         setZenMode((v) => !v);
@@ -1904,6 +1990,15 @@ export function App() {
         >
           <Icon name="panel" />
         </button>
+        <button
+          type="button"
+          class="topbar__icon topbar__home"
+          aria-label={tr("Домой — Сегодня")}
+          title={tr("Домой — Сегодня")}
+          onClick={goHome}
+        >
+          <Icon name="home" />
+        </button>
         <span class="topbar__spacer" />
 
         <div
@@ -2076,7 +2171,7 @@ export function App() {
             />
           )}
           {view === 'start' ? (
-            <div class="start">
+            <div class="start start--today" id="today-anchor">
               <h1 class="start__title">
                 <sup>its</sup>notes
               </h1>
@@ -2311,6 +2406,7 @@ export function App() {
           const languageChanged = nextSettings.general.language !== settings.general.language;
           setSettings(nextSettings);
           settingsRef.current = nextSettings;
+          setTabsVisible(nextSettings.general.showTabs !== false);
           void saveSecretsToStore(store, nextSettings);
           saveSettings(nextSettings);
           // применяем внешний вид синхронно, не дожидаясь useEffect (важно для фоновых вкладок)
@@ -2469,6 +2565,18 @@ export function App() {
       <Toasts store={toastStoreRef.current} />
 
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} items={ctxItems} onClose={() => setCtx(null)} />}
+
+      {pageIconPicker && (
+        <PageIconPicker
+          x={pageIconPicker.x}
+          y={pageIconPicker.y}
+          icon={pageIconPicker.page.icon}
+          color={pageIconPicker.page.iconColor}
+          section={pageIconPicker.section}
+          onPick={(icon, color) => void updatePageIcon(pageIconPicker.page, icon, color)}
+          onClose={() => setPageIconPicker(null)}
+        />
+      )}
 
       {moveTarget && (
         <div class="search-backdrop" onMouseDown={() => setMoveTarget(null)}>

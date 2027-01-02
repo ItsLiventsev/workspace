@@ -1338,4 +1338,12 @@ export const AUTO_EN: Readonly<Record<string, string>> = Object.freeze({
   "Приложение обновлено до версии": "The app has been updated to version",
   ". Список изменений и заметки к релизу — на странице релизов GitHub.": ". Changelog and release notes are on the GitHub releases page.",
   "Открыть релизы на GitHub": "Open releases on GitHub",
+  "Домой — Сегодня": "Home — Today",
+  "Эмодзи…": "Emoji…",
+  "Иконка…": "Icon…",
+  "Иконка страницы обновлена": "Page icon updated",
+  "Фильтры": "Filters",
+  "Скрыть фильтры": "Hide filters",
+  "Показывать меню вкладок": "Show tab bar",
+  "Включает или скрывает полосу вкладок над рабочей областью. Можно переключать также из палитры команд.": "Shows or hides the tab bar above the workspace. You can also toggle it from the command palette.",
 });

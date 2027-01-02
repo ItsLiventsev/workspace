@@ -85,6 +85,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
       { id: 'sidebarWidth', label: 'Ширина боковой панели', keywords: 'сайдбар меню панель ширина' },
       { id: 'dockWidth', label: 'Ширина правой панели', keywords: 'док панель ширина' },
       { id: 'theme', label: 'Тема оформления', keywords: 'светлая тёмная темная системная' },
+      { id: 'showTabs', label: 'Меню вкладок', keywords: 'вкладки панель вкладок tabs скрыть показать' },
     ],
   },
   {

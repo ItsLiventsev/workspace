@@ -55,6 +55,7 @@ describe('settings: общие и раскладка', () => {
     expect(s.syncMode).toBe('folder');
     expect(s.general).toEqual({
       language: 'ru',
+      showTabs: true,
       autoCheckUpdates: true,
       launchAtLogin: false,
       updateChannel: 'stable',
@@ -74,6 +75,7 @@ describe('settings: общие и раскладка', () => {
     expect(normalizeGeneral(null)).toEqual(defaultGeneral());
     expect(normalizeGeneral({ language: 'de', autoCheckUpdates: 'yes', launchAtLogin: 1 })).toEqual({
       language: 'ru',
+      showTabs: true,
       autoCheckUpdates: true,
       launchAtLogin: false,
       updateChannel: 'stable',
@@ -84,6 +86,7 @@ describe('settings: общие и раскладка', () => {
     expect(
       normalizeGeneral({
         language: 'en',
+        showTabs: false,
         autoCheckUpdates: false,
         launchAtLogin: true,
         updateChannel: 'beta',
@@ -93,6 +96,7 @@ describe('settings: общие и раскладка', () => {
       }),
     ).toEqual({
       language: 'en',
+      showTabs: false,
       autoCheckUpdates: false,
       launchAtLogin: true,
       updateChannel: 'beta',
@@ -153,6 +157,7 @@ describe('settings: общие и раскладка', () => {
       webdavUrl: 'https://dav.example.com/',
       general: {
         language: 'en',
+        showTabs: true,
         autoCheckUpdates: false,
         launchAtLogin: true,
         updateChannel: 'beta',

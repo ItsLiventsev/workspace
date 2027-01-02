@@ -1,5 +1,5 @@
 import { tr } from '../core/i18n';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   addColumn,
   addRow,
@@ -36,6 +36,7 @@ import {
   type FilterOp,
 } from '../core/table';
 import type { TableAlign, TableColType, TableSummary } from '../core/render';
+import { computeVirtualWindow } from '../core/virtual';
 
 export interface TableBlockProps {
   text: string;
@@ -103,6 +104,8 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
   const [sticky, setSticky] = useState(true);
   const [maxHeight, setMaxHeight] = useState('420');
   const [flash, setFlash] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
 
   const commit = (next: ReturnType<typeof tableModel>) => onChange(serializeTable(next));
   const activeCol = active ? active.col : -1;
@@ -116,6 +119,15 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
   const filtersActive = activeConds(condList).length > 0;
   const order = visibleRows(model, condList, mode, sort);
   const orderSet = new Set(order);
+  const virtualize = maxHeight !== '0' && order.length > 80;
+  const vw = computeVirtualWindow({
+    count: order.length,
+    rowHeight: dense ? 30 : 38,
+    viewportHeight: maxHeight === '0' ? 0 : Number(maxHeight) || 420,
+    scrollTop,
+    overscan: 6,
+  });
+  const renderedOrder = virtualize ? order.slice(vw.start, vw.end) : order;
 
   // Диапазон выделения, ограниченный текущими размерами таблицы.
   const clampRange = (r: CellRange): CellRange | null => {
@@ -433,9 +445,13 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
       )}
 
       <div
+        ref={scrollRef}
         class="table-scroll"
         style={maxHeight === '0' ? undefined : { maxHeight: `${maxHeight}px` }}
         onPaste={onPaste}
+        onScroll={(e) => {
+          if (virtualize) setScrollTop(e.currentTarget.scrollTop);
+        }}
       >
         <table
           class={
@@ -547,7 +563,12 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
             </tr>
           </thead>
           <tbody>
-            {order.map((ri) => {
+            {virtualize && vw.topPad > 0 && (
+              <tr class="table-grid__spacer" aria-hidden="true">
+                <td colSpan={model.header.length} style={{ height: `${vw.topPad}px` }} />
+              </tr>
+            )}
+            {renderedOrder.map((ri) => {
               const row = model.rows[ri];
               return (
                 <tr key={ri}>
@@ -613,6 +634,11 @@ export function TableBlock({ text, onChange }: TableBlockProps) {
                 </tr>
               );
             })}
+            {virtualize && vw.bottomPad > 0 && (
+              <tr class="table-grid__spacer" aria-hidden="true">
+                <td colSpan={model.header.length} style={{ height: `${vw.bottomPad}px` }} />
+              </tr>
+            )}
           </tbody>
           {summaryOpen && (
             <tfoot>

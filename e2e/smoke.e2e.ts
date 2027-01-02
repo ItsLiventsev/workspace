@@ -43,7 +43,7 @@ test('itsnotes: страница открывается и проходит ба
 
 test('itsnotes: создание новой страницы открывает редактор', async ({ page }) => {
   await page.goto(appUrl);
-  const newPage = page.locator('.start__actions .btn--primary').first();
+  const newPage = page.locator('.today-panel .btn--primary').first();
   await expect(newPage).toBeVisible();
   await newPage.click();
   await expect(page.locator('.editor__title')).toBeVisible();

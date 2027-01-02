@@ -108,6 +108,7 @@ const settings: AppSettings = {
   appearance: { accent: 'steel', font: 'golos', fontSize: 15, density: 'normal', radius: 10 },
   general: {
     language: 'ru',
+    showTabs: true,
     autoCheckUpdates: true,
     launchAtLogin: false,
     updateChannel: 'stable',

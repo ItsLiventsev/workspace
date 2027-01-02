@@ -663,6 +663,17 @@ export function SettingsDialog({
               }}
             />
           </label>
+          <label class="settings__radio">
+            <input
+              type="checkbox"
+              checked={draft.general.showTabs}
+              onChange={(e) => patchGeneral({ showTabs: e.currentTarget.checked })}
+            />
+            {tr("Показывать меню вкладок")}
+          </label>
+          <p class="search__hint">
+            {tr("Включает или скрывает полосу вкладок над рабочей областью. Можно переключать также из палитры команд.")}
+          </p>
         </div>
         )}
 

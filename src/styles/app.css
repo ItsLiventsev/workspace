@@ -10477,3 +10477,256 @@ select:focus {
   scrollbar-width: thin;
   scrollbar-color: var(--hn-line-2) transparent;
 }
+
+/* ============================================================
+   P4 · Домой/Сегодня, фильтры-кнопка, единые панели инструментов,
+   анимации меню и производительность длинных страниц/таблиц.
+   ============================================================ */
+
+.start--today {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+}
+
+.start--today > .start__title,
+.start--today > .start__lead,
+.start--today > .start__actions,
+.start--today > .start__templates,
+.start--today > .start__hint {
+  display: none;
+}
+
+.start--today .today-panel {
+  margin: 0 auto;
+}
+
+.topbar__home {
+  margin-left: 2px;
+}
+
+.filterbar {
+  gap: 0;
+  margin: 4px 0 6px;
+}
+
+.filterbar__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--hn-line);
+  border-radius: 8px;
+  background: var(--hn-surface);
+  color: var(--hn-ink-2);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms var(--hn-ease), border-color 140ms var(--hn-ease);
+}
+
+.filterbar__trigger:hover {
+  background: var(--hn-hover);
+  color: var(--hn-ink);
+}
+
+.filterbar__trigger.is-active {
+  border-color: color-mix(in srgb, var(--ws-accent) 45%, var(--hn-line));
+  color: var(--hn-ink);
+}
+
+.filterbar__trigger-label {
+  flex: 1 1 auto;
+}
+
+.filterbar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--ws-accent);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.filterbar__chev {
+  transition: transform 140ms var(--hn-ease);
+}
+
+.filterbar__chev.is-open {
+  transform: rotate(180deg);
+}
+
+.filterbar__panel {
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--hn-line);
+  border-radius: 10px;
+  background: var(--hn-menu);
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.04);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: ui-menu-in 160ms var(--motion-ease-out) both;
+  transform-origin: top left;
+}
+
+@keyframes ui-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.icon-picker,
+.filterbar__panel {
+  animation: ui-menu-in 160ms var(--motion-ease-out) both;
+}
+
+.icon-picker__backdrop,
+.ctx-backdrop {
+  animation: m-fade 140ms var(--motion-ease-out) both;
+}
+
+/* Единый формат панелей и кнопок для Mermaid, метрик, таблиц, БД, кода и канваса */
+.mermaid,
+.block__metric,
+.table-block,
+.db,
+.code-block,
+.block__columns {
+  border-radius: 10px;
+}
+
+.mermaid__src,
+.block__metric-input,
+.db__input,
+.table-block__bar select,
+.table-block__bar input,
+.code-block__lang,
+.block__columns-btn {
+  border-radius: 8px;
+  border-color: var(--hn-line);
+  background-color: var(--hn-sunk);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.mermaid__src:focus,
+.block__metric-input:focus,
+.db__input:focus {
+  background-color: var(--hn-surface);
+  border-color: var(--hn-control-line);
+}
+
+.mermaid__preview,
+.block__metric-preview {
+  border: 1px solid var(--hn-line);
+  border-radius: 10px;
+  background: var(--hn-surface);
+  padding: 12px;
+}
+
+.sketch__bar,
+.db__toolbar,
+.table-block__bar,
+.code-block__bar,
+.block__columns-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--hn-line);
+  border-radius: 10px;
+  background: var(--hn-surface);
+}
+
+.sketch__tool,
+.sketch__btn,
+.db__btn,
+.db__btn-sm,
+.db__icon-btn,
+.table-block__btn,
+.code-block__btn,
+.block__columns-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hn-ink-2);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  transition: background-color 140ms var(--hn-ease), color 140ms var(--hn-ease);
+}
+
+.sketch__tool:hover,
+.sketch__btn:hover:not(:disabled),
+.db__btn:hover,
+.db__btn-sm:hover,
+.db__icon-btn:hover,
+.table-block__btn:hover,
+.code-block__btn:hover,
+.block__columns-btn:hover {
+  background: var(--hn-hover);
+  color: var(--hn-ink);
+}
+
+.sketch__tool.is-active,
+.sketch__btn.is-active,
+.db__btn.is-active,
+.table-block__btn.is-active,
+.code-block__btn.is-active {
+  background: var(--ws-accent-soft);
+  color: var(--ws-accent);
+  border-color: color-mix(in srgb, var(--ws-accent) 35%, transparent);
+}
+
+.code-block__bar,
+.db__toolbar,
+.table-block__bar {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+}
+
+/* Производительность: пропуск отрисовки за пределами экрана (Chromium/Safari/Firefox) */
+.blocks .block,
+.db__list .db__row,
+.db__table tbody tr,
+.table-grid tbody tr {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+}
+
+.table-grid__spacer td {
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+/* WCAG 2.2 Target Size: кликабельные теги и пустые стрелки дерева */
+.sidebar .tag-chip--clickable {
+  min-height: 26px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.sidebar .tree__chev.is-empty {
+  visibility: hidden;
+  pointer-events: none;
+}

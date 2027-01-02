@@ -29,7 +29,8 @@ export type IconName =
   | 'chevron-down'
   | 'panel-right'
   | 'comment'
-  | 'link';
+  | 'link'
+  | 'home';
 
 export interface IconProps {
   name: IconName;
@@ -38,6 +39,13 @@ export interface IconProps {
 }
 
 const PATHS: Record<IconName, JSX.Element> = {
+  home: (
+    <>
+      <path d="M3.5 10.8 12 3.5l8.5 7.3" />
+      <path d="M5.5 9.5V20h13V9.5" />
+      <path d="M9.8 20v-5.2h4.4V20" />
+    </>
+  ),
   panel: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

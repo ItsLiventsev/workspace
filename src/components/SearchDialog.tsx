@@ -21,6 +21,7 @@ import {
   type SearchScopeFilter,
   type SearchUiState,
 } from '../core/searchUi';
+import { searchPagesInWorker, type WorkerSearchGroup } from '../core/searchWorker';
 
 export interface SearchDialogProps {
   pages: Page[];
@@ -127,6 +128,35 @@ export function SearchDialog({
     focusDelay: 20,
   });
 
+  const workerQuery = q.trim();
+  const canUseWorker =
+    open &&
+    workerQuery.length >= 2 &&
+    !workerQuery.startsWith('#') &&
+    !workerQuery.startsWith('>') &&
+    !ui.regex &&
+    ui.only === 'all' &&
+    ui.properties.trim() === '' &&
+    !tag;
+  const [workerGroups, setWorkerGroups] = useState<WorkerSearchGroup[] | null>(null);
+  useEffect(() => {
+    if (!canUseWorker) {
+      setWorkerGroups(null);
+      return undefined;
+    }
+    let alive = true;
+    searchPagesInWorker(pages, workerQuery, { caseSensitive: ui.caseSensitive })
+      .then((res) => {
+        if (alive) setWorkerGroups(res);
+      })
+      .catch(() => {
+        if (alive) setWorkerGroups(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [canUseWorker, pages, workerQuery, ui.caseSensitive]);
+
   if (!open) return null;
 
   const raw = q.trim();
@@ -160,6 +190,26 @@ export function SearchDialog({
     });
   }
 
+  if (canUseWorker && workerGroups !== null) {
+    const pageByKey = new Map(pages.map((p) => [keyOf(p), p]));
+    groups = workerGroups
+      .map((wg): SearchGroup | null => {
+        const page = pageByKey.get(wg.pageKey);
+        if (!page) return null;
+        return {
+          page,
+          matches: wg.matches.map(
+            (m): SearchMatch => ({
+              where: m.where,
+              snippet: m.snippet,
+              ...(m.blockId !== undefined ? { blockId: m.blockId } : {}),
+            }),
+          ),
+        };
+      })
+      .filter((g): g is SearchGroup => g !== null);
+  }
+
   if (mode === 'normal' && !ui.regex) {
     if (modeQuery === '') {
       groups = [...groups].sort(
@@ -175,7 +225,10 @@ export function SearchDialog({
       );
     }
   }
-  const total = view.total;
+  const total =
+    canUseWorker && workerGroups !== null
+      ? groups.reduce((sum, g) => sum + g.matches.length, 0)
+      : view.total;
 
   const showCreate =
     mode === 'normal' &&
