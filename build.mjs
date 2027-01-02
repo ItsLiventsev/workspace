@@ -11,6 +11,7 @@ const SRC = path.join(ROOT, 'src');
 const OUT = path.join(ROOT, 'dist');
 const TEMPLATE = path.join(SRC, 'index.html');
 const OUT_FILE = path.join(OUT, 'itsnotes.html');
+const MCP_OUT_FILE = path.join(OUT, 'mcp-server.mjs');
 const SIZE_WARN_BYTES = 2 * 1024 * 1024;
 
 async function buildOnce() {
@@ -150,9 +151,32 @@ self.addEventListener('fetch', (e) => {
   return { bytes };
 }
 
+// Вторая сборка: stdio MCP-сервер над vault itsnotes (dist/mcp-server.mjs).
+// Node-встроенные модули остаются внешними (platform: 'node'); исходники core бандлятся в один ESM-файл.
+async function buildMcpServer() {
+  const result = await build({
+    entryPoints: [path.join(SRC, 'core', 'mcpServer.ts')],
+    outfile: MCP_OUT_FILE,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    minify: false,
+    write: false,
+    logLevel: 'silent',
+  });
+  const out = result.outputFiles.find((f) => f.path.endsWith('.mjs')) ?? result.outputFiles[0];
+  if (!out) throw new Error('сборка MCP-сервера не дала выходного файла');
+  await mkdir(OUT, { recursive: true });
+  await writeFile(MCP_OUT_FILE, out.text, 'utf8');
+  return { bytes: Buffer.byteLength(out.text, 'utf8') };
+}
+
 async function main() {
   const { bytes } = await buildOnce();
   console.log(`itsnotes.html — ${(bytes / 1024).toFixed(1)} КБ → dist/itsnotes.html`);
+  const mcp = await buildMcpServer();
+  console.log(`mcp-server.mjs — ${(mcp.bytes / 1024).toFixed(1)} КБ → dist/mcp-server.mjs`);
 
   if (process.argv.includes('--watch')) {
     console.log('watch: слежу за src/ — Ctrl+C для выхода');
@@ -163,7 +187,10 @@ async function main() {
       timer = setTimeout(async () => {
         try {
           const r = await buildOnce();
-          console.log(`пересобрано — ${(r.bytes / 1024).toFixed(1)} КБ`);
+          const m = await buildMcpServer();
+          console.log(
+            `пересобрано — HTML ${(r.bytes / 1024).toFixed(1)} КБ, MCP ${(m.bytes / 1024).toFixed(1)} КБ`,
+          );
         } catch (e) {
           console.error('ошибка сборки:', e);
         }

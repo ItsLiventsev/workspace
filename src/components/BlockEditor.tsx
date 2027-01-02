@@ -1,6 +1,6 @@
 import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Block, BlockType, Page } from '../core/types';
 import { createBlock, matchMarkdownShortcut } from '../core/blocks';
 import { createSketch } from '../core/sketch';
@@ -13,7 +13,16 @@ import {
 } from '../core/highlight';
 import { highlightCodeInWorker } from '../core/highlightWorker';
 import { parseMarkdown, serializeBlock } from '../core/md';
-import { escapeHtml, renderPageHtml } from '../core/render';
+import { escapeHtml, renderInline, renderPageHtml } from '../core/render';
+import {
+  FALLBACK_VIEWPORT_HEIGHT,
+  VIRTUAL_THRESHOLD,
+  computeBlockWindow,
+} from '../core/blockVirtual';
+import {
+  WYSIWYG_STORAGE_KEY,
+  shouldRenderRich,
+} from '../core/wysiwyg';
 import { keyOf } from '../core/pages';
 import { findInPage, replaceInPage, getFindError, type FindOptions } from '../core/findreplace';
 import { smartPasteToBlocks } from '../core/smartpaste';
@@ -638,6 +647,8 @@ interface EditableProps {
   block: Block;
   placeholder?: string;
   className?: string;
+  /** WYSIWYG-light: показывать отформатированный rich-слой поверх (блок не в фокусе). */
+  rich?: boolean;
   onInput: (text: string, caret: number) => void;
   onKeyDown: (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => void;
   onPaste?: (e: JSX.TargetedClipboardEvent<HTMLDivElement>) => void;
@@ -647,6 +658,7 @@ function EditableBlock({
   block,
   placeholder,
   className,
+  rich,
   onInput,
   onKeyDown,
   onPaste,
@@ -661,22 +673,33 @@ function EditableBlock({
     if (current !== wanted) el.textContent = wanted;
   }, [block.text]);
 
+  const richHtml = rich ? renderInline(block.text ?? '') : '';
+
   return (
-    <div
-      ref={ref}
-      class={className ? `block__text ${className}` : 'block__text'}
-      contentEditable
-      spellcheck={false}
-      data-block-id={block.id}
-      data-placeholder={placeholder ?? ''}
-      onInput={(e) => {
-        const el = e.currentTarget as HTMLDivElement;
-        const text = (el.innerText ?? '').replace(/\n$/, '');
-        onInput(text, caretOffset(el));
-      }}
-      onKeyDown={(e) => onKeyDown(e)}
-      onPaste={(e) => onPaste?.(e)}
-    />
+    <div class={rich ? 'block__text-wrap block__text-wrap--rich' : 'block__text-wrap'}>
+      <div
+        ref={ref}
+        class={className ? `block__text ${className}` : 'block__text'}
+        contentEditable
+        spellcheck={false}
+        data-block-id={block.id}
+        data-placeholder={placeholder ?? ''}
+        onInput={(e) => {
+          const el = e.currentTarget as HTMLDivElement;
+          const text = (el.innerText ?? '').replace(/\n$/, '');
+          onInput(text, caretOffset(el));
+        }}
+        onKeyDown={(e) => onKeyDown(e)}
+        onPaste={(e) => onPaste?.(e)}
+      />
+      {rich && (
+        <div
+          class="block__rich"
+          aria-hidden="true"
+          dangerouslySetInnerHTML={{ __html: richHtml }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -1348,6 +1371,14 @@ export function BlockEditor({
   const [pending, setPending] = useState<PendingFocus>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
+  /** WYSIWYG-light: форматированный вид нефокусных текстовых блоков (localStorage). */
+  const [wysiwyg, setWysiwyg] = useState(() => readBoolPref(WYSIWYG_STORAGE_KEY, false));
+  /** Блок, который сейчас редактируется (в фокусе) — rich-вид для него выключается. */
+  const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
+  /** Виртуализация: позиция скролла и высота окна просмотра (обновляются слушателем). */
+  const [virtScroll, setVirtScroll] = useState({ scrollTop: 0, viewportHeight: 0 });
+  /** Виртуализация: счётчик обновлений измеренных высот блоков. */
+  const [virtMeasureVersion, setVirtMeasureVersion] = useState(0);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [replaceWith, setReplaceWith] = useState('');
@@ -1407,6 +1438,10 @@ export function BlockEditor({
   const blocksRef = useRef<HTMLDivElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
   const iconBtnRef = useRef<HTMLButtonElement | null>(null);
+  /** Виртуализация: измеренные высоты блоков (id → px). */
+  const measuredHeightsRef = useRef<Map<string, number>>(new Map());
+  /** Виртуализация: блок, к которому нужно прокрутиться (например, по ссылке ((id))). */
+  const [scrollTargetId, setScrollTargetId] = useState<string | null>(null);
   // Ctrl+Shift+V: запоминаем намерение «вставить как текст» до события paste.
   const pastePlainRef = useRef(false);
 
@@ -1421,6 +1456,39 @@ export function BlockEditor({
   const refPages = pages && pages.length > 0 ? pages : [page];
   const zoomedId = zoomId && blocks.some((b) => b.id === zoomId) ? zoomId : null;
   const zoomBlock = zoomedId ? blocks.find((b) => b.id === zoomedId) ?? null : null;
+  // Виртуализация блоков: только в обычном редактировании длинной страницы.
+  const virtualActive =
+    blocks.length >= VIRTUAL_THRESHOLD && !preview && !zoomedId;
+  const virtInclude = [
+    pending?.id,
+    menu?.blockId,
+    suggest?.blockId,
+    sel?.blockId,
+    composer?.blockId,
+    blockMenu?.blockId,
+    focusedBlockId,
+    scrollTargetId,
+  ].filter((x): x is string => typeof x === 'string' && x.length > 0);
+  const virtIncludeKey = virtInclude.join('|');
+  const virtWindow = useMemo(
+    () =>
+      virtualActive
+        ? computeBlockWindow(blocks, virtScroll.scrollTop, virtScroll.viewportHeight || FALLBACK_VIEWPORT_HEIGHT, {
+            measured: measuredHeightsRef.current,
+            include: virtInclude,
+          })
+        : { start: 0, end: blocks.length, topPad: 0, bottomPad: 0, totalHeight: 0 },
+    // virtMeasureVersion пересчитывает окно после обмера блоков.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      blocks,
+      virtualActive,
+      virtScroll.scrollTop,
+      virtScroll.viewportHeight,
+      virtMeasureVersion,
+      virtIncludeKey,
+    ],
+  );
   // Синхронизация тегов: все существующие теги (свойства + инлайн #теги) по всем страницам.
   const tagIndex = collectTagIndex([
     page,
@@ -1466,6 +1534,11 @@ export function BlockEditor({
     setBlockSel(EMPTY_SELECTION);
     setZoomId(null);
     setRefPicker(null);
+    setFocusedBlockId(null);
+    setScrollTargetId(null);
+    measuredHeightsRef.current.clear();
+    setVirtScroll({ scrollTop: 0, viewportHeight: 0 });
+    setVirtMeasureVersion((v) => v + 1);
   }, [page.id]);
 
   const doReplaceOne = () => {
@@ -1494,14 +1567,140 @@ export function BlockEditor({
         blocksRef.current ?? document,
         pending.id,
         true,
-      ) ?? document.querySelector<HTMLElement>(`[data-block-id="${pending.id}"]`);
+      ) ??
+      document.querySelector<HTMLElement>(`.block__text[data-block-id="${pending.id}"]`) ??
+      document.querySelector<HTMLElement>(`[data-block-id="${pending.id}"]`);
     if (el) {
       el.focus();
       if (typeof pending.offset === 'number') placeCaretAtOffset(el, pending.offset);
       else placeCaret(el, pending.at === 'end');
+      setPending(null);
+      return;
     }
+    // Виртуализация: блок ещё вне окна рендера — окно расширено через include,
+    // дождёмся следующего рендера и не теряем намерение сфокусироваться.
+    if (virtualActive && blocks.some((b) => b.id === pending.id)) return;
     setPending(null);
-  }, [pending, page]);
+  }, [pending, page, virtualActive, virtWindow.start, virtWindow.end]);
+
+  // Виртуализация: слушаем прокрутку ближайшего скролл-контейнера и resize.
+  useEffect(() => {
+    if (!virtualActive) return;
+    const root = blocksRef.current;
+    if (!root) return;
+    let scroller: HTMLElement | null = root.closest<HTMLElement>('.workspace__main');
+    if (!scroller) {
+      let cur: HTMLElement | null = root.parentElement;
+      while (cur && cur !== document.body) {
+        const oy = window.getComputedStyle(cur).overflowY;
+        if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+          scroller = cur;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    }
+    const target: HTMLElement | Window = scroller ?? window;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const el = scroller;
+      if (el && !el.isConnected) return;
+      if (el) {
+        const rootRect = root.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
+        const offset = rootRect.top - elRect.top + el.scrollTop;
+        const top = Math.max(0, el.scrollTop - offset);
+        const vh = el.clientHeight || window.innerHeight || FALLBACK_VIEWPORT_HEIGHT;
+        setVirtScroll((prev) =>
+          Math.abs(prev.scrollTop - top) < 0.5 && prev.viewportHeight === vh
+            ? prev
+            : { scrollTop: top, viewportHeight: vh },
+        );
+      } else {
+        const rootRect = root.getBoundingClientRect();
+        const top = Math.max(0, -rootRect.top);
+        const vh = window.innerHeight || FALLBACK_VIEWPORT_HEIGHT;
+        setVirtScroll((prev) =>
+          Math.abs(prev.scrollTop - top) < 0.5 && prev.viewportHeight === vh
+            ? prev
+            : { scrollTop: top, viewportHeight: vh },
+        );
+      }
+    };
+    const schedule = () => {
+      if (!raf) raf = window.requestAnimationFrame(update);
+    };
+    target.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    update();
+    const ro =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    if (ro) {
+      if (scroller) ro.observe(scroller);
+      ro.observe(root);
+    }
+    return () => {
+      target.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      ro?.disconnect();
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [virtualActive, page.id]);
+
+  // Виртуализация: запоминаем фактические высоты отрисованных блоков.
+  useEffect(() => {
+    if (!virtualActive) return;
+    const root = blocksRef.current;
+    if (!root) return;
+    const map = measuredHeightsRef.current;
+    let changed = false;
+    const els = root.querySelectorAll<HTMLElement>('.block[data-block-id]');
+    els.forEach((el) => {
+      const id = el.getAttribute('data-block-id');
+      if (!id) return;
+      const h = el.getBoundingClientRect().height;
+      if (!(h > 0)) return;
+      const prev = map.get(id);
+      if (prev === undefined || Math.abs(prev - h) > 1) {
+        map.set(id, h);
+        changed = true;
+      }
+    });
+    if (changed) setVirtMeasureVersion((v) => v + 1);
+  }, [virtualActive, virtWindow.start, virtWindow.end, blocks, page.id]);
+
+  // WYSIWYG: отслеживаем, какой текстовый блок сейчас в фокусе.
+  useEffect(() => {
+    if (preview) return;
+    const root = blocksRef.current;
+    if (!root) return;
+    const blockIdOf = (node: EventTarget | null): string | null => {
+      const el = node as HTMLElement | null;
+      const editable = el?.closest?.('.block__text[data-block-id]') as HTMLElement | null;
+      return editable ? editable.getAttribute('data-block-id') : null;
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      setFocusedBlockId(blockIdOf(e.target));
+    };
+    const onFocusOut = (e: FocusEvent) => {
+      const cur = blockIdOf(e.target);
+      if (!cur) return;
+      const next = blockIdOf(e.relatedTarget);
+      setFocusedBlockId((prev) => (prev === cur ? next : prev));
+    };
+    root.addEventListener('focusin', onFocusIn);
+    root.addEventListener('focusout', onFocusOut);
+    return () => {
+      root.removeEventListener('focusin', onFocusIn);
+      root.removeEventListener('focusout', onFocusOut);
+    };
+  }, [preview, page.id]);
+
+  // WYSIWYG: при смене страницы/предпросмотра сбрасываем фокус.
+  useEffect(() => {
+    if (preview) setFocusedBlockId(null);
+  }, [preview]);
 
   // Подсветка цитат комментариев (CSS Custom Highlight API) — в редакторе и просмотре.
   useEffect(() => {
@@ -2362,8 +2561,25 @@ export function BlockEditor({
     const el = document.querySelector<HTMLElement>(
       `.blocks [data-block-id="${id}"], .preview [data-block-id="${id}"]`,
     );
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    // Виртуализация: блок ещё не отрисован — расширяем окно и доскроллим после рендера.
+    if (virtualActive && blocks.some((b) => b.id === id)) setScrollTargetId(id);
   };
+
+  // Виртуализация: доскролл к блоку, который был вне окна рендера.
+  useEffect(() => {
+    if (!scrollTargetId) return;
+    const el = document.querySelector<HTMLElement>(
+      `.blocks [data-block-id="${scrollTargetId}"]`,
+    );
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'auto', block: 'center' });
+    const timer = window.setTimeout(() => setScrollTargetId(null), 120);
+    return () => window.clearTimeout(timer);
+  }, [scrollTargetId, virtWindow.start, virtWindow.end]);
 
   /** Клик по ссылке ((id)) в блоке: переход к блоку на странице или открытие страницы. */
   const handleRefClick = (r: ResolvedBlockRef) => {
@@ -2824,7 +3040,9 @@ export function BlockEditor({
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i].getBoundingClientRect();
       if (e.clientY < r.bottom) {
-        idx = i;
+        const rowId = rows[i].getAttribute('data-block-id');
+        const real = rowId ? blocks.findIndex((b) => b.id === rowId) : -1;
+        idx = real >= 0 ? real : virtualActive ? virtWindow.start + i : i;
         break;
       }
     }
@@ -2865,6 +3083,28 @@ export function BlockEditor({
           onClick={() => setPreview((v) => !v)}
         >
           <Icon name={preview ? 'pencil' : 'eye'} />
+        </button>
+        <button
+          type="button"
+          class={wysiwyg ? 'editor__icon editor__icon--wysiwyg is-active' : 'editor__icon editor__icon--wysiwyg'}
+          title={
+            wysiwyg
+              ? tr("WYSIWYG: выключить форматированный вид")
+              : tr("WYSIWYG: показывать форматирование без markdown-разметки")
+          }
+          aria-label={tr("WYSIWYG (форматированный вид)")}
+          aria-pressed={wysiwyg}
+          onClick={() => {
+            setWysiwyg((v) => {
+              const next = !v;
+              writeBoolPref(WYSIWYG_STORAGE_KEY, next);
+              return next;
+            });
+          }}
+        >
+          <span class="editor__wysiwyg-label" aria-hidden="true">
+            Aa
+          </span>
         </button>
         <button
           type="button"
@@ -3286,7 +3526,13 @@ export function BlockEditor({
       ) : (
         <div
           ref={blocksRef}
-          class="blocks"
+          class={
+            virtualActive
+              ? `blocks blocks--virtual${wysiwyg ? ' blocks--wysiwyg' : ''}`
+              : wysiwyg
+                ? 'blocks blocks--wysiwyg'
+                : 'blocks'
+          }
           onDblClick={onBlocksDblClick}
           onClick={(e) => handleContentClick(e, false)}
           onMouseUp={captureSelection}
@@ -3294,7 +3540,15 @@ export function BlockEditor({
             if (e.shiftKey || e.key === 'Shift') captureSelection();
           }}
         >
-          {blocks.map((block, index) => {
+          {virtualActive && virtWindow.topPad > 0 && (
+            <div
+              class="blocks__spacer blocks__spacer--top"
+              aria-hidden="true"
+              style={{ height: `${Math.max(0, Math.round(virtWindow.topPad))}px` }}
+            />
+          )}
+          {blocks.slice(virtWindow.start, virtWindow.end).map((block, relIndex) => {
+            const index = virtualActive ? virtWindow.start + relIndex : relIndex;
             if (zoomedId && block.id !== zoomedId) return null;
             if (hiddenIds.has(block.id) && block.id !== zoomedId) return null;
             const isThin = THIN_BLOCKS.includes(block.type);
@@ -3338,10 +3592,18 @@ export function BlockEditor({
                 ? parseBlockRefs(block.text ?? '').map((r) => resolveBlockRef(r, refPages))
                 : [];
 
+            const richHere = shouldRenderRich(block, {
+              enabled: wysiwyg,
+              focusedId: focusedBlockId,
+              activeId: dragId,
+              preview,
+            });
+
             return (
               <div
                 key={block.id}
-                class={rowClass}
+                class={richHere ? `${rowClass} block--rich` : rowClass}
+                data-block-id={block.id}
                 style={Object.keys(rowStyle).length ? rowStyle : undefined}
                 onMouseDown={(e) => {
                   const target = e.target as HTMLElement | null;
@@ -3562,6 +3824,7 @@ export function BlockEditor({
                   !CUSTOM_BLOCKS.includes(block.type) && (
                     <EditableBlock
                       block={block}
+                      rich={richHere}
                       placeholder={
                         block.type === 'p'
                           ? tr("Текст…  / — блоки, @ — страница, # — тег, [[ — ссылка")
@@ -3711,6 +3974,13 @@ export function BlockEditor({
               </div>
             );
           })}
+          {virtualActive && virtWindow.bottomPad > 0 && (
+            <div
+              class="blocks__spacer blocks__spacer--bottom"
+              aria-hidden="true"
+              style={{ height: `${Math.max(0, Math.round(virtWindow.bottomPad))}px` }}
+            />
+          )}
         </div>
       )}
 

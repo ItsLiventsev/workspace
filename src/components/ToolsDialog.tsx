@@ -7,7 +7,12 @@ import { buildIcs, type Reminder, type ReminderPriority } from '../core/reminder
 import type { ToastKind } from '../core/toasts';
 import { downloadPageMd, downloadText, downloadVaultZip } from '../core/export';
 import { buildQuickCapture } from '../core/quickCapture';
-import type { Card } from '../core/flashcards';
+import { isAiConfigured, type AiSettings } from '../core/ai';
+import { loadSettings } from '../core/settings';
+import { recognizeImage, type OcrMode } from '../core/ocr';
+import { answerFromNotes } from '../core/askNotes';
+import { generateCardsFromNotes } from '../core/cardsFromNotes';
+import { createCard, type Card } from '../core/flashcards';
 import {
   addCardToDeck,
   addedCardsMessage,
@@ -61,7 +66,9 @@ export interface ToolsDialogProps {
   onToast?: (text: string, kind?: ToastKind) => void;
 }
 
-export type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present' | 'cards';
+export type ToolsTab =
+  | 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present' | 'cards'
+  | 'ask' | 'ocr' | 'mcp';
 
 const TABS: Array<{ id: ToolsTab; label: string }> = [
   { id: 'trash', label: tr("Корзина") },
@@ -71,6 +78,9 @@ const TABS: Array<{ id: ToolsTab; label: string }> = [
   { id: 'crypto', label: tr("Шифрование") },
   { id: 'present', label: tr("Презентация") },
   { id: 'cards', label: tr("Карточки") },
+  { id: 'ask', label: tr("Спросить по заметкам") },
+  { id: 'ocr', label: tr("Сканы и OCR") },
+  { id: 'mcp', label: 'MCP' },
 ];
 
 const FIELD_STYLE = { display: 'flex', flexDirection: 'column', gap: '4px' } as const;
@@ -129,6 +139,24 @@ export function ToolsDialog({
   const [cardImport, setCardImport] = useState('');
   const [cardReveal, setCardReveal] = useState(false);
   const [cardError, setCardError] = useState<string | null>(null);
+  const [cardSourceId, setCardSourceId] = useState('');
+  const [cardAiBusy, setCardAiBusy] = useState(false);
+
+  // RAG-ответы по заметкам
+  const [askQuery, setAskQuery] = useState('');
+  const [askAnswer, setAskAnswer] = useState('');
+  const [askHits, setAskHits] = useState<Array<import('../core/rag').RagHit>>([]);
+  const [askUsedAi, setAskUsedAi] = useState(false);
+  const [askBusy, setAskBusy] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+
+  // OCR сканов и рукописи
+  const [ocrDataUrl, setOcrDataUrl] = useState('');
+  const [ocrMode, setOcrMode] = useState<OcrMode>('print');
+  const [ocrLanguage, setOcrLanguage] = useState('ru');
+  const [ocrText, setOcrText] = useState('');
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
 
   const toast = (text: string, kind: ToastKind = 'info') => onToast?.(text, kind);
 
@@ -143,6 +171,12 @@ export function ToolsDialog({
     setCards(loadCards());
     setCardReveal(false);
     setCardError(null);
+    setCardSourceId(currentPage?.id ?? pages[0]?.id ?? '');
+    setAskAnswer('');
+    setAskHits([]);
+    setAskError(null);
+    setOcrError(null);
+    setAskUsedAi(false);
 
     const prevFocus = document.activeElement as HTMLElement | null;
     const timer = setTimeout(() => dialogRef.current?.focus(), 20);
@@ -236,6 +270,107 @@ export function ToolsDialog({
     updateCards(gradeDeckCard(cards, current.id, grade));
     setCardReveal(false);
     toast(tr("Карточка повторена"), 'success');
+  };
+
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast(tr("Скопировано"), 'success');
+    } catch {
+      toast(tr("Не удалось скопировать"), 'error');
+    }
+  };
+
+  const generateCards = async () => {
+    const source = pages.find((p) => p.id === cardSourceId) ?? currentPage ?? pages[0];
+    if (!source) {
+      setCardError(tr("Нет страниц для генерации карточек"));
+      return;
+    }
+    const ai: AiSettings = loadSettings().ai;
+    if (!isAiConfigured(ai)) {
+      setCardError(tr("ИИ не настроен: включите его и укажите модель/ключ в настройках"));
+      return;
+    }
+    setCardAiBusy(true);
+    setCardError(null);
+    try {
+      const res = await generateCardsFromNotes(source, ai);
+      if (!res.ok) {
+        setCardError(res.error ?? tr("Не удалось сгенерировать карточки"));
+        return;
+      }
+      const now = new Date();
+      updateCards([...cards, ...res.cards.map((c) => createCard(c.question, c.answer, now))]);
+      toast(addedCardsMessage(res.cards.length), 'success');
+    } catch (e) {
+      setCardError(errorMessage(e));
+    } finally {
+      setCardAiBusy(false);
+    }
+  };
+
+  const runAsk = async () => {
+    const q = askQuery.trim();
+    if (!q) return;
+    setAskBusy(true);
+    setAskError(null);
+    setAskAnswer('');
+    try {
+      const settings = loadSettings();
+      const res = await answerFromNotes(q, pages, settings.ai);
+      setAskAnswer(res.answer);
+      setAskHits(res.hits);
+      setAskUsedAi(res.usedAi);
+      if (res.error) setAskError(res.error);
+    } catch (e) {
+      setAskError(errorMessage(e));
+    } finally {
+      setAskBusy(false);
+    }
+  };
+
+  const openHit = (hit: import('../core/rag').RagHit) => {
+    onOpenPage?.(hit.pageId || hit.pageKey);
+    onClose();
+    setTimeout(() => {
+      try {
+        document
+          .querySelector(`[data-block-id="${hit.blockId}"]`)
+          ?.scrollIntoView({ block: 'center' });
+      } catch {
+        /* прокрутка недоступна */
+      }
+    }, 300);
+  };
+
+  const runOcr = async () => {
+    if (!ocrDataUrl) return;
+    const ai: AiSettings = loadSettings().ai;
+    setOcrBusy(true);
+    setOcrError(null);
+    try {
+      const res = await recognizeImage(ocrDataUrl, ai, { mode: ocrMode, language: ocrLanguage });
+      if (!res.ok) {
+        setOcrError(res.error ?? tr("Не удалось распознать текст"));
+        return;
+      }
+      setOcrText(res.text);
+    } catch (e) {
+      setOcrError(errorMessage(e));
+    } finally {
+      setOcrBusy(false);
+    }
+  };
+
+  const createPageFromOcr = async () => {
+    try {
+      const page = pageFromDecryptedText(ocrText, new Date(), tr("Распознанный скан"));
+      const saved = await onCreatePage(page);
+      toast(tr("Создана страница «{0}»", saved?.title || page.title), 'success');
+    } catch (e) {
+      toast(tr("Не удалось создать страницу: {0}", errorMessage(e)), 'error');
+    }
   };
 
   const restoreEntry = async (entry: TrashEntry) => {
@@ -1065,6 +1200,164 @@ export function ToolsDialog({
                   ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {tab === 'cards' && (
+            <div class="settings__row" style={{ flexWrap: 'wrap', marginTop: '8px' }}>
+              <label class="settings__field">
+                <span>{tr("Источник карточек")}</span>
+                <select value={cardSourceId} onChange={(e) => setCardSourceId(e.currentTarget.value)}>
+                  {pages.map((p) => (
+                    <option key={p.id} value={p.id}>{p.title || tr("Без названия")}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                class="btn"
+                disabled={cardAiBusy || pages.length === 0}
+                onClick={() => void generateCards()}
+              >
+                {cardAiBusy ? tr("Генерация…") : tr("Сгенерировать карточки из заметок (ИИ)")} </button>
+            </div>
+          )}
+
+          {tab === 'ask' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <p class="search__hint">
+                {tr("Поиск по всем страницам (BM25). Если ИИ настроен, ответ строится по найденным фрагментам с цитатами; иначе показывается офлайн-выжимка. Клик по источнику открывает страницу.")} </p>
+              <label class="settings__field">
+                <span>{tr("Вопрос по заметкам")}</span>
+                <input
+                  type="text"
+                  value={askQuery}
+                  placeholder={tr("Например: что я решил по проекту?")}
+                  onInput={(e) => setAskQuery(e.currentTarget.value)}
+                />
+              </label>
+              <div class="settings__row">
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  disabled={!askQuery.trim() || askBusy}
+                  onClick={() => void runAsk()}
+                >
+                  {askBusy ? tr("Поиск…") : tr("Найти ответ")} </button>
+              </div>
+              {askError && <p class="search__hint" style={{ color: 'var(--ws-danger, #c33)' }}>{askError}</p>}
+              {askAnswer && (
+                <>
+                  <div style={{ border: '1px solid var(--hn-border, #ddd)', borderRadius: '8px', padding: '10px 12px' }}>
+                    <strong>{askUsedAi ? tr("Ответ ИИ с цитатами") : tr("Офлайн-выжимка из заметок")}</strong>
+                    <p style={{ margin: '8px 0 0', whiteSpace: 'pre-wrap' }}>{askAnswer}</p>
+                  </div>
+                  {askHits.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <strong>{tr("Источники")}</strong>
+                      {askHits.map((h, i) => (
+                        <button
+                          type="button"
+                          key={h.chunk.id}
+                          class="btn"
+                          style={{ textAlign: 'left', display: 'flex', flexDirection: 'column', gap: '4px' }}
+                          onClick={() => openHit(h)}
+                        >
+                          <span>[{i + 1}] {h.pageTitle || tr("Без названия")}</span>
+                          <span class="search__hint" style={{ whiteSpace: 'normal' }}>{h.chunk.text.slice(0, 180)}…</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
+          {tab === 'ocr' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <p class="search__hint">
+                {tr("Загрузите скан или фото рукописи. Распознавание работает через настроенную vision-модель ИИ (OpenAI-совместимый endpoint).")} </p>
+              <label class="settings__field">
+                <span>{tr("Файл изображения")}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.currentTarget.files?.[0];
+                    if (!f) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setOcrDataUrl(String(reader.result ?? ''));
+                      setOcrText('');
+                      setOcrError(null);
+                    };
+                    reader.readAsDataURL(f);
+                  }}
+                />
+              </label>
+              <div class="settings__row" style={{ flexWrap: 'wrap' }}>
+                <label class="settings__field">
+                  <span>{tr("Режим")}</span>
+                  <select value={ocrMode} onChange={(e) => setOcrMode(e.currentTarget.value as OcrMode)}>
+                    <option value="print">{tr("Печатный текст")}</option>
+                    <option value="handwriting">{tr("Рукописный текст")}</option>
+                  </select>
+                </label>
+                <label class="settings__field">
+                  <span>{tr("Язык")}</span>
+                  <input type="text" value={ocrLanguage} onInput={(e) => setOcrLanguage(e.currentTarget.value)} />
+                </label>
+              </div>
+              {ocrDataUrl && (
+                <img src={ocrDataUrl} alt={tr("Предпросмотр скана")} style={{ maxWidth: '100%', maxHeight: '220px', objectFit: 'contain', borderRadius: '8px' }} />
+              )}
+              <div class="settings__row">
+                <button type="button" class="btn btn--primary" disabled={!ocrDataUrl || ocrBusy} onClick={() => void runOcr()}>
+                  {ocrBusy ? tr("Распознавание…") : tr("Распознать текст")} </button>
+                {ocrText && (
+                  <button type="button" class="btn" onClick={() => void copyText(ocrText)}>
+                    {tr("Скопировать текст")} </button>
+                )}
+              </div>
+              {ocrError && <p class="search__hint" style={{ color: 'var(--ws-danger, #c33)' }}>{ocrError}</p>}
+              <label class="settings__field">
+                <span>{tr("Распознанный текст")}</span>
+                <textarea rows={7} value={ocrText} onInput={(e) => setOcrText(e.currentTarget.value)} />
+              </label>
+              <div class="settings__row">
+                <button type="button" class="btn" disabled={!ocrText.trim()} onClick={() => void createPageFromOcr()}>
+                  {tr("Создать страницу из текста")} </button>
+              </div>
+            </div>
+          )}
+
+          {tab === 'mcp' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <p class="search__hint">
+                {tr("Локальный stdio MCP-сервер даёт агентам доступ к vault: поиск, чтение страниц, обратные ссылки, теги и предложение правок (propose_edit) без записи на диск. Укажите путь к папке vault в аргументе --vault.")} </p>
+              <label class="settings__field">
+                <span>{tr("Запуск вручную")}</span>
+                <textarea readOnly rows={2} value={tr('node dist/mcp-server.mjs --vault "<путь к папке vault>"')} />
+              </label>
+              <label class="settings__field">
+                <span>{tr("Пример конфигурации MCP-клиента")}</span>
+                <textarea
+                  readOnly
+                  rows={8}
+                  value={tr('{\n  "mcpServers": {\n    "itsnotes": {\n      "command": "node",\n      "args": ["dist/mcp-server.mjs", "--vault", "<путь к папке vault>"]\n    }\n  }\n}')}
+                />
+              </label>
+              <div class="settings__row">
+                <button
+                  type="button"
+                  class="btn"
+                  onClick={() => void copyText(tr('node dist/mcp-server.mjs --vault "<путь к папке vault>"'))}
+                >
+                  {tr("Скопировать команду")} </button>
+              </div>
+              <p class="search__hint">
+                {tr("Сервер только читает заметки; propose_edit возвращает предложение и не изменяет файлы.")} </p>
             </div>
           )}
 

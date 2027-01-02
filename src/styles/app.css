@@ -11458,3 +11458,163 @@ select:focus {
     border: 2px solid ButtonText;
   }
 }
+
+/* ============================================================
+   P6 · Виртуализация блоков и WYSIWYG-light
+   ============================================================ */
+
+/* --- Виртуализация: спейсеры и отключение content-visibility внутри окна --- */
+.blocks__spacer {
+  flex: none;
+  width: 100%;
+  pointer-events: none;
+}
+
+.blocks--virtual .block {
+  content-visibility: visible;
+  contain-intrinsic-size: unset;
+}
+
+/* --- WYSIWYG: обёртка текста, rich-слой поверх contenteditable --- */
+.block__text-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+}
+
+.block__text-wrap > .block__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Пока блок не в фокусе, исходный markdown скрыт, но остаётся в DOM
+   (курсор, ввод, выделение и поиск работают с ним). */
+.block__text-wrap--rich > .block__text {
+  opacity: 0;
+}
+
+.block__rich {
+  position: absolute;
+  inset: 0;
+  padding: 3px 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--app-fs, 15px);
+  line-height: var(--app-line, 1.6);
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--hn-ink);
+}
+
+.block__rich > :first-child {
+  margin-top: 0;
+}
+
+.block__rich strong {
+  font-weight: 700;
+}
+
+.block__rich code {
+  font-family: var(--hn-mono);
+  font-size: 0.92em;
+  background: var(--hn-sunk);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.block__rich mark {
+  background: color-mix(in srgb, var(--ws-accent, #4f6ef7) 24%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.block__rich a {
+  color: var(--ws-accent, #4f6ef7);
+  text-decoration: underline;
+}
+
+.block__rich .inline-tag {
+  color: var(--ws-accent, #4f6ef7);
+}
+
+/* Повторяем типографику блочных типов для rich-слоя. */
+.block--h1 .block__rich {
+  font-family: var(--hn-display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.15;
+}
+
+.block--h2 .block__rich {
+  font-family: var(--hn-display);
+  font-weight: 700;
+  font-size: 23px;
+  line-height: 1.2;
+}
+
+.block--h3 .block__rich {
+  font-family: var(--hn-display);
+  font-weight: 600;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.block--quote .block__rich {
+  border-left: 3px solid var(--hn-line-2);
+  padding-left: 12px;
+  color: var(--hn-ink-2);
+  font-style: italic;
+}
+
+.block--callout .block__rich {
+  background: transparent;
+}
+
+/* Переключатель WYSIWYG в тулбаре редактора. */
+.editor__icon--wysiwyg .editor__wysiwyg-label {
+  font-family: var(--hn-display);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.editor__icon--wysiwyg {
+  position: relative;
+}
+
+/* Печать: rich-слой не дублирует текст, показываем исходный markdown-слой. */
+@media print {
+  .block__text-wrap--rich > .block__text {
+    opacity: 1 !important;
+  }
+
+  .block__rich {
+    display: none !important;
+  }
+
+  .blocks__spacer {
+    display: none !important;
+  }
+
+  .blocks--virtual .block {
+    content-visibility: visible;
+  }
+}
+
+/* forced-colors: рамка переключателя WYSIWYG. */
+@media (forced-colors: active) {
+  .editor__icon--wysiwyg[aria-pressed='true'] {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* Touch: цель переключателя не меньше 44px. */
+@media (hover: none), (pointer: coarse) {
+  .editor__icon--wysiwyg {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
