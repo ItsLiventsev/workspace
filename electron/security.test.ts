@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -94,6 +94,75 @@ describe('resolveInsideRoot', () => {
     expect(inside.toLowerCase()).toBe(path.join(root, 'note.md').toLowerCase());
     expect(isPathInsideRoot(root, path.join(root.toLowerCase(), 'x.md'))).toBe(true);
     expect(isSameRoot(root, lowerRoot)).toBe(true);
+  });
+});
+
+describe('resolveInsideRoot: проверка реальных путей (symlink/junction)', () => {
+  let base: string | null = null;
+
+  afterEach(async () => {
+    if (base) {
+      await rm(base, { recursive: true, force: true });
+      base = null;
+    }
+  });
+
+  async function makeVault() {
+    base = await mkdtemp(path.join(tmpdir(), 'itsnotes-realpath-'));
+    const vault = path.join(base, 'vault');
+    const outside = path.join(base, 'outside');
+    await mkdir(vault);
+    await mkdir(outside);
+    await writeFile(path.join(outside, 'secret.txt'), 'secret');
+    return { vault, outside };
+  }
+
+  it('пропускает существующий и несуществующий путь внутри vault', async () => {
+    const { vault } = await makeVault();
+    await mkdir(path.join(vault, 'notes'));
+    const existing = path.join(vault, 'notes', 'a.md');
+    await writeFile(existing, 'x');
+
+    expect(resolveInsideRoot(vault, 'notes/a.md')).toBe(existing);
+    // Запись нового файла (в т.ч. в ещё не созданную подпапку) — ok.
+    expect(resolveInsideRoot(vault, 'notes/new.md')).toBe(path.join(vault, 'notes', 'new.md'));
+    expect(resolveInsideRoot(vault, 'new/missing/deep.md')).toBe(
+      path.join(vault, 'new', 'missing', 'deep.md'),
+    );
+    expect(resolveInsideRoot(vault, '.')).toBe(vault);
+    expect(resolveInsideRoot(vault, '..')).toBeNull();
+    expect(resolveInsideRoot(vault, '../outside/secret.txt')).toBeNull();
+  });
+
+  it('отклоняет symlink/junction внутри vault, ведущий наружу', async (ctx) => {
+    const { vault, outside } = await makeVault();
+    const link = path.join(vault, 'escape');
+    try {
+      // На Windows junction не требует прав администратора; symlink на каталог может потребовать.
+      await symlink(outside, link, IS_WIN ? 'junction' : 'dir');
+    } catch {
+      // Создать ссылку в этой среде нельзя (нет прав) — корректно пропускаем тест.
+      ctx.skip();
+      return;
+    }
+    expect(resolveInsideRoot(vault, 'escape/secret.txt')).toBeNull();
+    expect(resolveInsideRoot(vault, 'escape/new-file.md')).toBeNull();
+    expect(resolveInsideRoot(vault, path.join(link, 'secret.txt'))).toBeNull();
+    expect(resolveInsideRoot(vault, path.join(link, 'sub', 'new.md'))).toBeNull();
+    expect(isPathInsideRoot(vault, 'escape/secret.txt')).toBe(false);
+  });
+
+  it('отклоняет symlink на файл вне vault', async (ctx) => {
+    const { vault, outside } = await makeVault();
+    const link = path.join(vault, 'leak.txt');
+    try {
+      // Симлинк на файл на Windows обычно требует прав; при отказе пропускаем.
+      await symlink(path.join(outside, 'secret.txt'), link, 'file');
+    } catch {
+      ctx.skip();
+      return;
+    }
+    expect(resolveInsideRoot(vault, 'leak.txt')).toBeNull();
   });
 });
 

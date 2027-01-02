@@ -5,6 +5,7 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const fsSync = require('node:fs');
 const crypto = require('node:crypto');
 
 const IS_WIN = process.platform === 'win32';
@@ -66,6 +67,76 @@ function normalizeVaultRoot(root) {
 }
 
 /**
+ * Реальный путь через fs.realpath: для существующего пути — realpath цели,
+ * для несуществующего (файл на запись) — realpath ближайшего существующего
+ * родителя + остаток пути. Возвращает null, если путь существует, но не может
+ * быть разрешён, либо если реальную часть получить не удалось.
+ */
+function tryRealpath(target) {
+  if (typeof fsSync.realpathSync.native === 'function') {
+    try {
+      return { ok: true, value: fsSync.realpathSync.native(target) };
+    } catch (err) {
+      const code = err && err.code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return { ok: false, missing: true };
+      // прочие ошибки (EACCES, ELOOP и т.п.) пробуем несетевой вариант ниже
+    }
+  }
+  try {
+    return { ok: true, value: fsSync.realpathSync(target) };
+  } catch (err) {
+    const code = err && err.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return { ok: false, missing: true };
+    return { ok: false, missing: false };
+  }
+}
+
+function stripLongPathPrefix(value) {
+  // Длинные пути Windows: \\?\C:\… и \\?\UNC\server\share\…
+  if (!IS_WIN) return value;
+  if (/^\\\\\?\\UNC\\/i.test(value)) return `\\\\${value.slice(8)}`;
+  if (/^\\\\\?\\/.test(value)) return value.slice(4);
+  return value;
+}
+
+function canonicalizePath(target) {
+  let current = target;
+  const tail = [];
+  for (;;) {
+    const res = tryRealpath(current);
+    if (res.ok) {
+      let out = stripLongPathPrefix(res.value);
+      if (tail.length) out = path.join(out, ...tail.reverse());
+      if (out.length > 3 && /[\\/]$/.test(out)) out = out.replace(/[\\/]+$/, '');
+      return normalizeDriveLetter(out);
+    }
+    if (!res.missing) return null;
+    const parent = path.dirname(current);
+    if (parent === current) return null;
+    tail.push(path.basename(current));
+    current = parent;
+  }
+}
+
+function isInsideCanonicalRoot(canonRoot, canonFull) {
+  const a = IS_WIN ? canonRoot.toLowerCase() : canonRoot;
+  const b = IS_WIN ? canonFull.toLowerCase() : canonFull;
+  if (a === b) return true;
+  let rel;
+  try {
+    rel = path.relative(a, b);
+  } catch {
+    return false;
+  }
+  if (!rel) return true;
+  if (path.isAbsolute(rel)) return false;
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../') || rel.startsWith('..\\')) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Разрешает target (относительный или абсолютный) внутри root.
  * Возвращает абсолютный нормализованный путь или null, если путь недопустим
  * или выходит за пределы root.
@@ -106,6 +177,17 @@ function resolveInsideRoot(root, target) {
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../') || rel.startsWith('..\\')) {
     return null;
   }
+
+  // Лексическая проверка пройдена, но симлинк/junction внутри vault может
+  // указывать наружу: сверяем канонические пути через fs.realpath.
+  // Для несуществующего файла при записи берётся realpath ближайшего
+  // существующего родителя, поэтому выход через симлинк-родителя закрыт.
+  const canonRoot = canonicalizePath(normRoot);
+  if (!canonRoot) return null;
+  const canonFull = canonicalizePath(full);
+  if (!canonFull) return null;
+  if (!isInsideCanonicalRoot(canonRoot, canonFull)) return null;
+
   if (rel === '') return normRoot;
   return full;
 }
