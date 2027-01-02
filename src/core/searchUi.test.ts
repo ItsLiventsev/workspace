@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Page } from './types';
+import { parsePropertyFilters, parsePropertyFilterTokens } from './search';
 import {
   buildReplacePreview,
   buildReplaceRequest,
@@ -80,6 +81,45 @@ describe('parsePropertyFilterInput', () => {
     expect(parsePropertyFilterInput('')).toEqual([]);
     expect(parsePropertyFilterInput('просто слова')).toEqual([]);
     expect(parsePropertyFilterInput('=значение')).toEqual([]);
+  });
+});
+
+describe('эквивалентность парсеров свойств (канонический разбор)', () => {
+  it('parsePropertyFilterTokens и parsePropertyFilterInput дают одинаковый результат', () => {
+    expect(parsePropertyFilterTokens('status=done area!=it')).toEqual(
+      parsePropertyFilterInput('status=done area!=it'),
+    );
+    expect(parsePropertyFilterTokens('prop:title="Мой текст" tag=\'x\'')).toEqual(
+      parsePropertyFilterInput('prop:title="Мой текст" tag=\'x\''),
+    );
+    expect(parsePropertyFilterTokens('prop:=value status=1 tag=2')).toEqual(
+      parsePropertyFilterInput('prop:=value status=1 tag=2'),
+    );
+  });
+
+  it('parsePropertyFilters и parsePropertyFilterInput дают одинаковые фильтры на prop:-токенах', () => {
+    const input = 'prop:status=done prop:area!="мой дом"';
+    expect(parsePropertyFilters(input).filters).toEqual(parsePropertyFilterInput(input));
+  });
+
+  it('parsePropertyFilters вырезает только prop:-токены из текста запроса', () => {
+    const parsed = parsePropertyFilters('отчёт prop:status=done prop:area!="мой дом" текст');
+    expect(parsed.text).toBe('отчёт текст');
+    expect(parsed.filters).toEqual(parsePropertyFilterInput('prop:status=done prop:area!="мой дом"'));
+
+    // Не prop-префиксные токены не трогаются — совпадают с прежним поведением.
+    const mixed = parsePropertyFilters('status=done prop:area!=it');
+    expect(mixed.text).toBe('status=done');
+    expect(mixed.filters).toEqual([{ key: 'area', value: 'it', negate: true }]);
+  });
+
+  it('одинаково игнорируют токены без ключа и ничего не дают без фильтров', () => {
+    expect(parsePropertyFilterInput('prop:=значение')).toEqual([]);
+    expect(parsePropertyFilters('prop:=значение')).toEqual({ text: 'prop:=значение', filters: [] });
+    expect(parsePropertyFilterInput('status=done  status=done')).toEqual([
+      { key: 'status', value: 'done', negate: false },
+      { key: 'status', value: 'done', negate: false },
+    ]);
   });
 });
 

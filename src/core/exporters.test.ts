@@ -8,10 +8,13 @@ import {
   exportVaultJson,
   filterPagesByTag,
   filterPagesByTags,
+  renderPageFragment,
   selectPages,
   slicePageSection,
   vaultJsonObject,
 } from './exporters';
+import { pageToHtml } from './export';
+import { renderPageHtml } from './render';
 import type { Block, Page } from './types';
 
 function blk(type: Block['type'], text: string, extra: Partial<Block> = {}): Block {
@@ -140,6 +143,27 @@ describe('exporters: JSON-дамп', () => {
     expect(withDate.endsWith('\n')).toBe(true);
     expect(withDate.split('\n')).toHaveLength(2);
     expect(JSON.parse(withDate).exportedAt).toBe('2024-05-01T00:00:00.000Z');
+  });
+});
+
+describe('exporters: канонический фрагмент страницы', () => {
+  it('rich-режим совпадает с renderPageHtml и попадает в документ/EPUB', () => {
+    const target = page({ id: 'frag', title: 'Фрагмент', blocks: [blk('p', 'Текст фрагмента')] });
+    expect(renderPageFragment(target, { pages: [target] })).toBe(
+      renderPageHtml(target, { pages: [target] }),
+    );
+    expect(exportHtmlDocument([target])).toContain('Текст фрагмента');
+    expect(buildEpub([target]).chapters[0]?.xhtml).toContain('Текст фрагмента');
+  });
+
+  it('print-режим делегируется из pageToHtml без изменения результата', () => {
+    const target = page({
+      id: 'print',
+      title: 'Печать',
+      blocks: [blk('p', 'Абзац'), blk('code', 'const a = 1;', { language: 'js' })],
+    });
+    expect(pageToHtml(target)).toBe(renderPageFragment(target, { mode: 'print' }));
+    expect(pageToHtml(target)).toContain('<h1>Печать</h1>');
   });
 });
 

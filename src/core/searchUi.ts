@@ -1,6 +1,7 @@
 import { tr } from './i18n';
 import type { Page } from './types';
 import {
+  parsePropertyFilterTokens,
   parsePropertyFilters,
   searchBlocks,
   searchGroups,
@@ -88,24 +89,13 @@ export function validateRegexPattern(
   }
 }
 
-const PROP_FILTER_INPUT_RE = /(?:^|\s)([^\s=!]+)(!?=)("([^"]*)"|'([^']*)'|([^\s]+))(?=\s|$)/g;
-
 /**
  * Разбирает строку фильтра свойств из UI: `ключ=значение`, `ключ!=значение`,
  * значения в кавычках, токены через пробел. Префикс `prop:` допускается.
+ * Обёртка над каноническим парсером ядра.
  */
 export function parsePropertyFilterInput(input: string): PropertyFilter[] {
-  const src = input ?? '';
-  const out: PropertyFilter[] = [];
-  PROP_FILTER_INPUT_RE.lastIndex = 0;
-  let m: RegExpExecArray | null;
-  while ((m = PROP_FILTER_INPUT_RE.exec(src)) !== null) {
-    const key = String(m[1] ?? '').replace(/^prop:/i, '').trim();
-    if (!key) continue;
-    const value = m[4] ?? m[5] ?? m[6] ?? '';
-    out.push({ key, value: String(value), negate: m[2] === '!=' });
-  }
-  return out;
+  return parsePropertyFilterTokens(input);
 }
 
 export interface SearchBuildResult {

@@ -2,9 +2,9 @@ import { tr } from './i18n';
 import { serializePage, slugifyTitle } from './md';
 import type { Page } from './types';
 import { makeZip } from './zip';
-import { renderInline, renderTableHtml } from './render';
-import { highlightCode, normalizeLang } from './highlight';
+import { normalizeLang } from './highlight';
 import { buildPrintHtml, paginateHtml, type PrintDocumentOptions } from './pagination';
+import { renderPageFragment } from './exporters';
 import {
   currentView,
   effectiveCellValue,
@@ -15,10 +15,6 @@ import {
   type Db2UiModel,
   type DbViewConfig,
 } from './db2ui';
-
-function esc(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
 
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
@@ -35,103 +31,9 @@ export function downloadText(text: string, filename: string, mime = 'text/markdo
   downloadBlob(new Blob([text], { type: mime }), filename);
 }
 
-/** Превращает страницу в HTML (для печати/PDF). */
+/** Превращает страницу в HTML (для печати/PDF). Делегирует каноническому рендеру. */
 export function pageToHtml(page: Page): string {
-  const out: string[] = [`<h1>${esc(page.title || tr("Без названия"))}</h1>`];
-  const blocks = page.blocks;
-  let i = 0;
-  while (i < blocks.length) {
-    const b = blocks[i];
-    if (b.type === 'bullets' || b.type === 'ordered') {
-      const ordered = b.type === 'ordered';
-      out.push(ordered ? '<ol>' : '<ul>');
-      while (i < blocks.length && blocks[i].type === b.type) {
-        out.push(`<li>${renderInline(blocks[i].text ?? '')}</li>`);
-        i += 1;
-      }
-      out.push(ordered ? '</ol>' : '</ul>');
-      continue;
-    }
-    switch (b.type) {
-      case 'h1':
-        out.push(`<h2>${renderInline(b.text)}</h2>`);
-        break;
-      case 'h2':
-        out.push(`<h3>${renderInline(b.text)}</h3>`);
-        break;
-      case 'h3':
-        out.push(`<h4>${renderInline(b.text)}</h4>`);
-        break;
-      case 'p':
-        out.push(`<p>${renderInline(b.text)}</p>`);
-        break;
-      case 'todo':
-        out.push(`<p>${b.checked ? '☑' : '☐'} ${renderInline(b.text)}</p>`);
-        break;
-      case 'quote':
-        out.push(`<blockquote>${renderInline(b.text)}</blockquote>`);
-        break;
-      case 'callout':
-        out.push(`<div class="callout">💡 ${renderInline(b.text)}</div>`);
-        break;
-      case 'code': {
-        // Подсветка синтаксиса тем же токенизатором, что и в «Просмотре» (core/highlight.ts).
-        // Текст экранируется внутри highlightCode; разметка — только <span class="tok-…">.
-        const lang = normalizeLang(b.language);
-        const cls = lang ? `md-code md-code--${esc(lang)}` : 'md-code';
-        const langAttr = lang ? ` data-lang="${esc(lang)}"` : '';
-        const body = highlightCode(b.text ?? '', lang);
-        out.push(`<pre class="${cls}"${langAttr}><code>${body}</code></pre>`);
-        break;
-      }
-      case 'table':
-        out.push(renderTableHtml(b.text));
-        break;
-      case 'db':
-        out.push(tr("<p><em>[база данных]</em></p>"));
-        break;
-      case 'mermaid':
-        out.push(tr("<p><em>[диаграмма Mermaid]</em></p>"));
-        break;
-      case 'divider':
-        out.push('<hr>');
-        break;
-      case 'pagebreak':
-        // Разрыв печатной страницы (core/pagination.ts).
-        out.push('<hr class="md-pagebreak" data-pagebreak="true">');
-        break;
-      case 'image': {
-        const src = b.src ?? '';
-        if (/^(data:image\/|https?:\/\/)/i.test(src)) {
-          out.push(`<p><img src="${esc(src)}" alt="${esc(b.caption ?? '')}"></p>`);
-        } else {
-          out.push(tr("<p><em>[изображение: {0}]</em></p>", esc(b.caption || src || '')));
-        }
-        break;
-      }
-      case 'canvas':
-        out.push(tr("<p><em>[рисунок: {0}]</em></p>", esc(b.sketchFile || b.id)));
-        break;
-      case 'tags':
-        out.push(tr("<p><em>[блок тегов]</em></p>"));
-        break;
-      case 'pdf': {
-        const src = b.src ?? '';
-        if (/^(data:application\/pdf|blob:|https?:\/\/)/i.test(src)) {
-          out.push(
-            `<p><embed src="${esc(src)}" type="application/pdf" style="width:100%;height:70vh"></p>`,
-          );
-        } else {
-          out.push(`<p><em>[PDF: ${esc(src)}]</em></p>`);
-        }
-        break;
-      }
-      default:
-        break;
-    }
-    i += 1;
-  }
-  return out.join('\n');
+  return renderPageFragment(page, { mode: 'print' });
 }
 
 /** Полный печатный HTML страницы: пагинация, колонтитулы, @page CSS (без DOM). */

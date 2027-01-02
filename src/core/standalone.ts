@@ -7,7 +7,8 @@ import { tr } from './i18n';
  * заголовков, клиентский поиск, светлая/тёмная тема и кнопка печати.
  */
 
-import { escapeHtml, renderPageHtml } from './render';
+import { escapeHtml } from './render';
+import { renderPageFragment } from './exporters';
 import type { Block, Page } from './types';
 
 export interface StandaloneOptions {
@@ -312,7 +313,7 @@ export function exportStandaloneHtml(pages: Page[], opts: StandaloneOptions = {}
     const page = entry.page;
     const anchor = anchors[idx];
     const title = pageTitle(page);
-    const headed = addHeadingAnchors(renderPageHtml(page, { pages: all }), anchor);
+    const headed = addHeadingAnchors(renderPageFragment(page, { pages: all }), anchor);
     const body = rewriteWikiLinks(headed.html, titleToAnchor);
     const tocHtml = includeToc ? renderPageToc(headed.toc) : '';
     const pageHtml = `<article class="page" id="${anchor}" data-page-depth="${entry.depth}">

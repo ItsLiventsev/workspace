@@ -9,7 +9,8 @@ import { tr } from './i18n';
  */
 
 import { serializePage, slugifyTitle, uniqueFileName } from './md';
-import { escapeHtml, renderPageHtml } from './render';
+import { escapeHtml, renderInline, renderPageHtml, renderTableHtml } from './render';
+import { highlightCode, normalizeLang } from './highlight';
 import type { Block, Page } from './types';
 
 /** Файл результата экспорта (путь относительно корня архива). */
@@ -271,6 +272,122 @@ td, th { border: 1px solid #cbd5e1; padding: 6px 8px; }
 }
 `.trim();
 
+export interface PageFragmentOptions {
+  /** Все страницы — для встраиваний, вложенных документов и тегов. */
+  pages?: Page[];
+  /** `rich` — общий рендер содержимого, `print` — компактный печатный фрагмент. */
+  mode?: 'rich' | 'print';
+}
+
+/** Компактный печатный фрагмент страницы: заголовок и блоки (формат pageToHtml). */
+function renderPrintPageFragment(page: Page): string {
+  const out: string[] = [`<h1>${escapeHtml(page.title || tr("Без названия"))}</h1>`];
+  const blocks = page.blocks;
+  let i = 0;
+  while (i < blocks.length) {
+    const b = blocks[i];
+    if (b.type === 'bullets' || b.type === 'ordered') {
+      const ordered = b.type === 'ordered';
+      out.push(ordered ? '<ol>' : '<ul>');
+      while (i < blocks.length && blocks[i].type === b.type) {
+        out.push(`<li>${renderInline(blocks[i].text ?? '')}</li>`);
+        i += 1;
+      }
+      out.push(ordered ? '</ol>' : '</ul>');
+      continue;
+    }
+    switch (b.type) {
+      case 'h1':
+        out.push(`<h2>${renderInline(b.text)}</h2>`);
+        break;
+      case 'h2':
+        out.push(`<h3>${renderInline(b.text)}</h3>`);
+        break;
+      case 'h3':
+        out.push(`<h4>${renderInline(b.text)}</h4>`);
+        break;
+      case 'p':
+        out.push(`<p>${renderInline(b.text)}</p>`);
+        break;
+      case 'todo':
+        out.push(`<p>${b.checked ? '☑' : '☐'} ${renderInline(b.text)}</p>`);
+        break;
+      case 'quote':
+        out.push(`<blockquote>${renderInline(b.text)}</blockquote>`);
+        break;
+      case 'callout':
+        out.push(`<div class="callout">💡 ${renderInline(b.text)}</div>`);
+        break;
+      case 'code': {
+        // Подсветка синтаксиса тем же токенизатором, что и в «Просмотре» (core/highlight.ts).
+        // Текст экранируется внутри highlightCode; разметка — только <span class="tok-…">.
+        const lang = normalizeLang(b.language);
+        const cls = lang ? `md-code md-code--${escapeHtml(lang)}` : 'md-code';
+        const langAttr = lang ? ` data-lang="${escapeHtml(lang)}"` : '';
+        const body = highlightCode(b.text ?? '', lang);
+        out.push(`<pre class="${cls}"${langAttr}><code>${body}</code></pre>`);
+        break;
+      }
+      case 'table':
+        out.push(renderTableHtml(b.text));
+        break;
+      case 'db':
+        out.push(tr("<p><em>[база данных]</em></p>"));
+        break;
+      case 'mermaid':
+        out.push(tr("<p><em>[диаграмма Mermaid]</em></p>"));
+        break;
+      case 'divider':
+        out.push('<hr>');
+        break;
+      case 'pagebreak':
+        // Разрыв печатной страницы (core/pagination.ts).
+        out.push('<hr class="md-pagebreak" data-pagebreak="true">');
+        break;
+      case 'image': {
+        const src = b.src ?? '';
+        if (/^(data:image\/|https?:\/\/)/i.test(src)) {
+          out.push(`<p><img src="${escapeHtml(src)}" alt="${escapeHtml(b.caption ?? '')}"></p>`);
+        } else {
+          out.push(tr("<p><em>[изображение: {0}]</em></p>", escapeHtml(b.caption || src || '')));
+        }
+        break;
+      }
+      case 'canvas':
+        out.push(tr("<p><em>[рисунок: {0}]</em></p>", escapeHtml(b.sketchFile || b.id)));
+        break;
+      case 'tags':
+        out.push(tr("<p><em>[блок тегов]</em></p>"));
+        break;
+      case 'pdf': {
+        const src = b.src ?? '';
+        if (/^(data:application\/pdf|blob:|https?:\/\/)/i.test(src)) {
+          out.push(
+            `<p><embed src="${escapeHtml(src)}" type="application/pdf" style="width:100%;height:70vh"></p>`,
+          );
+        } else {
+          out.push(`<p><em>[PDF: ${escapeHtml(src)}]</em></p>`);
+        }
+        break;
+      }
+      default:
+        break;
+    }
+    i += 1;
+  }
+  return out.join('\n');
+}
+
+/**
+ * Канонический рендер страницы в HTML-фрагмент (без обёртки документа).
+ * `rich` — общий рендер содержимого (просмотр/экспорт/standalone/EPUB),
+ * `print` — компактная разметка для печати и PDF.
+ */
+export function renderPageFragment(page: Page, opts: PageFragmentOptions = {}): string {
+  if (opts.mode === 'print') return renderPrintPageFragment(page);
+  return renderPageHtml(page, { pages: opts.pages });
+}
+
 /** Автономный HTML-документ со страницами (оглавление, стили, разрыв страниц при печати). */
 export function exportHtmlDocument(pages: Page[], opts: HtmlExportOptions = {}): string {
   const selected = selectPages(pages, opts.selection);
@@ -293,7 +410,7 @@ export function exportHtmlDocument(pages: Page[], opts: HtmlExportOptions = {}):
     : '';
   const articles = selected
     .map((p, i) => {
-      const body = renderPageHtml(p, { pages: selected });
+      const body = renderPageFragment(p, { pages: selected });
       return (
         `<article class="export-page" id="${anchors[i]}">` +
         `<h1 class="export-page__title">${escapeHtml((p.title ?? '').trim() || tr("Без названия"))}</h1>` +
@@ -405,7 +522,7 @@ export function buildEpub(pages: Page[], opts: EpubOptions = {}): EpubStructure 
       id,
       href: `text/${id}.xhtml`,
       title: chapterTitle,
-      xhtml: chapterXhtml(chapterTitle, renderPageHtml(p, { pages: selected }), language),
+      xhtml: chapterXhtml(chapterTitle, renderPageFragment(p, { pages: selected }), language),
     };
   });
 

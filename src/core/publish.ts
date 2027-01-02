@@ -9,6 +9,7 @@ import { tr } from './i18n';
  * <script>: все тексты экранируются, опасные URL отбрасываются.
  */
 
+import { escapeHtml as escapeHtmlBase } from './escape';
 import type { Block, Page } from './types';
 
 export interface PublishFile {
@@ -130,12 +131,7 @@ export function slugify(input: string, fallback = 'page'): string {
 }
 
 function escapeHtml(s: string): string {
-  return String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return escapeHtmlBase(String(s ?? '')).replace(/'/g, '&#39;');
 }
 
 function unescapeBasic(s: string): string {

@@ -51,9 +51,58 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Шаблон токена фильтра `prop:key=value` / `prop:key!=value` (значение может быть в кавычках). */
-const PROP_FILTER_RE =
-  /(?:^|\s)prop:([^\s=!]+)(!?=)("([^"]*)"|'([^']*)'|([^\s]+))(?=\s|$)/giu;
+/**
+ * Шаблон токена property-фильтра: `[prop:]key=value` / `[prop:]key!=value`
+ * (значение может быть в кавычках). Префикс `prop:` выделяется отдельно.
+ */
+const PROPERTY_FILTER_TOKEN_RE =
+  /(?:^|\s)(prop:)?([^\s=!]+)(!?=)("([^"]*)"|'([^']*)'|([^\s]+))(?=\s|$)/giu;
+
+interface PropertyFilterToken {
+  start: number;
+  end: number;
+  /** Ключ без префикса `prop:` (для формы `prop:key=value`). */
+  prefixedKey: string | null;
+  /** Ключ после снятия префикса `prop:` (для формы `key=value`). */
+  bareKey: string;
+  value: string;
+  negate: boolean;
+}
+
+/** Канонический скан property-токенов — единственный источник для обоих парсеров. */
+function scanPropertyFilterTokens(input: string): PropertyFilterToken[] {
+  const src = input ?? '';
+  const tokens: PropertyFilterToken[] = [];
+  const re = new RegExp(PROPERTY_FILTER_TOKEN_RE.source, PROPERTY_FILTER_TOKEN_RE.flags);
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(src)) !== null) {
+    const prefix = m[1] ?? '';
+    const rawKey = String(m[2] ?? '');
+    const fullKey = `${prefix}${rawKey}`;
+    tokens.push({
+      start: m.index,
+      end: m.index + m[0].length,
+      prefixedKey: prefix ? rawKey : null,
+      bareKey: fullKey.replace(/^prop:/i, '').trim(),
+      value: String(m[5] ?? m[6] ?? m[7] ?? ''),
+      negate: m[3] === '!=',
+    });
+  }
+  return tokens;
+}
+
+/**
+ * Канонический парсер property-фильтров без очистки строки:
+ * `ключ=значение`, `ключ!=значение`, значения в кавычках, префикс `prop:` допускается.
+ */
+export function parsePropertyFilterTokens(input: string): PropertyFilter[] {
+  const filters: PropertyFilter[] = [];
+  for (const token of scanPropertyFilterTokens(input)) {
+    if (!token.bareKey) continue;
+    filters.push({ key: token.bareKey, value: token.value, negate: token.negate });
+  }
+  return filters;
+}
 
 /**
  * Выделяет из строки запроса фильтры свойств `prop:key=value` / `prop:key!=value`.
@@ -62,27 +111,20 @@ const PROP_FILTER_RE =
  */
 export function parsePropertyFilters(query: string): { text: string; filters: PropertyFilter[] } {
   const source = query ?? '';
-  const filters: PropertyFilter[] = [];
-  const text = source
-    .replace(
-      PROP_FILTER_RE,
-      (
-        _whole: string,
-        key: string,
-        op: string,
-        _quoted: string,
-        dq: string | undefined,
-        sq: string | undefined,
-        bare: string | undefined,
-      ) => {
-        const value = dq ?? sq ?? bare ?? '';
-        filters.push({ key: String(key), value: String(value), negate: op === '!=' });
-        return ' ';
-      },
-    )
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (filters.length === 0) return { text: source.trim(), filters: [] };
+  const tokens = scanPropertyFilterTokens(source).filter((t) => t.prefixedKey !== null);
+  if (tokens.length === 0) return { text: source.trim(), filters: [] };
+  const filters: PropertyFilter[] = tokens.map((t) => ({
+    key: String(t.prefixedKey),
+    value: t.value,
+    negate: t.negate,
+  }));
+  let text = '';
+  let last = 0;
+  for (const token of tokens) {
+    text += source.slice(last, token.start) + ' ';
+    last = token.end;
+  }
+  text = (text + source.slice(last)).replace(/\s+/g, ' ').trim();
   return { text, filters };
 }
 
