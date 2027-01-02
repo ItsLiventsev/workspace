@@ -6,6 +6,9 @@
   "type": "module",
   "license": "MIT",
   "author": "ItsLiventsev",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "node build.mjs",
     "mcp": "node dist/mcp-server.mjs",
@@ -13,7 +16,7 @@
     "dev": "node build.mjs --watch",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm test && npm run build",
+    "verify": "npm run typecheck && npm run i18n:check --max=0 && npm test && npm run build",
     "bench": "vitest bench --run",
     "e2e": "playwright test",
     "e2e:list": "playwright test --list",
@@ -23,13 +26,13 @@
     "start:desktop": "node build.mjs && electron electron/main.cjs"
   },
   "dependencies": {
-    "@capacitor/android": "^9.2.1",
-    "@capacitor/core": "^9.2.1",
     "preact": "^10.27.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@capacitor/android": "^9.2.1",
     "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@playwright/test": "^1.66.1",
     "electron": "^45.0.0",
     "esbuild": "^0.25.0",

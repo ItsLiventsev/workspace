@@ -29,28 +29,31 @@ async function buildOnce() {
     logLevel: 'silent',
   });
 
-  let js = '';
-  let css = '';
-  for (const file of result.outputFiles) {
-    if (file.path.endsWith('.js')) js = file.text;
-    else if (file.path.endsWith('.css')) css = file.text;
-  }
+  // Детерминированный выбор выходных файлов esbuild: ровно один .js и один .css.
+  const jsFile = result.outputFiles.find((f) => f.path.endsWith('.js'));
+  const cssFile = result.outputFiles.find((f) => f.path.endsWith('.css'));
+  if (!jsFile) throw new Error('esbuild не вернул JS-бандл (.js)');
+  if (!cssFile) throw new Error('esbuild не вернул CSS-бандл (.css)');
+  const js = jsFile.text;
+  const css = cssFile.text;
 
   const faviconSvg = await readFile(path.join(SRC, 'favicon.svg'), 'utf8');
   const favicon = `data:image/svg+xml;base64,${Buffer.from(faviconSvg).toString('base64')}`;
   const manifest = await readFile(path.join(SRC, 'manifest.webmanifest'), 'utf8');
 
   // CSP: хеш считается от точного содержимого встроенного скрипта.
+  // Сеть: https для WebDAV/OpenRouter/OpenAI, http только на localhost/127.0.0.1 (Ollama).
+  // img/media/frame: data: и blob: нужны для локальных вложений (PDF-превью, картинки), https — для внешних.
   const jsHash = createHash('sha256').update(js, 'utf8').digest('base64');
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'sha256-${jsHash}'`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob: https: http:",
-    "media-src 'self' data: blob: https: http:",
-    "frame-src 'self' data: blob: https: http:",
+    "img-src 'self' data: blob: https:",
+    "media-src 'self' data: blob: https:",
+    "frame-src 'self' data: blob: https:",
     "font-src 'self' data:",
-    "connect-src 'self' https: http: ws: wss:",
+    "connect-src 'self' https: http://localhost:* http://127.0.0.1:*",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
@@ -64,6 +67,13 @@ async function buildOnce() {
   ].join('');
 
   let html = await readFile(TEMPLATE, 'utf8');
+  // Fail-fast: молчаливый no-op при отсутствии маркера оставил бы шаблон несобранным.
+  const REQUIRED_MARKERS = ['<!--FAVICON-->', '<!--PWA-->', '<!--CSP-->', '/*__CSS__*/', '/*__JS__*/'];
+  for (const marker of REQUIRED_MARKERS) {
+    if (!html.includes(marker)) {
+      throw new Error(`шаблон ${path.relative(ROOT, TEMPLATE)} не содержит обязательный маркер ${marker}`);
+    }
+  }
   html = html
     .replace('<!--FAVICON-->', () => `<link rel="icon" type="image/svg+xml" href="${favicon}">`)
     .replace('<!--PWA-->', () => pwaTags)
