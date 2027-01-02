@@ -11621,3 +11621,566 @@ select:focus {
     min-height: 44px;
   }
 }
+
+/* ============================================================
+   P8 · Поиск: поле с иконкой, сегментная область, чипы-опции
+   и строка свойств в общем дизайне приложения.
+   ============================================================ */
+
+.search__field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search__field-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--hn-muted);
+  pointer-events: none;
+}
+
+.search__field .search__input {
+  width: 100%;
+  padding: 10px 12px 10px 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--hn-sunk);
+  color: var(--hn-ink);
+  font-size: 15px;
+  outline: none;
+  box-sizing: border-box;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    border-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.search__field .search__input::placeholder {
+  color: var(--hn-muted);
+}
+
+.search__field .search__input:focus {
+  background: var(--hn-surface);
+  border-color: var(--ws-accent, var(--hn-ink));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent, #4f6ef7) 16%, transparent);
+}
+
+.search__field .search__input:focus-visible {
+  outline: none;
+}
+
+.search__options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--hn-line);
+  border-radius: 12px;
+  background: var(--hn-bg);
+  box-sizing: border-box;
+}
+
+.search__opt-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.search__seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--hn-line);
+  border-radius: 9px;
+  background: var(--hn-sunk);
+}
+
+.search__seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--hn-ink-2, var(--hn-muted));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 5px 12px;
+  min-height: 28px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.search__seg-btn:hover {
+  color: var(--hn-ink);
+}
+
+.search__seg-btn.is-active {
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(20, 20, 20, 0.12);
+}
+
+.search__toggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.search__opt {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 5px 11px;
+  border: 1px solid var(--hn-line);
+  border-radius: 999px;
+  background: var(--hn-surface);
+  color: var(--hn-ink-2, var(--hn-muted));
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    border-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease);
+}
+
+.search__opt:hover {
+  border-color: var(--hn-line-2, var(--hn-muted));
+  color: var(--hn-ink);
+}
+
+.search__opt.is-active {
+  background: var(--ws-accent-soft, var(--hn-sunk));
+  border-color: var(--ws-accent, var(--hn-ink));
+  color: var(--ws-accent, var(--hn-ink));
+  font-weight: 600;
+}
+
+.search__opt:active {
+  transform: scale(0.96);
+}
+
+.search__props-input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--hn-line);
+  border-radius: 8px;
+  background: var(--hn-surface);
+  color: var(--hn-ink);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition:
+    border-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.search__props-input::placeholder {
+  color: var(--hn-muted);
+}
+
+.search__props-input:focus {
+  border-color: var(--ws-accent, var(--hn-ink));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ws-accent, #4f6ef7) 16%, transparent);
+}
+
+.search__props-input:focus-visible {
+  outline: none;
+}
+
+@media (max-width: 560px) {
+  .search__toggles {
+    margin-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search__field .search__input,
+  .search__seg-btn,
+  .search__opt,
+  .search__props-input {
+    transition: none !important;
+  }
+
+  .search__opt:active {
+    transform: none !important;
+  }
+}
+
+/* ============================================================
+   P9 · Понятные структуры и анимации:
+   кнопка-иконка страницы (клик по пустой иконке открывает меню
+   эмодзи), разделители секций сайдбара, микро-движение иконок.
+   ============================================================ */
+
+@keyframes m-icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  min-width: 26px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hn-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease);
+}
+
+.page-icon-btn:hover {
+  background: var(--hn-hover, var(--hn-sunk));
+  color: var(--hn-ink);
+}
+
+/* Подсказка, что «пустую» иконку можно заменить: пунктирная рамка при наведении. */
+.page-icon-btn:not(.is-set):hover {
+  box-shadow: inset 0 0 0 1px var(--hn-line-2, var(--hn-line));
+}
+
+.page-icon-btn:active {
+  transform: scale(0.88);
+}
+
+.page-icon-btn .page-icon,
+.page-icon-btn > svg {
+  transition: transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease);
+}
+
+.page-icon-btn:hover .page-icon,
+.page-icon-btn:hover > svg {
+  transform: scale(1.12);
+}
+
+.page-icon {
+  animation: m-icon-pop 240ms var(--motion-ease-spring, cubic-bezier(0.2, 0.8, 0.2, 1)) both;
+}
+
+/* Строки плоских списков сайдбара: иконка-кнопка + название в одной строке. */
+.side__item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 2px;
+  border-radius: 9px;
+  transition: background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.sidebar .side__item:hover {
+  background: var(--hn-surface);
+}
+
+.sidebar .side__item.is-active {
+  background: var(--ws-accent-soft);
+}
+
+.sidebar .side__item > .side__link {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 4px;
+}
+
+.sidebar .side__item:hover > .side__link,
+.sidebar .side__item:hover > .side__link:hover,
+.sidebar .side__item.is-active > .side__link,
+.sidebar .side__item.is-active > .side__link.is-active {
+  background: transparent;
+}
+
+/* Дерево: название занимает всё место справа от иконки. */
+.tree__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.sidebar .tree__row .page-icon-btn {
+  margin-right: 2px;
+}
+
+/* Разделители секций сайдбара — визуально понятная структура. */
+.sidebar__section + .sidebar__section {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--hn-line);
+}
+
+.sidebar__section {
+  animation: m-fade-up 220ms var(--motion-ease-out, ease) both;
+}
+
+.sidebar__section:nth-of-type(2) {
+  animation-delay: 30ms;
+}
+
+.sidebar__section:nth-of-type(3) {
+  animation-delay: 60ms;
+}
+
+.sidebar__section:nth-of-type(4) {
+  animation-delay: 90ms;
+}
+
+.sidebar__tags-panel {
+  transform-origin: top left;
+  animation: m-fade-up 180ms var(--motion-ease-out, ease) both;
+}
+
+/* Дерево: плавное появление вложенных веток. */
+.tree__list .tree__list {
+  animation: m-fade-up 160ms var(--motion-ease-out, ease) both;
+}
+
+/* Пикер иконки: эмодзи и свотчи отвечают на наведение масштабом. */
+.icon-picker__emoji,
+.icon-picker__glyph {
+  transition:
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease),
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.icon-picker__emoji:hover,
+.icon-picker__glyph:hover {
+  transform: scale(1.16);
+}
+
+.icon-picker__emoji:active,
+.icon-picker__glyph:active {
+  transform: scale(0.9);
+}
+
+.icon-picker__swatch {
+  transition:
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease),
+    border-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.icon-picker__swatch:hover {
+  transform: scale(1.14);
+}
+
+.icon-picker__swatch.is-active {
+  box-shadow: 0 0 0 2px var(--hn-surface), 0 0 0 4px var(--hn-ink);
+}
+
+/* Панель «Сегодня»: карточки и строки с мягким входом и откликом. */
+.today-card {
+  animation: m-fade-up 240ms var(--motion-ease-out, ease) both;
+}
+
+.today-card:nth-child(2) {
+  animation-delay: 40ms;
+}
+
+.today-card:nth-child(3) {
+  animation-delay: 80ms;
+}
+
+.today-page__row {
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease);
+}
+
+.today-page__row:hover {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-icon,
+  .sidebar__section,
+  .sidebar__tags-panel,
+  .tree__list .tree__list,
+  .today-card {
+    animation: none !important;
+  }
+
+  .page-icon-btn,
+  .page-icon-btn .page-icon,
+  .page-icon-btn > svg,
+  .side__item,
+  .icon-picker__emoji,
+  .icon-picker__glyph,
+  .icon-picker__swatch,
+  .today-page__row {
+    transition: none !important;
+  }
+
+  .page-icon-btn:active,
+  .page-icon-btn:hover .page-icon,
+  .page-icon-btn:hover > svg,
+  .icon-picker__emoji:hover,
+  .icon-picker__glyph:hover,
+  .icon-picker__swatch:hover,
+  .today-page__row:hover {
+    transform: none !important;
+  }
+}
+
+/* ============================================================
+   P10 · Окраска блоков: поповер фона и цвета текста + окрашенные
+   блоки (фон, цвет текста наследуется rich-слоем).
+   ============================================================ */
+
+.block-color-picker {
+  position: fixed;
+  z-index: 95;
+  width: 256px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px 12px;
+  border: 1px solid var(--hn-line);
+  border-radius: 14px;
+  background: var(--hn-menu, var(--hn-bg));
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.2);
+  box-sizing: border-box;
+  animation: ui-menu-in 160ms var(--motion-ease-out, ease) both;
+}
+
+.block-color-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--hn-ink);
+}
+
+.block-color-picker__close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hn-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    color var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.block-color-picker__close:hover {
+  background: var(--hn-hover, var(--hn-sunk));
+  color: var(--hn-ink);
+}
+
+.block-color-picker__section {
+  margin-bottom: 10px;
+}
+
+.block-color-picker__title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hn-muted);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.block-color-picker__swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.block-color-picker__swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid var(--hn-line);
+  border-radius: 999px;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    transform var(--motion-fast, 150ms) var(--motion-ease-spring, ease),
+    border-color var(--motion-fast, 150ms) var(--motion-ease-out, ease),
+    box-shadow var(--motion-fast, 150ms) var(--motion-ease-out, ease);
+}
+
+.block-color-picker__swatch:hover {
+  transform: scale(1.12);
+}
+
+.block-color-picker__swatch.is-active {
+  border-color: var(--hn-surface);
+  box-shadow: 0 0 0 2px var(--hn-ink);
+}
+
+.block-color-picker__swatch--none {
+  background: var(--hn-sunk);
+  color: var(--hn-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.block-color-picker__swatch--none.is-active {
+  color: var(--hn-ink);
+}
+
+/* Окрашенный блок: rich-слой наследует цвет текста строки. */
+.block--colored .block__rich,
+.block--colored .block__text {
+  color: inherit;
+}
+
+.block--colored .block__rich mark {
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .block-color-picker,
+  .block-color-picker__close,
+  .block-color-picker__swatch {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .block-color-picker__swatch:hover {
+    transform: none !important;
+  }
+}

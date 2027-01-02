@@ -113,3 +113,34 @@ test('быстрый захват открывается по Ctrl+Shift+Space �
   await expect(page.getByText('Карточка добавлена')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Показать ответ' })).toBeVisible();
 });
+
+test('Esc закрывает панель фильтров, контекстное меню и диалог поиска', async ({ page }) => {
+  await page.goto(appUrl);
+  await page.locator('.filterbar__trigger').click();
+  await expect(page.locator('#sidebar-filter-panel')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#sidebar-filter-panel')).toHaveCount(0);
+
+  const row = page.locator('.sidebar .tree__label, .sidebar .side__link').first();
+  await row.click({ button: 'right' });
+  await expect(page.locator('.ctx')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.ctx')).toHaveCount(0);
+
+  await page.keyboard.press('Control+p');
+  await expect(page.locator('.search__input')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.search__input')).toHaveCount(0);
+});
+
+test('клик по пустой иконке документа в сайдбаре открывает меню эмодзи', async ({ page }) => {
+  await page.goto(appUrl);
+  const iconBtn = page.locator('.sidebar .page-icon-btn').first();
+  await expect(iconBtn).toBeVisible();
+  await iconBtn.click();
+  await expect(page.locator('.icon-picker')).toBeVisible();
+  await expect(page.locator('.icon-picker__emoji').first()).toBeVisible();
+  await page.locator('.icon-picker__emoji').first().click();
+  await expect(page.locator('.icon-picker')).toHaveCount(0);
+  await expect(page.locator('.sidebar .page-icon-btn.is-set').first()).toBeVisible();
+});

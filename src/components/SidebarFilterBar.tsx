@@ -1,5 +1,5 @@
 import { tr } from '../core/i18n';
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './Icon';
 import type { Page } from '../core/types';
 import {
@@ -23,6 +23,19 @@ export interface SidebarFilterBarProps {
  */
 export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFilterBarProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  // Esc закрывает панель фильтров и возвращает фокус на кнопку «Фильтры».
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   const f = normalizeSidebarFilter(filter, pages);
   const tags = extractFilterTags(pages);
   const folders = extractFilterFolders(pages);
@@ -31,6 +44,7 @@ export function SidebarFilterBar({ pages, filter, onChange, onReset }: SidebarFi
   return (
     <div class="filterbar" role="search" aria-label={tr("Фильтры страниц")}>
       <button
+        ref={triggerRef}
         type="button"
         class={activeCount > 0 ? 'filterbar__trigger is-active' : 'filterbar__trigger'}
         aria-expanded={open}

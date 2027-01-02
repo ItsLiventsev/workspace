@@ -417,6 +417,10 @@ export function App() {
   zenRef.current = zenMode;
   const graphOpenRef = useRef(graphOpen);
   graphOpenRef.current = graphOpen;
+  const dockOpenRef = useRef(dockOpen);
+  dockOpenRef.current = dockOpen;
+  const moveTargetRef = useRef(moveTarget);
+  moveTargetRef.current = moveTarget;
   const ctrlClickRef = useRef(false);
   const restoredTabsRef = useRef(false);
   const tabActionsRef = useRef<{
@@ -930,9 +934,25 @@ export function App() {
       }
 
       if (e.key === 'Escape') {
+        if (e.defaultPrevented) return;
         if (graphOpenRef.current) {
           e.preventDefault();
           setGraphOpen(false);
+          return;
+        }
+        if (moveTargetRef.current) {
+          e.preventDefault();
+          setMoveTarget(null);
+          return;
+        }
+        // Открытый диалог, меню или попап редактора закрывается своим обработчиком
+        // (useModal, ContextMenu, панель редактора) — не перехватываем Esc у них.
+        if (
+          typeof document !== 'undefined' &&
+          document.querySelector(
+            '.search-backdrop, .ctx, .icon-picker, .block-color-picker, .slash-panel, .mention-menu, .comment-pop, .sel-toolbar, .ref-picker, .findbar, .tags__suggest, .filterbar__panel',
+          )
+        ) {
           return;
         }
         if (
@@ -944,6 +964,11 @@ export function App() {
           dialogState === null
         ) {
           setZenMode(false);
+          return;
+        }
+        if (dockOpenRef.current && !typing) {
+          e.preventDefault();
+          setDockOpen(false);
           return;
         }
       }
@@ -2164,6 +2189,7 @@ export function App() {
             onNewBoard={openNewBoard}
             onTagClick={openTagSearch}
             onPageMenu={(x, y, p) => setCtx({ x, y, page: p })}
+            onPageIcon={(x, y, p) => setPageIconPicker({ x, y, page: p, section: 'emoji' })}
             onCollapse={() => setSidebarOpen(false)}
             onNewFromTemplate={(id) => openNew(id)}
             onDropPage={(dragKey, targetKey) => {

@@ -1,6 +1,7 @@
 import { tr } from './i18n';
 import { newId } from './ids';
 import { normalizeComments } from './comments';
+import { normalizeBlockColor } from './blockColors';
 import { normalizeLang } from './highlight';
 import type { Block, Page } from './types';
 
@@ -34,7 +35,24 @@ function yamlValue(v: unknown): string {
   return JSON.stringify(String(v));
 }
 
+/** Служебная строка стиля блока: `<!-- itsnotes-style {"bg":"#…"} -->`. */
+function serializeBlockStyle(b: Block): string {
+  const payload: Record<string, string> = {};
+  const bg = normalizeBlockColor(b.bg);
+  const color = normalizeBlockColor(b.color);
+  if (bg) payload.bg = bg;
+  if (color) payload.color = color;
+  if (!bg && !color) return '';
+  return `<!-- itsnotes-style ${JSON.stringify(payload)} -->`;
+}
+
 export function serializeBlock(b: Block): string {
+  const body = serializeBlockBody(b);
+  const style = serializeBlockStyle(b);
+  return style ? `${body}\n${style}` : body;
+}
+
+function serializeBlockBody(b: Block): string {
   const text = b.text ?? '';
   const indent = '  '.repeat(b.indent ?? 0);
   switch (b.type) {
@@ -227,6 +245,25 @@ export function parseMarkdown(body: string): Block[] {
     }
 
     const trimmed = line.trim();
+
+    // Стиль предыдущего блока (фон/цвет текста): комментарий сразу после него.
+    const styleMc = /^<!--\s*itsnotes-style\s+(\{[\s\S]*\})\s*-->$/.exec(trimmed);
+    if (styleMc) {
+      const last = blocks[blocks.length - 1];
+      if (last) {
+        try {
+          const data = JSON.parse(styleMc[1]) as { bg?: unknown; color?: unknown };
+          const bg = normalizeBlockColor(data.bg);
+          const color = normalizeBlockColor(data.color);
+          if (bg) last.bg = bg;
+          if (color) last.color = color;
+        } catch {
+          /* повреждённая метка стиля игнорируется */
+        }
+      }
+      i += 1;
+      continue;
+    }
 
     // Сворачиваемый блок: :::toggle Заголовок … :::
     const toggleOpen = /^:::toggle(?:\s+(.*))?$/.exec(trimmed);

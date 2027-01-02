@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { JSX } from 'preact';
 import type { Page } from '../core/types';
-import { createI18n, type I18n } from '../core/i18n';
+import { createI18n, tr, type I18n } from '../core/i18n';
 import { loadSettings } from '../core/settings';
 import { keyOf, shortDate, sortPages, type SortMode } from '../core/pages';
 import { TEMPLATES, applyTemplatePlaceholders } from '../core/templates';
@@ -28,6 +28,8 @@ export interface SidebarProps {
   onOpen: (p: Page) => void;
   onNew: () => void;
   onPageMenu: (x: number, y: number, p: Page) => void;
+  /** Клик по иконке страницы — открыть меню эмодзи/иконки. */
+  onPageIcon?: (x: number, y: number, p: Page) => void;
   onCollapse: () => void;
   onDropPage?: (dragKey: string, targetKey: string | null) => void;
   /** Создать страницу из шаблона (пустое состояние). */
@@ -61,6 +63,7 @@ export function Sidebar({
   onOpen,
   onNew,
   onPageMenu,
+  onPageIcon,
   onCollapse,
   onDropPage,
   onNewFromTemplate,
@@ -123,6 +126,40 @@ export function Sidebar({
   ) => {
     e.preventDefault();
     onPageMenu(e.clientX, e.clientY, p);
+  };
+
+  const pageIconButton = (p: Page, size: number, pinnedLook: boolean) => {
+    const openPicker = (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!onPageIcon) {
+        onOpen(p);
+        return;
+      }
+      const r = e.currentTarget.getBoundingClientRect();
+      onPageIcon(r.right + 8, Math.max(8, Math.min(r.top, window.innerHeight - 440)), p);
+    };
+    return (
+      <button
+        type="button"
+        class={p.icon ? 'page-icon-btn is-set' : 'page-icon-btn'}
+        title={tr("Иконка и цвет страницы")}
+        aria-label={tr("Иконка страницы")}
+        aria-haspopup="dialog"
+        onClick={openPicker}
+        onContextMenu={(e) => openMenu(e, p)}
+      >
+        {p.icon ? (
+          <PageIconView icon={p.icon} color={p.iconColor} size={size} />
+        ) : p.kind === 'board' ? (
+          <Icon name="board" size={size - 1} class="row-icon" />
+        ) : pinnedLook || p.pinned ? (
+          <Icon name="star" size={size - 1} class="row-icon row-icon--star" />
+        ) : (
+          <Icon name="file" size={size - 1} class="row-icon" />
+        )}
+      </button>
+    );
   };
 
   const renderBranch = (p: Page, depth: number) => {
@@ -196,6 +233,7 @@ export function Sidebar({
               <span class={isCollapsed ? 'tree__chev-icon' : 'tree__chev-icon is-open'}>▸</span>
             )}
           </button>
+          {pageIconButton(p, 16, false)}
           <button
             type="button"
             class="tree__label"
@@ -204,15 +242,6 @@ export function Sidebar({
             onClick={() => onOpen(p)}
             onContextMenu={(e) => openMenu(e, p)}
           >
-            {p.icon ? (
-              <PageIconView icon={p.icon} color={p.iconColor} size={15} />
-            ) : p.kind === 'board' ? (
-              <Icon name="board" size={14} class="row-icon" />
-            ) : p.pinned ? (
-              <Icon name="star" size={14} class="row-icon row-icon--star" />
-            ) : (
-              <Icon name="file" size={14} class="row-icon" />
-            )}
             <span class="tree__title">{p.title || t('tabs.untitled')}</span>
           </button>
         </div>
@@ -276,7 +305,8 @@ export function Sidebar({
             </div>
             <ul class="side__list">
               {pinned.map((p) => (
-                <li key={keyOf(p)} class="side__item">
+                <li key={keyOf(p)} class={currentId === keyOf(p) ? 'side__item is-active' : 'side__item'}>
+                  {pageIconButton(p, 16, true)}
                   <button
                     type="button"
                     class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
@@ -284,13 +314,6 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    {p.icon ? (
-                      <PageIconView icon={p.icon} color={p.iconColor} size={16} />
-                    ) : p.kind === 'board' ? (
-                      <Icon name="board" size={15} class="row-icon" />
-                    ) : (
-                      <Icon name="star" size={15} class="row-icon row-icon--star" />
-                    )}
                     <span class="side__link-title">{p.title || t('tabs.untitled')}</span>
                   </button>
                 </li>
@@ -402,7 +425,8 @@ export function Sidebar({
           ) : (
             <ul class="side__list">
               {unpinned.map((p) => (
-                <li key={keyOf(p)} class="side__item">
+                <li key={keyOf(p)} class={currentId === keyOf(p) ? 'side__item is-active' : 'side__item'}>
+                  {pageIconButton(p, 16, false)}
                   <button
                     type="button"
                     class={currentId === keyOf(p) ? 'side__link is-active' : 'side__link'}
@@ -410,13 +434,6 @@ export function Sidebar({
                     onClick={() => onOpen(p)}
                     onContextMenu={(e) => openMenu(e, p)}
                   >
-                    {p.icon ? (
-                      <PageIconView icon={p.icon} color={p.iconColor} size={16} />
-                    ) : p.kind === 'board' ? (
-                      <Icon name="board" size={15} class="row-icon" />
-                    ) : (
-                      <Icon name="file" size={15} class="row-icon" />
-                    )}
                     <span class="side__link-title">{p.title || t('tabs.untitled')}</span>
                     <span class="side__meta">{shortDate(p.edited)}</span>
                   </button>

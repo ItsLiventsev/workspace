@@ -14,6 +14,9 @@ import type { Block, BlockType } from './types';
 /** Ключ localStorage для переключателя WYSIWYG. */
 export const WYSIWYG_STORAGE_KEY = 'itsnotes.wysiwyg';
 
+/** WYSIWYG включён по умолчанию: редактор сразу показывает готовый вид без разметки. */
+export const DEFAULT_WYSIWYG = true;
+
 /** Блочные типы, для которых допустим rich-вид. */
 export const WYSIWYG_BLOCK_TYPES: readonly BlockType[] = [
   'p',

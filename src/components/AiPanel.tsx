@@ -287,6 +287,19 @@ export function AiPanel({
   const pageIdRef = useRef(page.id);
   pageIdRef.current = page.id;
 
+  // Esc закрывает модальную панель ИИ (в доке панель закрывает общий обработчик).
+  useEffect(() => {
+    if (embedded || !open) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [embedded, open, onClose]);
+
   // Отмена запросов при размонтировании панели (например, при переключении вкладки дока).
   useEffect(() => {
     mountedRef.current = true;

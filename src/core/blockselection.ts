@@ -494,12 +494,75 @@ export function handleEnter(blocks: Block[], id: string, offset: number): SmartK
   return { ...res, handled: true };
 }
 
+/** Текстовые блоки с инлайн-редактированием: куда можно поставить курсор. */
+const INLINE_EDITABLE_TYPES: ReadonlySet<BlockType> = new Set<BlockType>([
+  'p',
+  'h1',
+  'h2',
+  'h3',
+  'bullets',
+  'ordered',
+  'todo',
+  'quote',
+  'callout',
+]);
+
+/**
+ * Удаляет блок по индексу и выбирает, куда перейдёт курсор:
+ * конец ближайшего предыдущего текстового блока, иначе начало следующего,
+ * иначе — пустой абзац на месте удалённого.
+ */
+function caretAfterRemoval(
+  blocks: Block[],
+  removedIdx: number,
+): { blocks: Block[]; selection: SelectionState; caret: CaretPos } {
+  const remaining = [...blocks.slice(0, removedIdx), ...blocks.slice(removedIdx + 1)];
+  if (remaining.length === 0) {
+    const blank = createBlock('p');
+    return {
+      blocks: [blank],
+      selection: { ids: [blank.id], anchor: blank.id },
+      caret: { blockId: blank.id, offset: 0 },
+    };
+  }
+  for (let i = removedIdx - 1; i >= 0; i--) {
+    if (INLINE_EDITABLE_TYPES.has(remaining[i].type)) {
+      const target = remaining[i];
+      return {
+        blocks: remaining,
+        selection: { ids: [target.id], anchor: target.id },
+        caret: { blockId: target.id, offset: (target.text ?? '').length },
+      };
+    }
+  }
+  for (let i = removedIdx; i < remaining.length; i++) {
+    if (INLINE_EDITABLE_TYPES.has(remaining[i].type)) {
+      const target = remaining[i];
+      return {
+        blocks: remaining,
+        selection: { ids: [target.id], anchor: target.id },
+        caret: { blockId: target.id, offset: 0 },
+      };
+    }
+  }
+  const blank = createBlock('p');
+  const next = [...remaining.slice(0, removedIdx), blank, ...remaining.slice(removedIdx)];
+  return {
+    blocks: next,
+    selection: { ids: [blank.id], anchor: blank.id },
+    caret: { blockId: blank.id, offset: 0 },
+  };
+}
+
 /**
  * Backspace в блоке:
  * - не в начале (offset > 0) — handled: false (обычное удаление символа);
  * - блок с отступом — уменьшает отступ;
  * - список/чек-лист в начале — превращает в абзац;
- * - атомарный блок — удаляет его;
+ * - блок из меню (таблица, БД, изображение, канвас и т. п.) — удаляется целиком,
+ *   курсор переходит в соседний текстовый блок;
+ * - пустой блок любого типа — удаляется, курсор переходит в предыдущий блок;
+ * - в начале текста после блока-виджета — удаляет этот виджет, курсор остаётся здесь;
  * - иначе склеивает с предыдущим (первый блок не склеивается).
  */
 export function handleBackspace(
@@ -541,18 +604,30 @@ export function handleBackspace(
     };
   }
 
+  if (ATOMIC_TYPES.has(block.type)) {
+    const res = caretAfterRemoval(blocks, idx);
+    return { ...res, handled: true };
+  }
+
+  if ((block.text ?? '').trim() === '') {
+    if (idx > 0) {
+      const res = caretAfterRemoval(blocks, idx);
+      return { ...res, handled: true };
+    }
+    return { blocks, selection: single, caret: { blockId: id, offset: 0 }, handled: true };
+  }
+
   if (idx === 0) {
     return { blocks, selection: single, caret: { blockId: id, offset: 0 }, handled: true };
   }
 
-  if (ATOMIC_TYPES.has(block.type)) {
-    const prev = blocks[idx - 1];
-    const next = [...blocks.slice(0, idx), ...blocks.slice(idx + 1)];
-    const prevId = prev.id;
+  const prev = blocks[idx - 1];
+  if (ATOMIC_TYPES.has(prev.type)) {
+    const remaining = [...blocks.slice(0, idx - 1), ...blocks.slice(idx)];
     return {
-      blocks: next,
-      selection: { ids: [prevId], anchor: prevId },
-      caret: { blockId: prevId, offset: (prev.text ?? '').length },
+      blocks: remaining,
+      selection: single,
+      caret: { blockId: id, offset: 0 },
       handled: true,
     };
   }

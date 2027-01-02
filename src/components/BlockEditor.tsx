@@ -88,6 +88,8 @@ import { tagColorClass } from '../core/tagColor';
 import { canonicalTag, collectTagIndex, suggestTags } from '../core/tagSync';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
+import { BlockColorPicker } from './BlockColorPicker';
+import { blockColorStyle, withBlockColors } from '../core/blockColors';
 import { renderSnippet, type Snippet } from '../core/snippets';
 import { SnippetsDialog } from './SnippetsDialog';
 
@@ -1372,7 +1374,7 @@ export function BlockEditor({
   const [dragId, setDragId] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   /** WYSIWYG-light: форматированный вид нефокусных текстовых блоков (localStorage). */
-  const [wysiwyg, setWysiwyg] = useState(() => readBoolPref(WYSIWYG_STORAGE_KEY, false));
+  const [wysiwyg, setWysiwyg] = useState(() => readBoolPref(WYSIWYG_STORAGE_KEY, true));
   /** Блок, который сейчас редактируется (в фокусе) — rich-вид для него выключается. */
   const [focusedBlockId, setFocusedBlockId] = useState<string | null>(null);
   /** Виртуализация: позиция скролла и высота окна просмотра (обновляются слушателем). */
@@ -1414,6 +1416,9 @@ export function BlockEditor({
     text: string;
   } | null>(null);
   const [iconPicker, setIconPicker] = useState<{ x: number; y: number } | null>(null);
+  const [colorPicker, setColorPicker] = useState<{ x: number; y: number; ids: string[] } | null>(
+    null,
+  );
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState('');
@@ -1814,6 +1819,12 @@ export function BlockEditor({
   const deleteBlockSelection = () => {
     const res = deleteSelected(blocks, blockSelection);
     applyBlockOp(res, true);
+  };
+
+  /** Окрашивает выбранные блоки: фон и/или цвет текста (пустые значения сбрасывают). */
+  const applyBlockColor = (ids: string[], bg: string | undefined, color: string | undefined) => {
+    const wanted = new Set(ids);
+    setBlocks(blocks.map((b) => (wanted.has(b.id) ? withBlockColors(b, bg, color) : b)));
   };
 
   /** Копирование одного блока в буфер (тип и все поля сохраняются). */
@@ -2516,6 +2527,69 @@ export function BlockEditor({
     return () => window.removeEventListener('keydown', onKey);
   }, [blockSelection, blocks, clipBlocks, page, zoomedId]);
 
+  // Esc закрывает верхний открытый слой редактора (попапы, меню, выделение, поиск).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (linkOpen) {
+        e.preventDefault();
+        setLinkOpen(false);
+        return;
+      }
+      if (composer) {
+        e.preventDefault();
+        setComposer(null);
+        return;
+      }
+      if (findOpen) {
+        e.preventDefault();
+        setFindOpen(false);
+        return;
+      }
+      if (colorPicker) {
+        e.preventDefault();
+        setColorPicker(null);
+        return;
+      }
+      if (blockMenu) {
+        e.preventDefault();
+        setBlockMenu(null);
+        return;
+      }
+      if (refPicker) {
+        e.preventDefault();
+        setRefPicker(null);
+        return;
+      }
+      if (sel) {
+        e.preventDefault();
+        setSel(null);
+        return;
+      }
+      if (menu) {
+        e.preventDefault();
+        setMenu(null);
+        return;
+      }
+      if (suggest) {
+        e.preventDefault();
+        setSuggest(null);
+        return;
+      }
+      if (tagOpen) {
+        e.preventDefault();
+        setTagOpen(false);
+        return;
+      }
+      if (blockSelection.ids.length > 0) {
+        e.preventDefault();
+        setBlockSel(EMPTY_SELECTION);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [linkOpen, composer, findOpen, colorPicker, blockMenu, refPicker, sel, menu, suggest, tagOpen, blockSelection]);
+
   // Выход из zoom блока по Escape (если не открыт попап и не идёт выделение блоков).
   useEffect(() => {
     if (!zoomedId) return;
@@ -2765,6 +2839,7 @@ export function BlockEditor({
     if (idx < 0) return [];
     const b = blocks[idx];
     const close = () => setBlockMenu(null);
+    const menuPos = { x: blockMenu.x, y: blockMenu.y };
 
     // Правая кнопка на блоке из мультивыбора — групповые операции над выбранными.
     if (blockSelection.ids.length > 1 && blockSelection.ids.includes(b.id)) {
@@ -2797,6 +2872,13 @@ export function BlockEditor({
           danger: true,
           onClick: () => {
             deleteBlockSelection();
+            close();
+          },
+        },
+        {
+          label: tr("Цвет фона и текста…"),
+          onClick: () => {
+            setColorPicker({ x: menuPos.x, y: menuPos.y, ids: [...blockSelection.ids] });
             close();
           },
         },
@@ -2894,6 +2976,13 @@ export function BlockEditor({
         onClick: () => {
           const rest = blocks.filter((x) => x.id !== b.id);
           setBlocks(rest.length ? rest : [createBlock('p')]);
+          close();
+        },
+      },
+      {
+        label: tr("Цвет фона и текста…"),
+        onClick: () => {
+          setColorPicker({ x: menuPos.x, y: menuPos.y, ids: [b.id] });
           close();
         },
       },
@@ -3429,6 +3518,16 @@ export function BlockEditor({
           <button
             type="button"
             class="findbar__btn"
+            title={tr("Цвет фона и текста выбранных блоков")}
+            onClick={(e) => {
+              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              setColorPicker({ x: r.left, y: r.bottom + 4, ids: [...blockSelection.ids] });
+            }}
+          >
+            {tr("Цвет")} </button>
+          <button
+            type="button"
+            class="findbar__btn"
             title={tr("Переместить выбранные вверх (Alt+↑)")}
             onClick={() => moveBlockSelection('up')}
           >
@@ -3554,17 +3653,24 @@ export function BlockEditor({
             const isThin = THIN_BLOCKS.includes(block.type);
             const selected = blockSelection.ids.includes(block.id);
             const isCollapsedHere = collapsed.has(block.id) && headingLevel(block.type) === 0;
+            const colored = blockColorStyle(block);
             const rowClass = [
               'block',
               `block--${block.type}`,
               block.type === 'callout' && block.caption ? `block--callout-${block.caption}` : '',
               block.indent ? `block--indent-${block.indent}` : '',
               selected ? 'block--selected' : '',
+              colored.background || colored.color ? 'block--colored' : '',
             ]
               .filter(Boolean)
               .join(' ');
             const rowStyle: JSX.CSSProperties = {};
             if (block.indent) rowStyle.marginLeft = `${block.indent * 20}px`;
+            if (colored.background) {
+              rowStyle.background = colored.background;
+              rowStyle.borderRadius = '10px';
+            }
+            if (colored.color) rowStyle.color = colored.color;
             if (selected) {
               rowStyle.background = 'color-mix(in srgb, var(--ws-accent, #4f6ef7) 12%, transparent)';
               rowStyle.boxShadow = 'inset 3px 0 0 var(--ws-accent, #4f6ef7)';
@@ -4133,6 +4239,21 @@ export function BlockEditor({
           </div>
         </div>
       )}
+
+      {colorPicker && (() => {
+        const first = blocks.find((b) => b.id === colorPicker.ids[0]);
+        return (
+          <BlockColorPicker
+            x={colorPicker.x}
+            y={colorPicker.y}
+            bg={first?.bg}
+            color={first?.color}
+            count={colorPicker.ids.length}
+            onPick={(bg, color) => applyBlockColor(colorPicker.ids, bg, color)}
+            onClose={() => setColorPicker(null)}
+          />
+        );
+      })()}
 
       {blockMenu && (
         <ContextMenu

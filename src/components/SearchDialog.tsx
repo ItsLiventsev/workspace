@@ -2,6 +2,7 @@ import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
+import { Icon } from './Icon';
 import type { Page } from '../core/types';
 import {
   allTags,
@@ -307,17 +308,20 @@ export function SearchDialog({
         {...dialogProps}
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <input
-          ref={inputRef}
-          class="search__input"
-          placeholder={tr("Поиск…  # — заголовки, > — команды")}
-          value={q}
-          onInput={(e) => {
-            setQ(e.currentTarget.value);
-            setActive(0);
-          }}
-          onKeyDown={onKeyDown}
-        />
+        <div class="search__field">
+          <Icon name="search" size={16} class="search__field-icon" />
+          <input
+            ref={inputRef}
+            class="search__input"
+            placeholder={tr("Поиск…  # — заголовки, > — команды")}
+            value={q}
+            onInput={(e) => {
+              setQ(e.currentTarget.value);
+              setActive(0);
+            }}
+            onKeyDown={onKeyDown}
+          />
+        </div>
 
         {mode !== 'normal' && (
           <div class="search__mode-hint">
@@ -328,39 +332,51 @@ export function SearchDialog({
         )}
 
         {mode === 'normal' && showAdvanced && (
-          <div class="search__options" role="group" aria-label={tr("Опции поиска")}>
-            <label class="search__option">
-              <input
-                type="checkbox"
-                checked={ui.caseSensitive}
-                onChange={() => toggle('caseSensitive')}
-              />
-              <span>{tr("Регистр")}</span>
-            </label>
-            <label class="search__option">
-              <input type="checkbox" checked={ui.word} onChange={() => toggle('word')} />
-              <span>{tr("Слово целиком")}</span>
-            </label>
-            <label class="search__option">
-              <input type="checkbox" checked={ui.regex} onChange={() => toggle('regex')} />
-              <span>Regex</span>
-            </label>
-            <span class="search__scope" role="group" aria-label={tr("Область поиска")}>
-              {SCOPE_OPTIONS.map((opt) => (
+          <div class="search__options">
+            <div class="search__opt-row">
+              <span class="search__seg" role="group" aria-label={tr("Область поиска")}>
+                {SCOPE_OPTIONS.map((opt) => (
+                  <button
+                    type="button"
+                    key={opt.id}
+                    class={ui.only === opt.id ? 'search__seg-btn is-active' : 'search__seg-btn'}
+                    aria-pressed={ui.only === opt.id}
+                    onClick={() => {
+                      setUi((prev) => ({ ...prev, only: opt.id }));
+                      setActive(0);
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </span>
+              <span class="search__toggles" role="group" aria-label={tr("Опции поиска")}>
                 <button
                   type="button"
-                  key={opt.id}
-                  class={ui.only === opt.id ? 'search__scope-btn is-active' : 'search__scope-btn'}
-                  aria-pressed={ui.only === opt.id}
-                  onClick={() => {
-                    setUi((prev) => ({ ...prev, only: opt.id }));
-                    setActive(0);
-                  }}
+                  class={ui.caseSensitive ? 'search__opt is-active' : 'search__opt'}
+                  aria-pressed={ui.caseSensitive}
+                  onClick={() => toggle('caseSensitive')}
                 >
-                  {opt.label}
+                  {tr("Регистр")}
                 </button>
-              ))}
-            </span>
+                <button
+                  type="button"
+                  class={ui.word ? 'search__opt is-active' : 'search__opt'}
+                  aria-pressed={ui.word}
+                  onClick={() => toggle('word')}
+                >
+                  {tr("Слово целиком")}
+                </button>
+                <button
+                  type="button"
+                  class={ui.regex ? 'search__opt is-active' : 'search__opt'}
+                  aria-pressed={ui.regex}
+                  onClick={() => toggle('regex')}
+                >
+                  Regex
+                </button>
+              </span>
+            </div>
             <input
               type="text"
               class="search__props-input"
