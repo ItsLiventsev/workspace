@@ -108,7 +108,7 @@
 - **E2E-тесты** (Playwright) ✅ — smoke + axe WCAG 2.2 в `e2e/smoke.e2e.ts`; ⏳ полный набор сценариев и визуальные скриншоты панелей (`Textus playwright.shots.config.ts`).
 - **Бенчмарки** набора/скролла/больших документов (`Textus\bench\*`) — ⏳.
 - **Проверка на реальном WebDAV-сервере** — ⏳; **i18n** — каркас RU/EN, псевдолокаль и 57 ключей готовы ✅, остаётся вынести строки (1689 вхождений в 35 файлах) ⏳; импорт Samsung Notes — ⏳.
-- **CI и релиз** ✅ — `.github/workflows/ci.yml` (typecheck + test + build + e2e), `.github/workflows/release.yml`, `CHANGELOG.md`, `docs/RELEASING.md`, `npm run package:electron`; ⏳ тег `v0.1.0` и публикация GitHub Release.
+- **CI и релиз** ✅ — `.github/workflows/ci.yml` (typecheck + test + build + e2e), `.github/workflows/release.yml`, `CHANGELOG.md`, `docs/RELEASING.md`, `npm run package:electron`; GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован со всеми артефактами (itsnotes.html, PWA zip, Electron win-x64, debug APK).
 
 ### 2.8. ИИ, базы данных, плагины — развитие
 - **БД v2**: типы `relation`/`lookup`/`formula`/`rating`/`progress`/`file`/`createdTime`, связи между базами, представление «Лента» и «Форма», сохраняемые view с filter/sorts/hidden/statistics, итоговая строка по колонкам, шаблоны записей, CSV-импорт с типами и экспорт текущего view (`Eidos\packages\eidos-file\src\{types,formula,query,csv}.ts`, `eidos-file-ui\number-format-bar.tsx`, `Lydie\plugins\databases\src\{tabs-model,templates}.ts`, `table\{SummaryRow,table-import}.tsx`).
@@ -249,4 +249,4 @@
 ### v1.0 — «Экспорт, качество, релиз» (в работе)
 - Экспорт: standalone HTML, PDF через print CSS + пагинация, экспорт view ✅; импорт Samsung Notes — ⏳.
 - E2E (Playwright) smoke + axe ✅, бенчмарки набора/скролла/больших документов и visual regression — ⏳; motion-токены, FLIP/`usePresence`, View Transitions, анимации без layout-свойств и reduced-motion ✅; доступность: общий `Modal`, container queries/touch/safe-area, `prefers-contrast`/`forced-colors`, axe smoke ✅, полный чек-лист WCAG 2.2 — ⏳; i18n: каркас RU/EN и псевдолокаль ✅, вынос оставшихся строк — ⏳.
-- Инфраструктура: **2488 тестов в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,39 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release `v0.1.0` — ⏳ после push тега.
+- Инфраструктура: **2488 тестов в 107 файлах**, `typecheck` чисто, `dist/itsnotes.html` ≈ 1,39 МБ; CI (typecheck + test + build + e2e) и release workflow готовы; первый GitHub Release [`v0.1.0`](https://github.com/ItsLiventsev/workspace/releases/tag/v0.1.0) опубликован.

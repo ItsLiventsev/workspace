@@ -24,11 +24,11 @@ git push origin v0.1.0
 
 Push тега `v*` запускает `.github/workflows/release.yml`:
 - `web` — typecheck, тесты, сборка, PWA-архив;
-- `windows` — сборка и упаковка переносного Electron;
-- `android` — сборка debug APK (job помечен `continue-on-error`: если Android SDK в раннере недоступен, релиз всё равно создаётся без APK);
+- `windows` — сборка и упаковка переносного Electron (скрипт сам загружает бинарник Electron, если `node_modules/electron/dist` ещё нет);
+- `android` — сборка debug APK на Node 24 (job помечен `continue-on-error`);
 - `release` — прикрепляет доступные артефакты к GitHub Release и генерирует release notes.
 
-`workflow_dispatch` позволяет запустить сборку вручную (без создания релиза, так как release-job выполняется только для тегов).
+`workflow_dispatch` позволяет запустить сборку вручную; если указать вход `tag` (например, `v0.1.0`), release-job обновит существующий релиз этим тегом. Без `tag` релиз не создаётся.
 
 ## Локальная проверка
 
@@ -53,5 +53,5 @@ npm run e2e
 ## Требования к репозиторию
 
 - В настройках GitHub Actions разрешить `Read and write permissions` для `GITHUB_TOKEN` (или политика репозитория должна разрешать `contents: write`, указанное в workflow).
-- Для Android-сборки в раннере ставятся JDK 21 и Android SDK (`platforms;android-37.0`, `build-tools;36.0.0`); если версии SDK поменяются, обновите шаг `Install Android SDK components` в `release.yml`.
+- Для Android-сборки в раннере ставятся Node 24, JDK 21 и Android SDK (`platforms;android-37.0`, `build-tools;36.0.0`); если версии SDK поменяются, обновите шаг `Install Android SDK components` в `release.yml`.
 - Обновление приложения — только проверка GitHub Releases (`src/core/updater.ts`) и ссылка на релиз; автоустановка не реализуется.
