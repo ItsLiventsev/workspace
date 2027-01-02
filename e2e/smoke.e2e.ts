@@ -14,6 +14,9 @@ import { pathToFileURL } from 'node:url';
 const distFile = path.resolve(process.cwd(), 'dist', 'itsnotes.html');
 const appUrl = pathToFileURL(distFile).href;
 
+// Аудит проверяем в статичном состоянии: входные анимации не должны ловиться на полупрозрачном кадре.
+test.use({ reducedMotion: 'reduce' });
+
 test('itsnotes: страница открывается и проходит базовый axe-аудит', async ({ page }) => {
   await page.goto(appUrl);
   await expect(page.locator('.app')).toBeVisible();
@@ -29,6 +32,11 @@ test('itsnotes: страница открывается и проходит ба
     impact: v.impact,
     help: v.help,
     nodes: v.nodes.length,
+    details: v.nodes.map((n) => ({
+      target: n.target,
+      html: n.html,
+      failureSummary: n.failureSummary,
+    })),
   }));
   expect(summary, JSON.stringify(summary, null, 2)).toEqual([]);
 });
