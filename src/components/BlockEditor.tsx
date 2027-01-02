@@ -3,23 +3,17 @@ import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Block, BlockType, Page } from '../core/types';
 import { createBlock, matchMarkdownShortcut } from '../core/blocks';
-import { createSketch } from '../core/sketch';
-import { SketchCanvas } from './SketchCanvas';
 import { downloadPageMd, printPage } from '../core/export';
-import { parseMarkdown, serializeBlock } from '../core/md';
+import { serializeBlock } from '../core/md';
 import { renderPageHtml } from '../core/render';
 import {
   FALLBACK_VIEWPORT_HEIGHT,
   VIRTUAL_THRESHOLD,
   computeBlockWindow,
 } from '../core/blockVirtual';
-import {
-  WYSIWYG_STORAGE_KEY,
-  shouldRenderRich,
-} from '../core/wysiwyg';
+import { WYSIWYG_STORAGE_KEY } from '../core/wysiwyg';
 import { keyOf } from '../core/pages';
 import { findInPage, replaceInPage, getFindError, type FindOptions } from '../core/findreplace';
-import { smartPasteToBlocks } from '../core/smartpaste';
 import {
   EMPTY_SELECTION,
   collapseSelected,
@@ -27,73 +21,46 @@ import {
   cutSelected,
   deleteSelected,
   expandSelected,
-  handleBackspace,
-  handleEnter,
   moveSelected,
   normalizeSelection,
   pasteBlocks,
   selectAll as selectAllBlocks,
   selectRange,
   selectSingle,
-  toggleSelect,
   turnInto,
   type BlockOpResult,
   type SelectionState,
 } from '../core/blockselection';
 import {
   blockExcerpt,
-  buildTransclusionTree,
-  parseBlockRefs,
-  resolveBlockRef,
-  transclusionText,
   type ResolvedBlockRef,
 } from '../core/blockRefs';
 import { BlockRefPicker, type BlockRefPickerMode } from './BlockRefPicker';
-import {
-  createDatabase,
-  parseBaseEmbed,
-  parseDatabase,
-  serializeDatabase,
-} from '../core/db2ui';
-import { renderBaseEmbedHtml } from '../core/baseEmbed';
 import { collectRelatedTables } from '../core/dbLinks';
-import { DatabaseBlock } from './DatabaseBlock';
-import { MermaidBlock } from './MermaidBlock';
-import { TableBlock } from './TableBlock';
-import { newId } from '../core/ids';
 import { ContextMenu, type CtxItem } from './ContextMenu';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
-import { addComment, commentAtOffset, openComments } from '../core/comments';
-import { EMBED_FULL_RE, findPageByTitle, pageAllTags } from '../core/wiki';
+import { addComment, openComments } from '../core/comments';
 import { buildPageVars } from '../core/live';
 import { tagColorClass } from '../core/tagColor';
 import { canonicalTag, collectTagIndex, suggestTags } from '../core/tagSync';
 import { PageIconView } from './PageIcon';
 import { PageIconPicker } from './PageIconPicker';
 import { BlockColorPicker } from './BlockColorPicker';
-import { blockColorStyle, withBlockColors } from '../core/blockColors';
+import { withBlockColors } from '../core/blockColors';
 import type { Snippet } from '../core/snippets';
 import { SnippetsDialog } from './SnippetsDialog';
 import {
-  CUSTOM_BLOCKS,
-  KNOWN_BLOCK_TYPES,
-  THIN_BLOCKS,
   buildPluginMenuItems,
-  filterMenu,
   type MenuItem,
   type MenuType,
 } from './editor/editorMenu';
 import {
-  COMMENTABLE,
-  caretOffset,
   detectSuggest,
   findBlockElement,
   placeCaret,
   placeCaretAtOffset,
   quoteRangeInElement,
-  selectionOffsets,
-  textOffsetIn,
   type MenuState,
   type PendingFocus,
   type SuggestItem,
@@ -102,27 +69,29 @@ import {
 import {
   CODE_NUMS_KEY,
   CODE_WRAP_KEY,
-  codeKeyEdit,
   copyCodeText,
   readBoolPref,
   writeBoolPref,
 } from './editor/codeKeyEdit';
-import { CodeBlock } from './editor/CodeBlock';
-import { EditableBlock } from './editor/EditableBlock';
-import { SlashMenu } from './editor/SlashMenu';
-import {
-  ChildrenBlock,
-  ColumnsBlock,
-  MathBlock,
-  MediaBlock,
-  MetricBlock,
-  TagsBlock,
-  ToggleBlock,
-} from './editor/blockViews';
 import { pickMenuForBlock } from './editor/pickMenu';
 import { buildBlockMenuItems } from './editor/blockMenu';
 import { BlockselBar, FindBar, ZoomBar } from './editor/EditorBars';
 import { CommentComposer, SelectionToolbar } from './editor/SelectionUi';
+import { handleBlockPaste, insertFileBlock, type BlockPasteDeps } from './editor/paste';
+import { handleBlockKeyDown } from './editor/blockKeys';
+import {
+  BlockRow,
+  computeHiddenIds,
+  computeOrderedNumbers,
+  type BlockRowContext,
+} from './editor/BlockRow';
+import {
+  buildLinkPatch,
+  buildWrapPatch,
+  captureSelection,
+  handleContentClick,
+  type ContentClickDeps,
+} from './editor/contentHandlers';
 
 export interface BlockEditorProps {
   page: Page;
@@ -929,281 +898,49 @@ export function BlockEditor({
     updateBlock(block.id, { text });
   };
 
-  /** Вставляет изображение или PDF из файла; вложение выносится в assets/ при возможности. */
-  const insertFileBlock = (file: File, afterIndex: number) => {
-    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name || '');
-    const isImage = file.type.startsWith('image/');
-    if (!isPdf && !isImage) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const src = String(reader.result ?? '');
-      if (!src) return;
-      const finish = (srcAsset?: string | null) => {
-        const blk: Block = {
-          ...createBlock(isPdf ? 'pdf' : 'image'),
-          src,
-          caption: file.name || '',
-          ...(srcAsset ? { srcAsset } : {}),
-        };
-        setBlocks([...blocks.slice(0, afterIndex + 1), blk, ...blocks.slice(afterIndex + 1)]);
-      };
-      if (onStoreAsset) {
-        void onStoreAsset(src)
-          .then((ref) => finish(ref))
-          .catch(() => finish(null));
-      } else {
-        finish(null);
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  /** Вставка обычного текста в текущую позицию contenteditable (Ctrl+Shift+V и блок кода). */
-  const pastePlainAtSelection = (block: Block, el: HTMLElement, text: string) => {
-    const current = block.text ?? '';
-    const { start, end } = selectionOffsets(el);
-    const from = Math.min(start, current.length);
-    const to = Math.min(Math.max(end, from), current.length);
-    const pasted = text.replace(/\r\n?/g, '\n');
-    updateBlock(block.id, { text: current.slice(0, from) + pasted + current.slice(to) });
-    setPending({ id: block.id, at: 'end', offset: from + pasted.length });
+  const pasteDeps: BlockPasteDeps = {
+    blocks,
+    setBlocks,
+    updateBlock,
+    setPending,
+    setBlockSel,
+    onStoreAsset,
+    pastePlainRef,
   };
 
   const handlePaste = (
     block: Block,
     index: number,
     e: JSX.TargetedClipboardEvent<HTMLDivElement>,
-  ) => {
-    const files = Array.from(e.clipboardData?.files ?? []);
-    const attFile = files.find(
-      (f) =>
-        f.type.startsWith('image/') ||
-        f.type === 'application/pdf' ||
-        /\.pdf$/i.test(f.name || ''),
-    );
-    if (attFile) {
-      e.preventDefault();
-      insertFileBlock(attFile, index);
-      return;
-    }
-    const cd = e.clipboardData;
-    const plain = cd?.getData('text/plain') ?? '';
-    const html = cd?.getData('text/html') ?? '';
-    if (block.type === 'code') {
-      // В блок кода многострочный текст вставляем как код в текущую позицию,
-      // не разбирая его на markdown-блоки.
-      if (!plain) return;
-      e.preventDefault();
-      pastePlainAtSelection(block, e.currentTarget, plain);
-      return;
-    }
-    // Ctrl+Shift+V — «вставить как текст»: без разбора HTML/таблиц/markdown.
-    const pasteShift = (e as unknown as { shiftKey?: boolean }).shiftKey === true;
-    const asPlain = pasteShift || pastePlainRef.current;
-    pastePlainRef.current = false;
-    if (asPlain) {
-      if (!plain) return;
-      e.preventDefault();
-      pastePlainAtSelection(block, e.currentTarget, plain);
-      return;
-    }
-    if (!plain && !html) return;
-
-    type SmartResult = ReturnType<typeof smartPasteToBlocks>;
-    const tryDetect = (text: string, mime: string): SmartResult | null => {
-      if (!text) return null;
-      const res = smartPasteToBlocks(text, { mime });
-      return res.blocks.length && res.kind !== 'empty' ? res : null;
-    };
-
-    // 1) Явные форматы из text/plain (URL, JSON, TSV/CSV, data-картинка) — приоритетнее HTML.
-    let smart: SmartResult | null = null;
-    if (plain) {
-      const p = tryDetect(plain, '');
-      if (p && (p.kind === 'url' || p.kind === 'json' || p.kind === 'table' || p.kind === 'image')) {
-        smart = p;
-      }
-    }
-    // 2) Богатый HTML → Markdown.
-    if (!smart && html) smart = tryDetect(html, 'text/html');
-    // 3) Обычный текст (markdown или строки).
-    if (!smart && plain) smart = tryDetect(plain, '');
-
-    if (!smart) {
-      // Прежнее поведение: одиночная строка — стандартная вставка, многострочный markdown — блоками.
-      if (!plain.includes('\n')) return;
-      e.preventDefault();
-      const parsed = parseMarkdown(plain);
-      if (!parsed.length) return;
-      const keepCurrent = (block.text ?? '').trim() !== '';
-      const next = [
-        ...blocks.slice(0, index),
-        ...(keepCurrent ? [block] : []),
-        ...parsed,
-        ...blocks.slice(index + 1),
-      ];
-      setBlocks(next);
-      const last = parsed[parsed.length - 1];
-      setPending({ id: last.id, at: 'end' });
-      return;
-    }
-
-    const first = smart.blocks[0];
-    const blockLevelKind = ['url', 'json', 'table', 'image'].includes(smart.kind);
-
-    // Одиночный простой абзац (HTML→Markdown-строка, markdown-строка) — вставляем инлайн в позицию курсора.
-    if (
-      !blockLevelKind &&
-      smart.blocks.length === 1 &&
-      first.type === 'p' &&
-      !first.text.includes('\n')
-    ) {
-      if (smart.kind === 'text' && plain && !plain.includes('\n')) return; // как раньше: обычный текст
-      if (smart.kind === 'html' && plain && first.text.trim() === plain.trim()) return; // простой текстовый HTML
-      e.preventDefault();
-      pastePlainAtSelection(block, e.currentTarget, first.text);
-      return;
-    }
-
-    // Блочная вставка через pasteBlocks: пустой абзац заменяется, иначе блоки вставляются после текущего.
-    e.preventDefault();
-    const currentEmpty = block.type === 'p' && (block.text ?? '').trim() === '';
-    const base = currentEmpty
-      ? [...blocks.slice(0, index), ...blocks.slice(index + 1)]
-      : blocks;
-    const insertIndex = currentEmpty ? index : index + 1;
-    const res = pasteBlocks(base, smart.blocks, { index: insertIndex, select: false });
-    setBlocks(res.blocks);
-    setBlockSel(EMPTY_SELECTION);
-    if (res.caret) {
-      setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
-    }
-  };
+  ) => handleBlockPaste(pasteDeps, block, index, e);
 
   const handleKeyDown = (
     block: Block,
     index: number,
     e: JSX.TargetedKeyboardEvent<HTMLDivElement>,
-  ) => {
-    // Ctrl+Shift+V — «вставить как текст»: помечаем для ближайшего события paste.
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'v') {
-      pastePlainRef.current = true;
-      window.setTimeout(() => {
-        pastePlainRef.current = false;
-      }, 800);
-    }
-    if (suggest && suggest.blockId === block.id) {
-      const items = suggestItems(suggest);
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setSuggest(null);
-        return;
-      }
-      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) {
-        e.preventDefault();
-        const dir = e.key === 'ArrowDown' ? 1 : -1;
-        setSuggest({ ...suggest, active: (suggest.active + dir + items.length) % items.length });
-        return;
-      }
-      if ((e.key === 'Enter' || e.key === 'Tab') && items.length) {
-        e.preventDefault();
-        const choice = items[Math.min(suggest.active, items.length - 1)];
-        if (choice) pickSuggest(block, choice);
-        return;
-      }
-    }
-
-    if (menu && menu.blockId === block.id) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setMenu(null);
-        return;
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const len = Math.max(1, filterMenu(menu.query, extraMenuItems).length);
-        const dir = e.key === 'ArrowDown' ? 1 : -1;
-        setMenu({ ...menu, active: (menu.active + dir + len) % len });
-        return;
-      }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const filtered = filterMenu(menu.query, extraMenuItems);
-        const choice = filtered[menu.active] ?? filtered[0];
-        if (choice) pickMenu(block, choice);
-        return;
-      }
-    }
-
-    // Блок кода: Tab/Shift+Tab, Enter с отступом, автопары, пропуск закрывающих.
-    if (block.type === 'code') {
-      const el = e.currentTarget;
-      const { start, end } = selectionOffsets(el);
-      const res = codeKeyEdit({
-        key: e.key,
-        text: block.text ?? '',
-        start,
-        end,
-        shift: e.shiftKey,
-        ctrl: e.ctrlKey,
-        meta: e.metaKey,
-        alt: e.altKey,
-        composing: e.isComposing,
-      });
-      if (res) {
-        e.preventDefault();
-        if (res.kind === 'edit') {
-          updateBlock(block.id, { text: res.text });
-          setPending({ id: block.id, at: 'end', offset: res.caret });
-        } else if (res.kind === 'move') {
-          setPending({ id: block.id, at: 'end', offset: res.caret });
-        }
-        return;
-      }
-    }
-
-    if (e.key === 'Enter' && !e.shiftKey && block.type !== 'code') {
-      e.preventDefault();
-      const offset = caretOffset(e.currentTarget);
-      const res = handleEnter(blocks, block.id, offset);
-      if (!res.handled) return;
-      let nextBlocks = res.blocks;
-      // Цитата/callout: правая часть после разделения становится обычным абзацем (как раньше).
-      if ((block.type === 'quote' || block.type === 'callout') && res.caret && res.caret.blockId !== block.id) {
-        const rightId = res.caret.blockId;
-        nextBlocks = nextBlocks.map((b) =>
-          b.id === rightId ? { ...b, type: 'p' as BlockType } : b,
-        );
-      }
-      setBlocks(nextBlocks);
-      setBlockSel(EMPTY_SELECTION);
-      if (res.caret) setPending({ id: res.caret.blockId, at: 'start', offset: res.caret.offset });
-      return;
-    }
-
-    if (e.key === 'Backspace') {
-      // В режиме мультивыбора Backspace удаляет выбранные блоки (обрабатывается ниже, на window).
-      if (blockSelection.ids.length > 0) return;
-      const { start, end } = selectionOffsets(e.currentTarget);
-      if (start === 0 && end === 0) {
-        const res = handleBackspace(blocks, block.id, 0);
-        if (res.handled) {
-          e.preventDefault();
-          setBlocks(res.blocks);
-          setBlockSel(EMPTY_SELECTION);
-          if (res.caret) setPending({ id: res.caret.blockId, at: 'end', offset: res.caret.offset });
-          return;
-        }
-      }
-    }
-
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const cur = block.indent ?? 0;
-      const next = e.shiftKey ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
-      updateBlock(block.id, { indent: next });
-    }
-  };
+  ) =>
+    handleBlockKeyDown(
+      {
+        blocks,
+        blockSelection,
+        suggest,
+        menu,
+        extraMenuItems,
+        updateBlock,
+        setBlocks,
+        setPending,
+        setBlockSel,
+        setMenu,
+        setSuggest,
+        pastePlainRef,
+        suggestItems,
+        pickSuggest,
+        pickMenu,
+      },
+      block,
+      index,
+      e,
+    );
 
   // Клавиатура в режиме мультивыбора блоков (работает и когда фокус вне contenteditable).
   useEffect(() => {
@@ -1364,7 +1101,7 @@ export function BlockEditor({
       e.preventDefault();
       setDragId(null);
       const idx = blocks.findIndex((b) => b.id === targetId);
-      if (idx >= 0) insertFileBlock(attFile, idx);
+      if (idx >= 0) insertFileBlock(pasteDeps, attFile, idx);
       return;
     }
     e.preventDefault();
@@ -1419,127 +1156,48 @@ export function BlockEditor({
     }
   };
 
-  /** Клик по wiki-ссылке, инлайн-тегу или по подсвеченной цитате комментария. */
-  const handleContentClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>, isPreview: boolean) => {
-    const target = e.target as HTMLElement | null;
-    const a = target?.closest?.('a[data-wiki]') as HTMLAnchorElement | null;
-    if (a) {
-      e.preventDefault();
-      const title = a.getAttribute('data-wiki') ?? '';
-      if (title) onWikiClick?.(title);
-      return;
-    }
-    const tg = target?.closest?.('[data-tag]') as HTMLElement | null;
-    if (tg) {
-      e.preventDefault();
-      const tag = tg.getAttribute('data-tag') ?? '';
-      if (tag) onTagClick?.(tag);
-      return;
-    }
-    const s = window.getSelection();
-    if (s && !s.isCollapsed && !isPreview) return;
-    if (!comments.some((c) => !c.resolved)) return;
-    const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
-    let range: Range | null = null;
-    if (typeof doc.caretRangeFromPoint === 'function') range = doc.caretRangeFromPoint(e.clientX, e.clientY);
-    else if (s && s.rangeCount) range = s.getRangeAt(0);
-    if (!range) return;
-    const node = range.startContainer;
-    const el = node.nodeType === 1 ? (node as HTMLElement) : node.parentElement;
-    const root = isPreview ? previewRef.current : blocksRef.current;
-    if (!el || !root || !root.contains(el)) return;
-    const blockEl = isPreview
-      ? el.closest('[data-block-id]')
-      : el.closest('.block__text[data-block-id]');
-    if (!blockEl || !root.contains(blockEl)) return;
-    const blockId = blockEl.getAttribute('data-block-id') ?? '';
-    const block = blocks.find((b) => b.id === blockId);
-    if (!block) return;
-    const offset = textOffsetIn(blockEl as HTMLElement, range.startContainer, range.startOffset);
-    const found = commentAtOffset(comments, blockId, offset, block.text ?? '');
-    if (found) onSelectComment?.(found.id);
+  const contentClickDeps: ContentClickDeps = {
+    blocks,
+    comments,
+    blocksRef,
+    previewRef,
+    onWikiClick,
+    onTagClick,
+    onSelectComment,
   };
 
-  const captureSelection = () => {
-    const s = window.getSelection();
-    if (!s || s.rangeCount === 0 || s.isCollapsed) {
-      setSel(null);
-      return;
-    }
-    const range = s.getRangeAt(0);
-    const quote = s.toString().replace(/\s+/g, ' ').trim();
-    if (!quote) {
-      setSel(null);
-      return;
-    }
-    const startNode = range.startContainer;
-    const endNode = range.endContainer;
-    const startEl = startNode.nodeType === 1 ? (startNode as HTMLElement) : startNode.parentElement;
-    const endEl = endNode.nodeType === 1 ? (endNode as HTMLElement) : endNode.parentElement;
-    const blockEl = startEl?.closest('.block__text[data-block-id]') as HTMLElement | null;
-    const blockEnd = endEl?.closest('.block__text[data-block-id]') as HTMLElement | null;
-    const root = blocksRef.current;
-    if (!blockEl || blockEl !== blockEnd || !root?.contains(blockEl)) {
-      setSel(null);
-      return;
-    }
-    const blockId = blockEl.getAttribute('data-block-id') ?? '';
-    const block = blocks.find((b) => b.id === blockId);
-    if (!block || !COMMENTABLE.includes(block.type)) {
-      setSel(null);
-      return;
-    }
-    const rect = range.getBoundingClientRect();
-    const width = window.innerWidth || 900;
-    const x = Math.min(Math.max(rect.left + rect.width / 2, 240), width - 240);
-    const y = Math.max(rect.top - 8, 56);
-    const start = textOffsetIn(blockEl, range.startContainer, range.startOffset);
-    const end = textOffsetIn(blockEl, range.endContainer, range.endOffset);
-    setLinkOpen(false);
-    setLinkUrl('');
-    setSel({ blockId, quote: quote.slice(0, 400), x, y, start, end });
-  };
+  /** Клик по wiki-ссылке, инлайн-тегу или по подсвеченной цитате комментария. */
+  const onContentClick = (e: JSX.TargetedMouseEvent<HTMLDivElement>, isPreview: boolean) =>
+    handleContentClick(contentClickDeps, e, isPreview);
+
+  const onCaptureSelection = () =>
+    captureSelection({ blocks, blocksRef, setSel, setLinkOpen, setLinkUrl });
 
   /** Оборачивает выделенный фрагмент markdown-разметкой (инлайн-форматирование). */
   const wrapSelection = (open: string, close: string) => {
     if (!sel) return;
     const block = blocks.find((b) => b.id === sel.blockId);
     if (!block) return;
-    const text = block.text ?? '';
-    const start = Math.max(0, Math.min(sel.start, text.length));
-    const end = Math.max(start, Math.min(sel.end, text.length));
-    const inner = text.slice(start, end);
-    if (!inner) return;
-    const nextText = text.slice(0, start) + open + inner + close + text.slice(end);
+    const patch = buildWrapPatch(block, sel, open, close);
+    if (!patch) return;
     setSel(null);
     setLinkOpen(false);
     setLinkUrl('');
-    updateBlock(block.id, { text: nextText });
-    setPending({
-      id: block.id,
-      at: 'end',
-      offset: start + open.length + inner.length + close.length,
-    });
+    updateBlock(block.id, { text: patch.text });
+    setPending({ id: block.id, at: 'end', offset: patch.caret });
   };
 
   const applyLink = () => {
     if (!sel) return;
-    const raw = linkUrl.trim();
-    if (!raw) return;
-    const url = /^(https?:\/\/|mailto:)/i.test(raw) ? raw : `https://${raw}`;
     const block = blocks.find((b) => b.id === sel.blockId);
     if (!block) return;
-    const text = block.text ?? '';
-    const start = Math.max(0, Math.min(sel.start, text.length));
-    const end = Math.max(start, Math.min(sel.end, text.length));
-    const inner = text.slice(start, end) || raw;
-    const ins = `[${inner}](${url})`;
-    const nextText = text.slice(0, start) + ins + text.slice(end);
+    const patch = buildLinkPatch(block, sel, linkUrl);
+    if (!patch) return;
     setSel(null);
     setLinkOpen(false);
     setLinkUrl('');
-    updateBlock(block.id, { text: nextText });
-    setPending({ id: block.id, at: 'end', offset: start + ins.length });
+    updateBlock(block.id, { text: patch.text });
+    setPending({ id: block.id, at: 'end', offset: patch.caret });
   };
 
   /** Добавляет тег с канонизацией написания (синхронизация с уже существующими тегами). */
@@ -1609,32 +1267,10 @@ export function BlockEditor({
       pasteBlocksAfter,
     });
 
-  const numbers = new Map<string, number>();
-  let orderedCounter = 0;
-  for (const b of blocks) {
-    if (b.type === 'ordered') {
-      orderedCounter += 1;
-      numbers.set(b.id, orderedCounter);
-    } else {
-      orderedCounter = 0;
-    }
-  }
+  const numbers = computeOrderedNumbers(blocks);
 
   // Сворачиваемые разделы: скрываем блоки под свёрнутым заголовком до следующего заголовка.
-  const headingLevel = (t: BlockType): number => (t === 'h1' ? 1 : t === 'h2' ? 2 : t === 'h3' ? 3 : 0);
-  const hiddenIds = new Set<string>();
-  let hideLevel = 0;
-  for (const b of blocks) {
-    const lvl = headingLevel(b.type);
-    if (hideLevel) {
-      if (lvl && lvl <= hideLevel) hideLevel = 0;
-      else {
-        hiddenIds.add(b.id);
-        continue;
-      }
-    }
-    if (lvl && collapsed.has(b.id)) hideLevel = lvl;
-  }
+  const hiddenIds = computeHiddenIds(blocks, collapsed);
   const toggleFold = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -1672,6 +1308,47 @@ export function BlockEditor({
     const nb = createBlock('p');
     setBlocks([...blocks.slice(0, idx), nb, ...blocks.slice(idx)]);
     setPending({ id: nb.id, at: 'start' });
+  };
+
+  const rowCtx: BlockRowContext = {
+    page,
+    pages,
+    baseFiles,
+    refPages,
+    relatedTables,
+    pageVars,
+    blocks,
+    blockSelection,
+    collapsed,
+    wysiwyg,
+    focusedBlockId,
+    dragId,
+    preview,
+    menu,
+    suggest,
+    extraMenuItems,
+    numbers,
+    codeWrap,
+    codeNumbers,
+    onOpenPage,
+    onTagClick,
+    onToast,
+    updateBlock,
+    setBlockSel,
+    setBlockMenu,
+    setDragId,
+    setMenu,
+    dropOn,
+    handleInput,
+    handleKeyDown,
+    handlePaste,
+    pickMenu,
+    pickSuggest,
+    suggestItems,
+    handleRefClick,
+    toggleFold,
+    toggleCodeWrap,
+    toggleCodeNumbers,
   };
 
   return (
@@ -2011,7 +1688,7 @@ export function BlockEditor({
         <div
           ref={previewRef}
           class="preview"
-          onClick={(e) => handleContentClick(e, true)}
+          onClick={(e) => onContentClick(e, true)}
           dangerouslySetInnerHTML={{ __html: previewHtml }}
         />
       ) : (
@@ -2025,10 +1702,10 @@ export function BlockEditor({
                 : 'blocks'
           }
           onDblClick={onBlocksDblClick}
-          onClick={(e) => handleContentClick(e, false)}
-          onMouseUp={captureSelection}
+          onClick={(e) => onContentClick(e, false)}
+          onMouseUp={onCaptureSelection}
           onKeyUp={(e) => {
-            if (e.shiftKey || e.key === 'Shift') captureSelection();
+            if (e.shiftKey || e.key === 'Shift') onCaptureSelection();
           }}
         >
           {virtualActive && virtWindow.topPad > 0 && (
@@ -2042,435 +1719,7 @@ export function BlockEditor({
             const index = virtualActive ? virtWindow.start + relIndex : relIndex;
             if (zoomedId && block.id !== zoomedId) return null;
             if (hiddenIds.has(block.id) && block.id !== zoomedId) return null;
-            const isThin = THIN_BLOCKS.includes(block.type);
-            const selected = blockSelection.ids.includes(block.id);
-            const isCollapsedHere = collapsed.has(block.id) && headingLevel(block.type) === 0;
-            const colored = blockColorStyle(block);
-            const rowClass = [
-              'block',
-              `block--${block.type}`,
-              block.type === 'callout' && block.caption ? `block--callout-${block.caption}` : '',
-              block.indent ? `block--indent-${block.indent}` : '',
-              selected ? 'block--selected' : '',
-              colored.background || colored.color ? 'block--colored' : '',
-            ]
-              .filter(Boolean)
-              .join(' ');
-            const rowStyle: JSX.CSSProperties = {};
-            if (block.indent) rowStyle.marginLeft = `${block.indent * 20}px`;
-            if (colored.background) {
-              rowStyle.background = colored.background;
-              rowStyle.borderRadius = '10px';
-            }
-            if (colored.color) rowStyle.color = colored.color;
-            if (selected) {
-              rowStyle.background = 'color-mix(in srgb, var(--ws-accent, #4f6ef7) 12%, transparent)';
-              rowStyle.boxShadow = 'inset 3px 0 0 var(--ws-accent, #4f6ef7)';
-              rowStyle.borderRadius = '6px';
-            }
-
-            const embedMatch = pages ? EMBED_FULL_RE.exec((block.text ?? '').trim()) : null;
-            const embedPage =
-              embedMatch && block.type !== 'code' && block.type !== 'canvas'
-                ? findPageByTitle(pages ?? [], embedMatch[1])
-                : undefined;
-            const baseEmbedRef =
-              block.type !== 'code' && block.type !== 'canvas'
-                ? parseBaseEmbed((block.text ?? '').trim())
-                : null;
-            const baseEmbedHtml = baseEmbedRef
-              ? renderBaseEmbedHtml(baseEmbedRef, {
-                  pages: pages ?? [page],
-                  baseFiles,
-                  blockId: block.id,
-                })
-              : '';
-            const resolvedRefs =
-              block.type !== 'code' && block.type !== 'canvas'
-                ? parseBlockRefs(block.text ?? '').map((r) => resolveBlockRef(r, refPages))
-                : [];
-
-            const richHere = shouldRenderRich(block, {
-              enabled: wysiwyg,
-              focusedId: focusedBlockId,
-              activeId: dragId,
-              preview,
-            });
-
-            return (
-              <div
-                key={block.id}
-                class={richHere ? `${rowClass} block--rich` : rowClass}
-                data-block-id={block.id}
-                style={Object.keys(rowStyle).length ? rowStyle : undefined}
-                onMouseDown={(e) => {
-                  const target = e.target as HTMLElement | null;
-                  if (!target) return;
-                  const control = target.closest(
-                    'input, textarea, select, button, a, .table-block, .db, .sketch, .block__embed, .mention-menu, .slash-menu, .blocksel-bar',
-                  );
-                  const editable = target.closest('.block__text');
-                  const isHandle = !!target.closest('.block__handle');
-                  if ((e.ctrlKey || e.metaKey) && !e.altKey && !control) {
-                    e.preventDefault();
-                    setBlockSel((prev) => toggleSelect(blocks, prev, block.id));
-                    return;
-                  }
-                  if (
-                    e.shiftKey &&
-                    !e.altKey &&
-                    !e.ctrlKey &&
-                    !e.metaKey &&
-                    !control &&
-                    blockSelection.anchor
-                  ) {
-                    e.preventDefault();
-                    setBlockSel((prev) =>
-                      selectRange(blocks, prev.anchor ?? block.id, block.id),
-                    );
-                    return;
-                  }
-                  if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
-                    if (editable || control) {
-                      if (blockSelection.ids.length) setBlockSel(EMPTY_SELECTION);
-                    } else if (!isHandle) {
-                      setBlockSel(selectSingle(blocks, block.id));
-                    }
-                  }
-                }}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => dropOn(block.id, e)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  setBlockMenu({ x: e.clientX, y: e.clientY, blockId: block.id });
-                }}
-              >
-                <span
-                  class="block__handle"
-                  draggable
-                  title={tr("Перетащить · клик — меню блока · Ctrl/Shift+клик — выделение")}
-                  onClick={(e) => {
-                    if (e.ctrlKey || e.metaKey || e.shiftKey) {
-                      e.stopPropagation();
-                      return;
-                    }
-                    setBlockSel(selectSingle(blocks, block.id));
-                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                    setBlockMenu({ x: r.left, y: r.bottom + 4, blockId: block.id });
-                  }}
-                  onDragStart={(e) => {
-                    setDragId(block.id);
-                    e.dataTransfer?.setData('text/plain', block.id);
-                  }}
-                >
-                  ⋮⋮
-                </span>
-
-                {headingLevel(block.type) > 0 && (
-                  <button
-                    type="button"
-                    class="block__fold"
-                    title={collapsed.has(block.id) ? tr("Развернуть раздел") : tr("Свернуть раздел")}
-                    aria-label={collapsed.has(block.id) ? tr("Развернуть раздел") : tr("Свернуть раздел")}
-                    aria-expanded={!collapsed.has(block.id)}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFold(block.id);
-                    }}
-                  >
-                    {collapsed.has(block.id) ? '▸' : '▾'}
-                  </button>
-                )}
-
-                {block.type === 'todo' && (
-                  <input
-                    type="checkbox"
-                    class="block__check"
-                    checked={!!block.checked}
-                    onChange={(e) => updateBlock(block.id, { checked: e.currentTarget.checked })}
-                  />
-                )}
-                {block.type === 'bullets' && <span class="block__marker">•</span>}
-                {block.type === 'ordered' && <span class="block__marker">{numbers.get(block.id)}.</span>}
-
-                {isCollapsedHere && (
-                  <div
-                    class="block__hint"
-                    style={{ cursor: 'pointer', flex: '1 1 auto' }}
-                    title={tr("Нажмите, чтобы развернуть блок")}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleFold(block.id);
-                    }}
-                  >
-                    ▸{' '}
-                    {((block.text || block.caption || block.src || '').replace(/\s+/g, ' ').trim() ||
-                      tr("Блок «{0}»", block.type)).slice(0, 90)}{' '}
-                    {tr("— свёрнуто")} </div>
-                )}
-
-                {!isCollapsedHere && (
-                  <>
-                {block.type === 'divider' && <hr class="block__hr" />}
-
-                {block.type === 'canvas' && (
-                  <SketchCanvas
-                    sketch={block.sketch ?? createSketch()}
-                    onChange={(next) => updateBlock(block.id, { sketch: next })}
-                  />
-                )}
-
-                {block.type === 'children' && (
-                  <ChildrenBlock page={page} pages={pages} onOpenPage={onOpenPage} />
-                )}
-
-                {block.type === 'tags' && (
-                  <TagsBlock page={page} pages={pages} onTagClick={onTagClick} />
-                )}
-
-                {(block.type === 'audio' || block.type === 'video' || block.type === 'link') && (
-                  <MediaBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
-                )}
-
-                {block.type === 'toggle' && (
-                  <ToggleBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
-                )}
-
-                {block.type === 'math' && (
-                  <MathBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
-                )}
-
-                {block.type === 'metric' && (
-                  <MetricBlock
-                    block={block}
-                    vars={pageVars}
-                    onPatch={(patch) => updateBlock(block.id, patch)}
-                  />
-                )}
-
-                {block.type === 'pagebreak' && (
-                  <div class="block__pagebreak" aria-label={tr("Разрыв страницы")}>
-                    <span>{tr("Разрыв страницы")}</span>
-                  </div>
-                )}
-
-                {block.type === 'columns' && (
-                  <ColumnsBlock block={block} onPatch={(patch) => updateBlock(block.id, patch)} />
-                )}
-
-                {block.type === 'pdf' &&
-                block.src &&
-                /^(data:application\/pdf|blob:|https?:\/\/)/i.test(block.src) ? (
-                  <iframe class="block__pdf" src={block.src} title={block.caption || 'PDF'} />
-                ) : block.type === 'image' &&
-                  block.src &&
-                  /^(data:image\/|https?:\/\/|blob:)/i.test(block.src) ? (
-                  <figure class="block__image">
-                    <img src={block.src} alt={block.caption ?? ''} />
-                    {block.caption ? <figcaption>{block.caption}</figcaption> : null}
-                  </figure>
-                ) : (
-                  isThin &&
-                  block.type !== 'divider' &&
-                  block.type !== 'canvas' && (
-                    <div class="block__placeholder">
-                      {block.type === 'image' &&
-                        tr("Изображение — вставьте из буфера (Ctrl+V) или перетащите файл")}
-                      {block.type === 'pdf' &&
-                        tr("PDF — вставьте файл (Ctrl+V) или перетащите сюда")}
-                    </div>
-                  )
-                )}
-
-                {block.type === 'callout' && (
-                  <span class="block__callout-icon">
-                    {block.caption === 'warning' ? '⚠️' : block.caption === 'tip' ? '⭐' : '💡'}
-                  </span>
-                )}
-
-                {block.type === 'db' ? (
-                  <DatabaseBlock
-                    db={parseDatabase(block.text) ?? createDatabase()}
-                    related={relatedTables}
-                    onChange={(next) => updateBlock(block.id, { text: serializeDatabase(next) })}
-                  />
-                ) : block.type === 'mermaid' ? (
-                  <MermaidBlock
-                    text={block.text}
-                    onChange={(t) => updateBlock(block.id, { text: t })}
-                  />
-                ) : block.type === 'table' ? (
-                  <TableBlock
-                    text={block.text ?? ''}
-                    onChange={(t) => updateBlock(block.id, { text: t })}
-                  />
-                ) : block.type === 'code' ? (
-                  <CodeBlock
-                    block={block}
-                    wrap={codeWrap}
-                    numbers={codeNumbers}
-                    onToggleWrap={toggleCodeWrap}
-                    onToggleNumbers={toggleCodeNumbers}
-                    onPatch={(patch) => updateBlock(block.id, patch)}
-                    onToast={onToast}
-                    onInput={(text, caret) => handleInput(block, text, caret)}
-                    onKeyDown={(e) => handleKeyDown(block, index, e)}
-                    onPaste={(e) => handlePaste(block, index, e)}
-                  />
-                ) : (
-                  !isThin &&
-                  !CUSTOM_BLOCKS.includes(block.type) && (
-                    <EditableBlock
-                      block={block}
-                      rich={richHere}
-                      placeholder={
-                        block.type === 'p'
-                          ? tr("Текст…  / — блоки, @ — страница, # — тег, [[ — ссылка")
-                          : undefined
-                      }
-                      onInput={(text, caret) => handleInput(block, text, caret)}
-                      onKeyDown={(e) => handleKeyDown(block, index, e)}
-                      onPaste={(e) => handlePaste(block, index, e)}
-                    />
-                  )
-                )}
-
-                {embedPage && (
-                  <div class="block__embed" data-embed={embedPage.title}>
-                    <div class="block__embed-head">
-                      <Icon name="link" size={13} />
-                      <span>{tr("Встроено:")} {embedPage.title || tr("Без названия")}</span>
-                    </div>
-                    <div
-                      class="block__embed-body"
-                      dangerouslySetInnerHTML={{
-                        __html: renderPageHtml(embedPage, {
-                          pages,
-                          baseFiles,
-                          depth: 1,
-                          stack: [
-                            (page.title ?? '').trim().toLowerCase(),
-                            (embedPage.title ?? '').trim().toLowerCase(),
-                          ],
-                        }),
-                      }}
-                    />
-                  </div>
-                )}
-
-                {baseEmbedRef && (
-                  <div
-                    class="block__embed block__embed--base"
-                    data-base={baseEmbedRef.name}
-                    dangerouslySetInnerHTML={{ __html: baseEmbedHtml }}
-                  />
-                )}
-
-                {resolvedRefs.length > 0 && (
-                  <div class="block__refs" aria-label={tr("Ссылки на блоки")}>
-                    {resolvedRefs.map((r, i) => {
-                      const ref = r.ref;
-                      if (ref.embed) {
-                        const tree = buildTransclusionTree(ref.id, refPages, {
-                          ancestors: [block.id],
-                        });
-                        return (
-                          <div
-                            key={`${ref.id}-${i}`}
-                            class="block__transclusion"
-                            data-block-ref={ref.id}
-                          >
-                            <div class="block__transclusion-head">
-                              <Icon name="link" size={13} />
-                              <span class="block__transclusion-title">
-                                {tr("Трансклюзия:")}{' '}
-                                {r.resolved && r.page
-                                  ? r.page.title || tr("Без названия")
-                                  : tr("блок не найден: {0}", ref.id)}
-                              </span>
-                              {r.resolved && (
-                                <button
-                                  type="button"
-                                  class="block__ref-open"
-                                  title={tr("Перейти к блоку")}
-                                  onClick={() => handleRefClick(r)}
-                                >
-                                  {tr("Перейти")} </button>
-                              )}
-                            </div>
-                            <pre class="block__transclusion-text">{transclusionText(tree)}</pre>
-                          </div>
-                        );
-                      }
-                      const label =
-                        ref.alias ||
-                        (r.resolved && r.block
-                          ? blockExcerpt(r.block, 60)
-                          : tr("блок не найден: {0}", ref.id));
-                      const crossPage =
-                        r.resolved && r.page && keyOf(r.page) !== keyOf(page)
-                          ? r.page.title || tr("Без названия")
-                          : '';
-                      return (
-                        <button
-                          type="button"
-                          key={`${ref.id}-${i}`}
-                          class={r.resolved ? 'block__ref' : 'block__ref is-missing'}
-                          title={
-                            r.resolved && r.page
-                              ? `${r.page.title || tr("Без названия")} — ${blockExcerpt(r.block, 120)}`
-                              : tr("Блок не найден: {0}", ref.id)
-                          }
-                          onClick={() => handleRefClick(r)}
-                        >
-                          <Icon name="link" size={12} />
-                          <span class="block__ref-label">{label}</span>
-                          {crossPage && <span class="block__ref-page">{crossPage}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-                  </>
-                )}
-
-                {menu && menu.blockId === block.id && (
-                  <SlashMenu
-                    query={menu.query}
-                    active={menu.active}
-                    extraItems={extraMenuItems}
-                    onHover={(i) =>
-                      setMenu((m) => (m && m.blockId === block.id ? { ...m, active: i } : m))
-                    }
-                    onPick={(item) => pickMenu(block, item)}
-                  />
-                )}
-
-                {suggest && suggest.blockId === block.id && (
-                  <div class="mention-menu" role="listbox">
-                    {suggestItems(suggest).length === 0 && (
-                      <div class="mention-menu__empty">{tr("Ничего не найдено")}</div>
-                    )}
-                    {suggestItems(suggest).map((it, i) => (
-                      <button
-                        type="button"
-                        key={`${it.value}-${i}`}
-                        role="option"
-                        aria-selected={i === suggest.active}
-                        class={i === suggest.active ? 'mention-menu__item is-active' : 'mention-menu__item'}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => pickSuggest(block, it)}
-                      >
-                        <span class="mention-menu__label">{it.label}</span>
-                        {it.hint && <span class="mention-menu__hint">{it.hint}</span>}
-                      </button>
-                    ))}
-                    <div class="mention-menu__foot">
-                      {tr("↑↓ выбрать · Enter вставить · Esc закрыть")} </div>
-                  </div>
-                )}
-              </div>
-            );
+            return <BlockRow key={block.id} block={block} index={index} ctx={rowCtx} />;
           })}
           {virtualActive && virtWindow.bottomPad > 0 && (
             <div

@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { resolveTheme, type ThemeMode } from './core/theme';
 import { createPage } from './core/blocks';
-import { createBoardPage } from './core/board';
-import { newId } from './core/ids';
-import { createHistory, pushHistory, redo, undo } from './core/history';
+import { createHistory } from './core/history';
 import type { Page } from './core/types';
 import { makeDemoPage, type Store } from './core/store';
 import { createIdbLocalStore } from './core/idbLocalStore';
@@ -18,11 +16,10 @@ import {
 import {
   SECRET_REFS,
   createMemorySecretStore,
-  loadSecretsInto,
   saveSecretsToStore,
   type SecretStoreLike,
 } from './core/secretStorage';
-import { loadFrecency, loadRecent, pushRecent, recordVisit } from './core/recent';
+import { loadFrecency, loadRecent } from './core/recent';
 import type { FrecencyEntry } from './core/ranking';
 import { BlockEditor } from './components/BlockEditor';
 import { BoardPage } from './components/BoardPage';
@@ -51,8 +48,6 @@ import { Resizer } from './components/Resizer';
 import { Dock, type DockTab } from './components/Dock';
 import { CommandPalette, type PaletteCommand } from './components/CommandPalette';
 import { TabsBar } from './components/TabsBar';
-import { GraphView } from './components/GraphView';
-import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
 import { WhatsNewDialog } from './components/WhatsNewDialog';
 import { Dialog, type DialogOptions } from './components/Dialog';
@@ -63,10 +58,8 @@ import { LockScreen } from './components/LockScreen';
 import { PrivacySettings } from './components/PrivacySettings';
 import { Toasts } from './components/Toasts';
 import { createToastStore, type ToastKind, type ToastStore } from './core/toasts';
-import { maybeSnapshot, type Snapshot } from './core/snapshots';
-import { parseMarkdown, parsePage, serializePage } from './core/md';
-import { downloadPageMd, downloadText, downloadVaultZip } from './core/export';
-import { exportStandaloneHtml } from './core/standalone';
+import { serializePage } from './core/md';
+import { downloadText } from './core/export';
 import { baseFilesFromDump } from './core/baseEmbed';
 import { setTodoChecked } from './core/today';
 import { TodayPanel } from './components/TodayPanel';
@@ -80,19 +73,15 @@ import {
   loadSettings,
   saveSettings,
   type AppSettings,
-  type LayoutSettings,
 } from './core/settings';
 import {
-  applyLayoutCssVars,
   clampCollapsedWidth,
   clampDockWidth,
   clampSidebarWidth,
   isCompactSidebarWidth,
-  RESIZE_STEP,
-  stepWidth,
 } from './core/layout';
 import { compareVersions, loadAppVersion } from './core/updater';
-import { syncWithWebDav, type SyncConflictAnswer, type SyncConflictInfo } from './core/sync';
+import type { SyncConflictAnswer, SyncConflictInfo } from './core/sync';
 import { canMoveTo, keyOf, type SortMode } from './core/pages';
 import {
   EMPTY_SIDEBAR_FILTER,
@@ -101,24 +90,15 @@ import {
 } from './core/sidebarFilter';
 import { renderPageHtml } from './core/render';
 import {
-  activateTab,
   canNavBack,
   canNavForward,
   clearSplit,
-  closeTab,
   createNavHistory,
   getTab,
   loadTabsState,
-  navBack,
-  navForward,
-  navPush,
-  navigateTab,
-  openTab,
   reconcileTabs,
-  renameTabKey,
   reorderTabs,
   saveTabsState,
-  tabIndex,
   togglePinTab,
   toggleSplit,
   updateTab,
@@ -126,9 +106,8 @@ import {
   type TabsState,
 } from './core/tabs';
 import { TEMPLATES, applyTemplatePlaceholders, createPageFromTemplate } from './core/templates';
-import { backlinksOf, findPageByTitle } from './core/wiki';
-import { findCommentPage, parseCommentHash, reanchorComments } from './core/comments';
-import { paletteEntries } from './core/menu';
+import { backlinksOf } from './core/wiki';
+import { findCommentPage, parseCommentHash } from './core/comments';
 import { applyAppearance, defaultAppearance } from './core/appearance';
 import {
   builtinPlugins,
@@ -145,7 +124,6 @@ import {
 import {
   APP_LOCK_STORAGE_KEY,
   parseAppLockConfig,
-  serializeAppLockConfig,
   normalizeAppLockConfig,
   createAppLockConfig,
   setPanicPin,
@@ -153,9 +131,6 @@ import {
   createAppLockState,
   isLockConfigured,
   isUnlocked,
-  recordActivity,
-  applyAutoLock,
-  lockOnBackground,
   encryptVaultBackup,
 } from './core/appLock';
 import { isWebAuthnAvailable, buildWebAuthnRequestOptions } from './core/privacy';
@@ -181,37 +156,47 @@ import {
   loadTrashEntries,
   saveReminders,
   saveTrashEntries,
-  trashAfterDelete,
 } from './core/toolsUi';
 import { createI18n, setRuntimeLocale, tr } from './core/i18n';
-import { prefersReducedMotion } from './core/a11y';
-import { normalizeEvent, type FileChangeEvent } from './core/watcher';
+import type { FileChangeEvent } from './core/watcher';
 import {
-  DOCK_KEY,
-  DOCK_TAB_KEY,
-  NAV_KEY,
-  PLUGINS2_KEY,
-  PLUGINS_KEY,
-  SIDEBAR_KEY,
-  SORT_KEY,
-  TABS_VISIBLE_KEY,
   THEME_KEY,
   loadDockOpen,
   loadDockTab,
   loadNavMode,
-  loadPluginState,
   loadSidebarOpen,
   loadSort,
-  loadTabsVisible,
   loadTheme,
   systemPrefersDark,
   type DocState,
 } from './components/app/prefs';
 import { createAppKeydownHandler } from './components/app/hotkeys';
 import { buildMenuActions, buildPaletteCommands } from './components/app/palette';
+import { usePlugins } from './components/app/plugins';
 import { Topbar } from './components/app/Topbar';
 import { GraphOverlay, MoveDialog } from './components/app/overlays';
 import { buildPageContextItems } from './components/app/pageMenu';
+import { createLayoutControls, usePrefsPersistence } from './components/app/layout';
+import {
+  useAutoLock,
+  useLayoutCssVars,
+  useLockPersistence,
+  useReduceMotionPref,
+  useSecretMigration,
+  useShareSubscription,
+  useSystemDark,
+  useThemeEffects,
+  useWhatsNew,
+} from './components/app/effects';
+import { createNavigation } from './components/app/navigation';
+import { createPageActions } from './components/app/pageActions';
+import { createRunSync, useAutoSync } from './components/app/sync';
+import {
+  createMenuActionHandler,
+  createShareHandler,
+  createVaultChangedHandler,
+  type AppHandlersDeps,
+} from './components/app/handlers';
 
 export function App() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme);
@@ -234,7 +219,7 @@ export function App() {
     clampSidebarWidth(settings.layout.sidebarWidth),
   );
   const [dockWidth, setDockWidth] = useState<number>(() => clampDockWidth(settings.layout.dockWidth));
-  const [sidebarCollapsedWidth, setSidebarCollapsedWidth] = useState<number>(() =>
+  const [sidebarCollapsedWidth] = useState<number>(() =>
     clampCollapsedWidth(settings.layout.sidebarCollapsedWidth),
   );
   const [dockTab, setDockTab] = useState<DockTab>(loadDockTab);
@@ -360,54 +345,24 @@ export function App() {
   const sidebarCollapsedWidthRef = useRef(sidebarCollapsedWidth);
   sidebarCollapsedWidthRef.current = sidebarCollapsedWidth;
 
-  const persistLayout = (patch: Partial<LayoutSettings>) => {
-    const current = settingsRef.current;
-    const next: AppSettings = {
-      ...current,
-      layout: {
-        ...current.layout,
-        sidebarWidth: sidebarWidthRef.current,
-        dockWidth: dockWidthRef.current,
-        sidebarCollapsedWidth: sidebarCollapsedWidthRef.current,
-        ...patch,
-      },
-    };
-    settingsRef.current = next;
-    setSettings(next);
-    saveSettings(next);
-  };
-
-  const changeSidebarWidth = (value: number) => {
-    const w = clampSidebarWidth(value);
-    sidebarWidthRef.current = w;
-    setSidebarWidth(w);
-  };
-  const commitSidebarWidth = (value: number) => {
-    const w = clampSidebarWidth(value);
-    sidebarWidthRef.current = w;
-    setSidebarWidth(w);
-    persistLayout({ sidebarWidth: w });
-  };
-  const resetSidebarWidth = () => commitSidebarWidth(SIDEBAR_WIDTH_DEFAULT);
-  const nudgeSidebarWidth = (delta: number) =>
-    commitSidebarWidth(
-      stepWidth(sidebarWidthRef.current, delta, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX),
-    );
-
-  const changeDockWidth = (value: number) => {
-    const w = clampDockWidth(value);
-    dockWidthRef.current = w;
-    setDockWidth(w);
-  };
-  const commitDockWidth = (value: number) => {
-    const w = clampDockWidth(value);
-    dockWidthRef.current = w;
-    setDockWidth(w);
-    persistLayout({ dockWidth: w });
-  };
-  const resetDockWidth = () => commitDockWidth(DOCK_WIDTH_DEFAULT);
-  const nudgeDockWidth = (delta: number) =>
-    commitDockWidth(stepWidth(dockWidthRef.current, delta, DOCK_WIDTH_MIN, DOCK_WIDTH_MAX));
+  const {
+    changeSidebarWidth,
+    commitSidebarWidth,
+    resetSidebarWidth,
+    nudgeSidebarWidth,
+    changeDockWidth,
+    commitDockWidth,
+    resetDockWidth,
+    nudgeDockWidth,
+  } = createLayoutControls({
+    settingsRef,
+    setSettings,
+    sidebarWidthRef,
+    dockWidthRef,
+    sidebarCollapsedWidthRef,
+    setSidebarWidth,
+    setDockWidth,
+  });
 
   const menuActionRef = useRef<(action: string, payload?: unknown) => void>(() => {});
   const vaultChangedRef = useRef<(ev: VaultChangeEvent) => void>(() => {});
@@ -429,57 +384,36 @@ export function App() {
     return updateTab(prev, prev.active, { scroll: sc });
   };
 
-  useEffect(() => {
-    saveTabsState(tabsState);
-  }, [tabsState]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(TABS_VISIBLE_KEY, tabsVisible ? '1' : '0');
-    } catch {
-      /* игнорируем */
-    }
-  }, [tabsVisible]);
-  const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
-
-  const registryRef = useRef<PluginRegistry | null>(null);
-  if (!registryRef.current) {
-    const reg = createPluginRegistry(loadPluginState());
-    for (const p of builtinPlugins) {
-      try {
-        reg.register(p);
-      } catch {
-        /* дубликат плагина */
-      }
-    }
-    registryRef.current = reg;
-  }
-  const [, bumpPlugins] = useState(0);
-
-  const plugin2LoaderRef = useRef<PluginLoader | null>(null);
-  if (!plugin2LoaderRef.current) {
-    let savedPlugins2: Record<string, boolean> = {};
-    try {
-      const raw = localStorage.getItem(PLUGINS2_KEY);
-      const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object') savedPlugins2 = parsed as Record<string, boolean>;
-    } catch {
-      /* ignore */
-    }
-    plugin2LoaderRef.current = createPluginLoader({ state: savedPlugins2 });
-  }
-  const [plugins2, setPlugins2] = useState<Plugin2Info[]>([]);
-  const [plugins2Busy, setPlugins2Busy] = useState(false);
-  const [syncConflict, setSyncConflict] = useState<{
-    info: SyncConflictInfo;
-    resolve: (answer: SyncConflictAnswer) => void;
-  } | null>(null);
-
+  usePrefsPersistence({
+    tabsState,
+    tabsVisible,
+    navMode,
+    sortMode,
+    sidebarOpen,
+    dockOpen,
+    dockTab,
+  });
   const toastStoreRef = useRef<ToastStore | null>(null);
   if (!toastStoreRef.current) toastStoreRef.current = createToastStore();
   const notify = (text: string, kind: ToastKind = 'info') => {
     toastStoreRef.current?.push(text, { kind });
   };
+
+  const {
+    registryRef,
+    plugin2LoaderRef,
+    plugins2,
+    plugins2Busy,
+    togglePlugin,
+    loadPlugins2,
+    togglePlugin2,
+    removePlugin2,
+  } = usePlugins(notify);
+  const [syncConflict, setSyncConflict] = useState<{
+    info: SyncConflictInfo;
+    resolve: (answer: SyncConflictAnswer) => void;
+  } | null>(null);
+  const shareHandlerRef = useRef<(payload: unknown) => void>(() => {});
 
   const updateTrash = (next: TrashEntry[]) => {
     setTrashEntries(next);
@@ -505,94 +439,6 @@ export function App() {
     const resolve = dialogResolveRef.current;
     dialogResolveRef.current = null;
     resolve?.(value === null ? null : { value, input: inputValue });
-  };
-
-  // Открытый API плагинов: window.itsnotesPlugins (register / commands / slashItems / themes / blockTypes).
-  useEffect(() => {
-    const w = window as unknown as { itsnotesPlugins?: PluginRegistry };
-    w.itsnotesPlugins = registryRef.current ?? undefined;
-    return () => {
-      if (w.itsnotesPlugins === registryRef.current) delete w.itsnotesPlugins;
-    };
-  }, []);
-
-  const togglePlugin = (id: string, enabled: boolean) => {
-    const reg = registryRef.current;
-    if (!reg) return;
-    reg.setEnabled(id, enabled);
-    const state = loadPluginState();
-    state[id] = enabled;
-    try {
-      localStorage.setItem(PLUGINS_KEY, JSON.stringify(state));
-    } catch {
-      /* ignore */
-    }
-    bumpPlugins((v) => v + 1);
-    notify(enabled ? tr("Плагин «{0}» включён", id) : tr("Плагин «{0}» выключен", id));
-  };
-
-  const loadPlugins2 = async () => {
-    const loader = plugin2LoaderRef.current;
-    if (!loader) return;
-    const api = desktopApi();
-    let root: string | null = null;
-    try {
-      root = localStorage.getItem('itsnotes.vaultRoot');
-    } catch {
-      root = null;
-    }
-    if (!api || !root) {
-      setPlugins2(loader.list());
-      return;
-    }
-    setPlugins2Busy(true);
-    try {
-      const files = await readPluginFiles(
-        { listDir: (p) => api.listDir(p), readFile: (p) => api.readFile(p) },
-        `${root}/plugins`,
-      );
-      setPlugins2(loader.loadFiles(files));
-      bumpPlugins((v) => v + 1);
-    } catch {
-      setPlugins2(loader.list());
-    } finally {
-      setPlugins2Busy(false);
-    }
-  };
-
-  const togglePlugin2 = (id: string, enabled: boolean) => {
-    const loader = plugin2LoaderRef.current;
-    if (!loader) return;
-    const ok = loader.setEnabled(id, enabled);
-    try {
-      localStorage.setItem(PLUGINS2_KEY, JSON.stringify(loader.state));
-    } catch {
-      /* ignore */
-    }
-    setPlugins2(loader.list());
-    bumpPlugins((v) => v + 1);
-    notify(
-      ok
-        ? enabled
-          ? tr("Плагин «{0}» включён", id)
-          : tr("Плагин «{0}» выключен", id)
-        : tr("Не удалось загрузить плагин «{0}»", id),
-      ok ? 'info' : 'error',
-    );
-  };
-
-  const removePlugin2 = (id: string, dir: string) => {
-    const loader = plugin2LoaderRef.current;
-    if (!loader) return;
-    loader.remove(id, dir);
-    try {
-      localStorage.setItem(PLUGINS2_KEY, JSON.stringify(loader.state));
-    } catch {
-      /* ignore */
-    }
-    setPlugins2(loader.list());
-    bumpPlugins((v) => v + 1);
-    notify(tr("Плагин «{0}» убран из списка", id));
   };
 
   useEffect(() => {
@@ -649,189 +495,24 @@ export function App() {
     };
   }, []);
 
-  useEffect(() => {
-    let mq: MediaQueryList | null = null;
-    try {
-      mq = window.matchMedia('(prefers-color-scheme: dark)');
-    } catch {
-      return;
-    }
-    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = resolveTheme(mode, systemDark);
-    try {
-      localStorage.setItem(THEME_KEY, mode);
-    } catch {
-      /* игнорируем */
-    }
-  }, [mode, systemDark]);
-
-  useEffect(() => {
-    applyAppearance(
-      settings.appearance ?? defaultAppearance(),
-      resolveTheme(mode, systemDark),
-    );
-  }, [settings.appearance, mode, systemDark]);
-
+  useSystemDark(setSystemDark);
+  useThemeEffects(mode, systemDark, settings);
   // Приватность: сохраняем конфиг app-lock и следим за бездействием.
-  useEffect(() => {
-    try {
-      localStorage.setItem(APP_LOCK_STORAGE_KEY, serializeAppLockConfig(lockConfig));
-    } catch {
-      /* ignore */
-    }
-  }, [lockConfig]);
-
+  useLockPersistence(lockConfig);
   // Секреты (ключ ИИ, пароль WebDAV): в Electron — safeStorage, в вебе — память сессии.
-  // Legacy-значения из старого localStorage переносятся в хранилище, а в настройках
-  // остаются только ссылки-идентификаторы.
-  useEffect(() => {
-    const store = getSecretStore();
-    let alive = true;
-    void (async () => {
-      const next = await loadSecretsInto(store, settingsRef.current);
-      if (!alive) return;
-      settingsRef.current = next;
-      setSettings(next);
-      saveSettings(next);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
+  useSecretMigration(getSecretStore, settingsRef, setSettings);
   // «Что нового»: при первом запуске просто запоминаем версию, после обновления — показываем диалог.
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const version = await loadAppVersion(desktopApi());
-      if (!alive) return;
-      const cur = settingsRef.current;
-      const last = cur.general.lastVersion;
-      if (!last) {
-        const next = { ...cur, general: { ...cur.general, lastVersion: version } };
-        settingsRef.current = next;
-        setSettings(next);
-        saveSettings(next);
-        return;
-      }
-      if (compareVersions(version, last) > 0) {
-        setWhatsNew({ version });
-        const next = { ...cur, general: { ...cur.general, lastVersion: version } };
-        settingsRef.current = next;
-        setSettings(next);
-        saveSettings(next);
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isLockConfigured(lockConfig)) return;
-    const touch = () => setLockState((s) => (isUnlocked(s) ? recordActivity(s, Date.now()) : s));
-    window.addEventListener('pointerdown', touch);
-    window.addEventListener('keydown', touch);
-    const id = window.setInterval(() => {
-      setLockState((s) => applyAutoLock(s, lockConfig, Date.now()));
-    }, 10000);
-    return () => {
-      window.removeEventListener('pointerdown', touch);
-      window.removeEventListener('keydown', touch);
-      window.clearInterval(id);
-    };
-  }, [lockConfig]);
-
-  // Android: пауза/возврат приложения — блокировка и авто-блокировка.
-  useEffect(() => {
-    const onLifecycle = (e: Event) => {
-      const ev = parseLifecycleEvent((e as CustomEvent).detail);
-      if (!ev) return;
-      if (ev.event === 'pause') setLockState((s) => lockOnBackground(s, lockConfig));
-      else setLockState((s) => applyAutoLock(s, lockConfig, Date.now()));
-    };
-    window.addEventListener(NATIVE_LIFECYCLE_EVENT, onLifecycle as EventListener);
-    return () =>
-      window.removeEventListener(NATIVE_LIFECYCLE_EVENT, onLifecycle as EventListener);
-  }, [lockConfig]);
-
+  useWhatsNew(setWhatsNew, settingsRef, setSettings);
+  useAutoLock(lockConfig, setLockState);
   // Android: шаринг текста в новую заметку.
-  useEffect(() => {
-    let alive = true;
-    const consume = (payload: unknown) => {
-      if (alive) shareHandlerRef.current(payload);
-    };
-    try {
-      const native = (
-        window as unknown as { itsnotesNative?: { takeShare?: () => unknown } }
-      ).itsnotesNative;
-      const pending = native?.takeShare?.();
-      if (pending) consume(pending);
-    } catch {
-      /* ignore */
-    }
-    const onShare = (e: Event) => consume((e as CustomEvent).detail);
-    window.addEventListener(NATIVE_SHARE_EVENT, onShare as EventListener);
-    return () => {
-      alive = false;
-      window.removeEventListener(NATIVE_SHARE_EVENT, onShare as EventListener);
-    };
-  }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(NAV_KEY, navMode);
-    } catch {
-      /* игнорируем */
-    }
-  }, [navMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SORT_KEY, sortMode);
-    } catch {
-      /* игнорируем */
-    }
-  }, [sortMode]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(SIDEBAR_KEY, sidebarOpen ? '1' : '0');
-    } catch {
-      /* игнорируем */
-    }
-  }, [sidebarOpen]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DOCK_KEY, dockOpen ? '1' : '0');
-    } catch {
-      /* игнорируем */
-    }
-  }, [dockOpen]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DOCK_TAB_KEY, dockTab);
-    } catch {
-      /* игнорируем */
-    }
-  }, [dockTab]);
-
-  useEffect(() => {
-    applyLayoutCssVars(appRef.current, {
-      sidebarWidth,
-      dockWidth,
-      sidebarCollapsedWidth,
-      sidebarOpen,
-      dockOpen,
-    });
-  }, [sidebarWidth, dockWidth, sidebarCollapsedWidth, sidebarOpen, dockOpen]);
+  useShareSubscription(shareHandlerRef);
+  useLayoutCssVars(appRef, {
+    sidebarWidth,
+    dockWidth,
+    sidebarCollapsedWidth,
+    sidebarOpen,
+    dockOpen,
+  });
 
   useEffect(() => {
     const onKey = createAppKeydownHandler({
@@ -878,263 +559,82 @@ export function App() {
     }
   };
 
-  const reloadPages = async (): Promise<Page[]> => {
-    const store = storeRef.current!;
-    const list = await store.listPages();
-    setPages(list);
-    try {
-      setBaseFiles(baseFilesFromDump(await store.dump()));
-    } catch {
-      /* ignore */
-    }
-    return list;
-  };
+  const {
+    openPage,
+    activateTabByKey,
+    handleCloseTab,
+    goHome,
+    goHistory,
+    openNew,
+    openNewBoard,
+  } = createNavigation({
+    view,
+    setDoc,
+    setView,
+    setRecent,
+    setFrecency,
+    setActiveCommentId,
+    setDockTab,
+    setDockOpen,
+    setAiBlockText,
+    setNavHistory,
+    setSidebarOpen,
+    navHistoryRef,
+    pagesRef,
+    tabsStateRef,
+    ctrlClickRef,
+    mainRef,
+    applyTabs,
+    rememberScroll,
+    notify,
+  });
 
-  const persist = async (p: Page) => {
-    const store = storeRef.current!;
-    setSaveState('saving');
-    try {
-      const saved = await store.savePage(p);
-      if (saved.fileName) {
-        maybeSnapshot(saved.fileName, serializePage({ ...p, fileName: saved.fileName }));
-      }
-      // У только что созданной страницы появляется fileName — обновляем ключ вкладки.
-      if (keyOf(saved) !== keyOf(p)) {
-        applyTabs(renameTabKey(tabsStateRef.current, keyOf(p), keyOf(saved)));
-      }
-      setDoc((s) => {
-        if (s.page.id !== p.id || !saved.fileName) return s;
-        if (s.page.fileName === saved.fileName) return s;
-        return { ...s, page: { ...s.page, fileName: saved.fileName } };
-      });
-      await reloadPages();
-      applyTabs(updateTab(tabsStateRef.current, keyOf(saved), { dirty: false }));
-      setSaveState('saved');
-    } catch {
-      setSaveState('error');
-    }
-  };
-
-  const applyPage = (next: Page) => {
-    // Переякориваем цитаты комментариев при правке текста, но без «усечения»
-    // по сохранившимся словам: при посимвольном вводе цитата может временно не
-    // находиться, и приближённый поиск обрезал бы её. Приближённое переякоривание
-    // выполняется один раз при открытии страницы (openPage).
-    const fixed = reanchorComments(next, { approximate: false });
-    const stamped: Page = { ...fixed, edited: new Date().toISOString() };
-    const key = keyOf(stamped);
-    if (tabIndex(tabsStateRef.current, key) >= 0) {
-      applyTabs(updateTab(tabsStateRef.current, key, { dirty: true }));
-    }
-    setDoc((s) => ({ page: stamped, history: pushHistory(s.history, stamped) }));
-    void persist(stamped);
-  };
-
-  const undoOnce = () => {
-    setDoc((s) => {
-      const h = undo(s.history);
-      if (h === s.history) return s;
-      const p = h.stack[h.index];
-      queueMicrotask(() => void persist(p));
-      return { page: p, history: h };
-    });
-  };
-
-  const redoOnce = () => {
-    setDoc((s) => {
-      const h = redo(s.history);
-      if (h === s.history) return s;
-      const p = h.stack[h.index];
-      queueMicrotask(() => void persist(p));
-      return { page: p, history: h };
-    });
-  };
-
-  const closeSidebarOnMobile = () => {
-    try {
-      if (window.innerWidth <= 760) setSidebarOpen(false);
-    } catch {
-      /* ignore */
-    }
-  };
-
-  /**
-   * Открывает страницу в редакторе и синхронизирует вкладки.
-   * opts.newTab — открыть в новой вкладке (или Ctrl+Click по странице);
-   * opts.split — открыть рядом со второй панелью;
-   * opts.keepTabs — вкладки уже переключены (активация вкладки/история);
-   * opts.skipHistory — не добавлять переход в историю (шаги назад/вперёд).
-   */
-  const openPage = (
-    p: Page,
-    opts?: {
-      commentId?: string | null;
-      newTab?: boolean;
-      split?: boolean;
-      keepTabs?: boolean;
-      skipHistory?: boolean;
-    },
-  ) => {
-    const page = reanchorComments(p);
-    const pkey = keyOf(page);
-    const ctrlNewTab = ctrlClickRef.current;
-    ctrlClickRef.current = false;
-    const wantNewTab = opts?.newTab ?? (opts?.keepTabs ? false : ctrlNewTab);
-    startViewTransitionSafe(() => {
-      setDoc({ page, history: createHistory(page) });
-      setView('editor');
-      closeSidebarOnMobile();
-      setRecent(pushRecent(pkey));
-      setFrecency(recordVisit(pkey));
-      const cid = opts?.commentId ?? null;
-      setActiveCommentId(cid);
-      if (cid) {
-        setDockTab('comments');
-        setDockOpen(true);
-      }
-      setAiBlockText(null);
-      if (!opts?.keepTabs) {
-        const prev = tabsStateRef.current;
-        let next = wantNewTab
-          ? openTab(prev, { key: pkey, title: page.title })
-          : navigateTab(prev, { key: pkey, title: page.title });
-        if (opts?.split && next.active === pkey) {
-          const other = prev.active && prev.active !== pkey ? prev.active : null;
-          if (other) next = { ...next, splitKey: other };
-        }
-        applyTabs(next);
-      }
-      if (!opts?.skipHistory) {
-        const h = navPush(navHistoryRef.current, pkey);
-        navHistoryRef.current = h;
-        setNavHistory(h);
-      }
-    });
-  };
-
-  /** Активирует существующую вкладку и показывает её страницу. */
-  const activateTabByKey = (key: string, opts?: { skipHistory?: boolean }) => {
-    const page = pagesRef.current.find((p) => keyOf(p) === key || p.id === key);
-    if (!page) return;
-    let next = rememberScroll();
-    next = activateTab(next, key);
-    applyTabs(next);
-    openPage(page, { keepTabs: true, skipHistory: opts?.skipHistory });
-    const scroll = getTab(next, key)?.scroll ?? 0;
-    window.setTimeout(() => {
-      if (mainRef.current) mainRef.current.scrollTop = scroll;
-    }, 0);
-  };
-
-  /** Закрывает вкладку; при закрытии активной показывает соседнюю страницу. */
-  const handleCloseTab = (key: string) => {
-    const prev = tabsStateRef.current;
-    const next = closeTab(prev, key);
-    if (next === prev) return;
-    applyTabs(next);
-    if (next.active === null) {
-      startViewTransitionSafe(() => setView('start'));
-      return;
-    }
-    if (next.active !== prev.active) {
-      const page = pagesRef.current.find(
-        (p) => keyOf(p) === next.active || p.id === next.active,
-      );
-      if (page) openPage(page, { keepTabs: true });
-      else startViewTransitionSafe(() => setView('start'));
-    }
-  };
-
-
-  /** Кнопка «Домой»: возвращает к стартовому экрану «Сегодня» и прокручивает его в начало. */
-  const goHome = () => {
-    const scrollTop = () => {
-      const el = mainRef.current;
-      if (!el) return;
-      const reduce = document.documentElement.dataset.reduceMotion === 'true';
-      el.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-    };
-    if (view !== 'start') {
-      startViewTransitionSafe(() => setView('start'));
-      window.requestAnimationFrame(() => window.requestAnimationFrame(scrollTop));
-      return;
-    }
-    scrollTop();
-  };
-
-  /** Переход назад/вперёд по истории (Alt+←/Alt+→, кнопки TabsBar). */
-  const goHistory = (dir: 'back' | 'forward') => {
-    const cur = navHistoryRef.current;
-    const move = dir === 'back' ? navBack(cur) : navForward(cur);
-    if (!move) return;
-    navHistoryRef.current = move.state;
-    setNavHistory(move.state);
-    const tab = tabIndex(tabsStateRef.current, move.key);
-    if (tab >= 0) {
-      activateTabByKey(move.key, { skipHistory: true });
-      return;
-    }
-    const page = pagesRef.current.find(
-      (p) => keyOf(p) === move.key || p.id === move.key,
-    );
-    if (page) openPage(page, { skipHistory: true });
-    else notify(tr("Страница не найдена"));
-  };
+  const {
+    reloadPages,
+    applyPage,
+    undoOnce,
+    redoOnce,
+    openWiki,
+    createChild,
+    renamePage,
+    togglePinPage,
+    movePage,
+    deletePage,
+    duplicatePage,
+    updatePageIcon,
+    restoreSnapshot,
+    exportZip,
+    exportStandaloneSite,
+    createPageFromUi,
+    openPageById,
+    importClippedPage,
+  } = createPageActions({
+    storeRef,
+    pages,
+    view,
+    doc,
+    pagesRef,
+    tabsStateRef,
+    setDoc,
+    setPages,
+    setBaseFiles,
+    setSaveState,
+    setView,
+    setMoveTarget,
+    setToolsOpen,
+    notify,
+    askDialog,
+    updateTrash,
+    trashEntries,
+    openPage,
+    applyTabs,
+  });
 
   useEffect(() => {
     document.documentElement.lang = i18n.locale;
   }, [i18n.locale]);
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('itsnotes.reduceMotion');
-      const reduce =
-        saved === '1'
-          ? true
-          : saved === '0'
-            ? false
-            : typeof window.matchMedia === 'function' &&
-              prefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)'));
-      document.documentElement.dataset.reduceMotion = reduce ? 'true' : 'false';
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
-  const openNew = (templateId?: string) => {
-    const now = new Date().toISOString();
-    const p = templateId ? createPageFromTemplate(templateId, now) : createPage();
-    if (!templateId) {
-      p.created = now;
-      p.edited = now;
-    }
-    applyTabs(openTab(rememberScroll(), { key: keyOf(p), title: p.title }));
-    const h = navPush(navHistoryRef.current, keyOf(p));
-    navHistoryRef.current = h;
-    setNavHistory(h);
-    setDoc({ page: p, history: createHistory(p) });
-    setView('editor');
-    closeSidebarOnMobile();
-    setActiveCommentId(null);
-    setAiBlockText(null);
-  };
-
-  /** Создать доску — страницу только с канвасом на всю страницу. */
-  const openNewBoard = () => {
-    const now = new Date().toISOString();
-    const p = createBoardPage(tr("Новая доска"));
-    p.created = now;
-    p.edited = now;
-    applyTabs(openTab(rememberScroll(), { key: keyOf(p), title: p.title }));
-    const h = navPush(navHistoryRef.current, keyOf(p));
-    navHistoryRef.current = h;
-    setNavHistory(h);
-    setDoc({ page: p, history: createHistory(p) });
-    setView('editor');
-    closeSidebarOnMobile();
-    setActiveCommentId(null);
-    setAiBlockText(null);
-  };
+  useReduceMotionPref();
 
   tabActionsRef.current = {
     closeActive: () => {
@@ -1248,140 +748,6 @@ export function App() {
     setSearchOpen(true);
   };
 
-  /** Переход по wiki-ссылке [[…]]: открыть существующую или создать новую страницу. */
-  const openWiki = async (title: string) => {
-    const found = findPageByTitle(pages, title);
-    if (found) {
-      openPage(found);
-      return;
-    }
-    const now = new Date().toISOString();
-    const p = createPage(title.trim() || tr("Без названия"));
-    p.created = now;
-    p.edited = now;
-    const saved = await storeRef.current!.savePage(p);
-    await reloadPages();
-    openPage(saved);
-    notify(tr("Создана страница «{0}» по ссылке", p.title || tr("Без названия")), 'success');
-  };
-
-  // ——— Операции над страницами (контекстное меню) ———
-
-  const createChild = async (parent: Page) => {
-    const child = createPage();
-    child.parent = keyOf(parent);
-    const saved = await storeRef.current!.savePage(child);
-    await reloadPages();
-    openPage(saved);
-    notify(tr("Создана подстраница"), 'success');
-  };
-
-  const renamePage = async (p: Page) => {
-    const res = await askDialog({
-      title: tr("Переименовать страницу"),
-      input: { label: tr("Новое название"), initial: p.title, placeholder: tr("Название страницы") },
-      actions: [
-        { label: tr("Сохранить"), kind: 'primary', value: 'ok' },
-        { label: tr("Отмена"), value: 'cancel' },
-      ],
-    });
-    if (!res || res.value !== 'ok') return;
-    const t = (res.input ?? '').trim() || tr("Без названия");
-    if (t === (p.title || '')) return;
-    await storeRef.current!.savePage({ ...p, title: t, edited: new Date().toISOString() });
-    await reloadPages();
-    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
-      setDoc((s) => ({ ...s, page: { ...s.page, title: t } }));
-    }
-    notify(tr("Страница переименована"), 'success');
-  };
-
-  const togglePinPage = async (p: Page) => {
-    const pinned = !p.pinned;
-    await storeRef.current!.savePage({ ...p, pinned });
-    await reloadPages();
-    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
-      setDoc((s) => ({ ...s, page: { ...s.page, pinned } }));
-    }
-    notify(pinned ? tr("Добавлено в избранное") : tr("Убрано из избранного"));
-  };
-
-  const movePage = async (p: Page, parentKey: string | null) => {
-    await storeRef.current!.savePage({
-      ...p,
-      parent: parentKey ?? '',
-      edited: new Date().toISOString(),
-    });
-    await reloadPages();
-    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
-      setDoc((s) => ({ ...s, page: { ...s.page, parent: parentKey ?? '' } }));
-    }
-    setMoveTarget(null);
-    notify(tr("Страница перемещена"), 'success');
-  };
-
-  const deletePage = async (p: Page) => {
-    const title = p.title || tr("Без названия");
-    const res = await askDialog({
-      title: tr("Удалить страницу"),
-      message: tr("Удалить страницу «{0}»? Действие нельзя отменить.", title),
-      actions: [
-        { label: tr("Удалить"), kind: 'danger', value: 'delete' },
-        { label: tr("Отмена"), value: 'cancel' },
-      ],
-    });
-    if (!res || res.value !== 'delete') return;
-    try {
-      updateTrash(trashAfterDelete(trashEntries, p));
-    } catch {
-      /* снимок для корзины не критичен для самого удаления */
-    }
-    await storeRef.current!.deletePage(p);
-    await reloadPages();
-    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) setView('start');
-    notify(tr("Страница удалена — её можно восстановить в «Инструментах → Корзина»"));
-  };
-
-  const duplicatePage = async (p: Page) => {
-    const now = new Date().toISOString();
-    const copy: Page = {
-      ...p,
-      id: newId('p'),
-      fileName: undefined,
-      title: tr("{0} (копия)", p.title || tr("Без названия")),
-      pinned: false,
-      created: now,
-      edited: now,
-      blocks: p.blocks.map((b) => ({
-        ...b,
-        id: newId(),
-        ...(b.type === 'canvas' ? { sketchFile: undefined } : {}),
-      })),
-    };
-    const saved = await storeRef.current!.savePage(copy);
-    await reloadPages();
-    openPage(saved);
-    notify(tr("Создана копия страницы"), 'success');
-  };
-
-  /** Устанавливает эмодзи или встроенную иконку странице из контекстного меню/пикера. */
-  const updatePageIcon = async (p: Page, icon: string | undefined, color?: string) => {
-    const next: Page = {
-      ...p,
-      icon: icon ?? '',
-      iconColor: color ?? '',
-    };
-    const saved = await storeRef.current!.savePage(next);
-    await reloadPages();
-    if (view === 'editor' && keyOf(doc.page) === keyOf(p)) {
-      setDoc((s) => ({
-        ...s,
-        page: { ...s.page, icon: saved.icon ?? '', iconColor: saved.iconColor ?? '' },
-      }));
-    }
-    notify(tr("Иконка страницы обновлена"), 'success');
-  };
-
   const ctxItems: CtxItem[] = buildPageContextItems({
     ctx,
     openPage,
@@ -1399,98 +765,16 @@ export function App() {
     ? pages.filter((p) => canMoveTo(pages, moveTarget, keyOf(p)))
     : [];
 
-  const restoreSnapshot = (snap: Snapshot) => {
-    const p = parsePage(snap.md, doc.page.id);
-    p.fileName = doc.page.fileName;
-    applyPage(p);
-  };
-
-  const exportZip = async () => {
-    const store = storeRef.current!;
-    const files = await store.dump();
-    downloadVaultZip(files);
-  };
-
-  const exportStandaloneSite = () => {
-    const html = exportStandaloneHtml(pages, { title: 'itsnotes' });
-    downloadText(html, 'itsnotes-site.html', 'text/html;charset=utf-8');
-    notify(tr("HTML-сайт сохранён"), 'success');
-  };
-
-  /** Сохраняет новую страницу из диалога «Инструменты», обновляет список и открывает её. */
-  const createPageFromUi = async (page: Page): Promise<Page> => {
-    const nowIso = new Date().toISOString();
-    const saved = await storeRef.current!.savePage({
-      ...page,
-      created: page.created ?? nowIso,
-      edited: nowIso,
-    });
-    await reloadPages();
-    openPage(saved);
-    return saved;
-  };
-
-  const openPageById = (pageId: string) => {
-    const page = pagesRef.current.find(
-      (p) => p.id === pageId || p.fileName === pageId || keyOf(p) === pageId,
-    );
-    if (!page) {
-      notify(tr("Страница напоминания не найдена"), 'error');
-      return;
-    }
-    setToolsOpen(false);
-    openPage(page);
-  };
-
-  const importClippedPage = async (page: Page) => {
-    const now = new Date().toISOString();
-    const next: Page = { ...page, created: page.created ?? now, edited: now };
-    try {
-      const saved = await storeRef.current!.savePage(next);
-      await reloadPages();
-      openPage(saved);
-      notify(tr("Страница из веб-клипера создана"), 'success');
-    } catch (e) {
-      notify(tr("Не удалось сохранить страницу: {0}", e instanceof Error ? e.message : String(e)), 'error');
-    }
-  };
-
-  const runSync = async (s: AppSettings): Promise<string> => {
-    const store = storeRef.current!;
-    setCloudState('syncing');
-    try {
-      const res = await syncWithWebDav(store, s, {
-        askConflict: (path, info) =>
-          new Promise<SyncConflictAnswer>((resolve) => {
-            setSyncConflict({
-              info: info ?? { path, hasBase: false, local: '', conflicts: [], autoMerged: false },
-              resolve,
-            });
-          }),
-      });
-      await reloadPages();
-      const parts = [tr("загружено {0}", res.uploaded), tr("скачано {0}", res.downloaded)];
-      if (res.skipped) parts.push(tr("без изменений {0}", res.skipped));
-      if (res.merged) parts.push(tr("объединено {0}", res.merged));
-      if (res.conflicts) parts.push(tr("конфликтов {0}", res.conflicts));
-      if (res.errors.length) parts.push(tr("ошибок {0}: {1}", res.errors.length, res.errors[0]));
-      setCloudState(res.errors.length ? 'error' : 'ok');
-      setLastSync(new Date().toISOString());
-      return tr("Синхронизация: {0}", parts.join(', '));
-    } catch (e) {
-      setCloudState('error');
-      return tr("Ошибка синхронизации: {0}", e instanceof Error ? e.message : String(e));
-    }
-  };
+  const runSync = createRunSync({
+    storeRef,
+    setCloudState,
+    setLastSync,
+    setSyncConflict,
+    reloadPages,
+  });
 
   // Автосинхронизация WebDAV по таймеру (раз в 5 минут, пока приложение открыто).
-  useEffect(() => {
-    if (!settings.autoSync || settings.syncMode !== 'webdav' || !settings.webdavUrl.trim()) return;
-    const id = window.setInterval(() => {
-      void runSync(settings);
-    }, 5 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, [settings]);
+  useAutoSync(settings, runSync);
 
   const breadcrumbs = (() => {
     if (view !== 'editor' || !doc.page.parent) return [] as Page[];
@@ -1508,7 +792,6 @@ export function App() {
     return chain;
   })();
 
-  const resolvedTheme = resolveTheme(mode, systemDark);
   const cloudEnabled = settings.syncMode === 'webdav' && !!settings.webdavUrl.trim();
 
   const pluginCommands: PaletteCommand[] = registryRef.current
@@ -1571,139 +854,36 @@ export function App() {
   });
 
   // Обработчики Electron: меню, watcher, Android share (через ref, чтобы не пересоздавать подписки).
-  menuActionRef.current = (action, payload) => {
-    switch (action) {
-      case 'new-page':
-        openNew();
-        break;
-      case 'search':
-      case 'find':
-        openSearch();
-        break;
-      case 'settings':
-        setSettingsOpen(true);
-        break;
-      case 'palette':
-        setPaletteOpen(true);
-        break;
-      case 'quick-capture':
-        setToolsInitialTab('capture');
-        setToolsOpen(true);
-        break;
-      case 'toggle-sidebar':
-        setSidebarOpen((v) => !v);
-        break;
-      case 'toggle-dock':
-        setDockOpen((v) => !v);
-        break;
-      case 'toggle-tabs':
-        toggleTabsVisible();
-        break;
-      case 'toggle-focus':
-        setZenMode((v) => !v);
-        break;
-      case 'open-graph':
-        setGraphOpen(true);
-        break;
-      case 'toggle-split': {
-        const s = tabsStateRef.current;
-        if (s.splitKey) {
-          applyTabs(clearSplit(s));
-        } else {
-          const other = s.tabs.find((t) => t.key !== s.active);
-          if (other) applyTabs(toggleSplit(s, other.key));
-          else notify(tr("Откройте ещё одну вкладку, чтобы разделить экран"));
-        }
-        break;
-      }
-      case 'nav-back':
-        goHistory('back');
-        break;
-      case 'nav-forward':
-        goHistory('forward');
-        break;
-      case 'help':
-        setHelpOpen(true);
-        break;
-      case 'undo':
-        undoOnce();
-        break;
-      case 'redo':
-        redoOnce();
-        break;
-      case 'sync-now':
-        void runSync(settingsRef.current).then((msg) =>
-          notify(msg, msg.startsWith(tr("Ошибка")) ? 'error' : 'success'),
-        );
-        break;
-      case 'open-vault': {
-        if (typeof payload !== 'string' || !payload) break;
-        try {
-          localStorage.setItem('itsnotes.vaultRoot', payload);
-        } catch {
-          /* ignore */
-        }
-        const api = desktopApi();
-        if (api) {
-          storeRef.current = new FolderStore(payload, api);
-          void api.watchVault?.(payload);
-        }
-        void reloadPages();
-        void loadPlugins2();
-        notify(tr("Папка заметок открыта"), 'success');
-        break;
-      }
-      default:
-        break;
-    }
+  const appHandlerDeps: AppHandlersDeps = {
+    storeRef,
+    settingsRef,
+    tabsStateRef,
+    setSettingsOpen,
+    setPaletteOpen,
+    setToolsInitialTab,
+    setToolsOpen,
+    setSidebarOpen,
+    setDockOpen,
+    setZenMode,
+    setGraphOpen,
+    setHelpOpen,
+    setWatchLog,
+    notify,
+    openNew,
+    openSearch,
+    toggleTabsVisible,
+    goHistory,
+    undoOnce,
+    redoOnce,
+    applyTabs,
+    reloadPages,
+    loadPlugins2,
+    openPage,
+    runSync,
   };
-
-  vaultChangedRef.current = (ev) => {
-    const at = Number.isFinite(ev.at) ? ev.at : Date.now();
-    const normalized = ev.files
-      .map((f) =>
-        normalizeEvent({ path: f, type: 'changed', at }, { defaultType: 'changed', now: at }),
-      )
-      .filter((x): x is FileChangeEvent => x !== null);
-    if (normalized.length) {
-      setWatchLog((prev) => [...normalized, ...prev].slice(0, 12));
-    } else if (ev.unknown) {
-      const fallback: FileChangeEvent = { path: '*', type: 'changed', at };
-      setWatchLog((prev) => [fallback, ...prev].slice(0, 12));
-    }
-    if (
-      ev.unknown ||
-      ev.files.some(
-        (f) =>
-          f.startsWith('pages/') ||
-          f.startsWith('sketches/') ||
-          f.startsWith('plugins/'),
-      )
-    ) {
-      void reloadPages();
-      if (ev.files.some((f) => f.startsWith('plugins/'))) void loadPlugins2();
-    }
-  };
-
-  shareHandlerRef.current = (payload) => {
-    const share = parseNativeShare(payload);
-    if (!share) return;
-    const text = [share.title, share.text, share.url].filter(Boolean).join('\n').trim();
-    if (!text) return;
-    void (async () => {
-      const title = (share.title || text.split('\n')[0] || tr("Опубликовано")).trim().slice(0, 60);
-      const page = createPage(title || tr("Опубликовано"));
-      const nowIso = new Date().toISOString();
-      page.created = nowIso;
-      page.edited = nowIso;
-      const blocks = parseMarkdown(text);
-      if (blocks.length) page.blocks = blocks;
-      const saved = await storeRef.current!.savePage(page);
-      await reloadPages();
-      openPage(saved);
-      notify(tr("Заметка добавлена из Android"), 'success');
-    })();
-  };
+  menuActionRef.current = createMenuActionHandler(appHandlerDeps);
+  vaultChangedRef.current = createVaultChangedHandler(appHandlerDeps);
+  shareHandlerRef.current = createShareHandler(appHandlerDeps);
 
   const splitPage = (() => {
     if (view !== 'editor' || !tabsState.splitKey) return null;
