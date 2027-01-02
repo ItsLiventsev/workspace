@@ -1,6 +1,7 @@
 import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   PLUGIN_PERMISSION_LABELS,
   type Plugin2Info,
@@ -108,30 +109,14 @@ export function PluginsManager({
             <span class="settings__check">{STATUS_LABELS[p.status]}</span>
             {onRemove && (
               <span class="settings__row">
-                {confirming ? (
-                  <>
-                    <span class="settings__check">{tr("Удалить из хранилища?")}</span>
-                    <button
-                      type="button"
-                      class="sketch__btn"
-                      onClick={() => {
-                        setConfirmKey(null);
-                        onRemove(p.id, p.dir);
-                      }}
-                    >
-                      {tr("Удалить")} </button>
-                    <button type="button" class="sketch__btn" onClick={() => setConfirmKey(null)}>
-                      {tr("Отмена")} </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    class="sketch__btn"
-                    title={tr("Удалить папку плагина из хранилища")}
-                    onClick={() => setConfirmKey(key)}
-                  >
-                    {tr("Удалить")} </button>
-                )}
+                <button
+                  type="button"
+                  class="sketch__btn"
+                  title={tr("Удалить папку плагина из хранилища")}
+                  aria-label={tr("Удалить плагин «{0}» из хранилища", name)}
+                  onClick={() => setConfirmKey(key)}
+                >
+                  {tr("Удалить")} </button>
               </span>
             )}
             {p.error && (
@@ -164,6 +149,20 @@ export function PluginsManager({
       })}
       <p class="search__hint">
         {tr("Плагины 2.0 — изолированные: каждая папка получает свой host с правами из манифеста. Включение и выключение не удаляет файлы плагина.")} </p>
+      <ConfirmDialog
+        open={confirmKey !== null}
+        title={tr("Удалить из хранилища?")}
+        message={tr("Папка плагина «{0}» будет удалена из хранилища. Продолжить?", confirmKey ?? '')}
+        confirmLabel={tr("Удалить")}
+        onConfirm={() => {
+          const key = confirmKey;
+          setConfirmKey(null);
+          if (!key) return;
+          const plugin = plugins.find((p) => (p.dir || p.id) === key);
+          if (plugin) onRemove?.(plugin.id, plugin.dir);
+        }}
+        onCancel={() => setConfirmKey(null)}
+      />
     </div>
   );
 }

@@ -278,6 +278,9 @@ export function SearchDialog({
     }
   };
 
+  const optId = (i: number) => `search-opt-${i}`;
+  const listId = 'search-results-listbox';
+  const activeDesc = rowCount > 0 && active < rowCount ? optId(active) : undefined;
   const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -288,6 +291,12 @@ export function SearchDialog({
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActive(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActive(Math.max(0, rowCount - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       pick(active);
@@ -313,6 +322,12 @@ export function SearchDialog({
           <input
             ref={inputRef}
             class="search__input"
+            role="combobox"
+            aria-expanded={rowCount > 0}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeDesc}
+            aria-label={tr("Поиск")}
             placeholder={tr("Поиск…  # — заголовки, > — команды")}
             value={q}
             onInput={(e) => {
@@ -421,12 +436,13 @@ export function SearchDialog({
           <div class="search__meta">
             {total === 0
               ? tr("Ничего не найдено")
-              : tr("{0} {1} на {2} {3}", total, plural(total, 'совпадение', 'совпадения', 'совпадений'), groups.length, plural(
+              : tr(
+                  "{0} {1} на {2} {3}",
+                  total,
+                  plural(total, tr("совпадение"), tr("совпадения"), tr("совпадений")),
                   groups.length,
-                  'странице',
-                  'страницах',
-                  'страницах',
-                ))}
+                  plural(groups.length, tr("странице"), tr("страницах"), tr("страницах")),
+                )}
           </div>
         )}
 
@@ -439,10 +455,14 @@ export function SearchDialog({
         )}
 
         {mode === 'commands' && (
-          <ul class="search__results">
-            <li>
+          <ul class="search__results" id={listId} role="listbox" aria-label={tr("Результаты поиска")}>
+            <li role="presentation">
               <button
                 type="button"
+                id={optId(0)}
+                role="option"
+                aria-selected={active === 0}
+                tabIndex={-1}
                 class={active === 0 ? 'search__create is-active' : 'search__create'}
                 onMouseEnter={() => setActive(0)}
                 onClick={() => pick(0)}
@@ -453,16 +473,20 @@ export function SearchDialog({
         )}
 
         {mode === 'headings' && (
-          <ul class="search__results">
+          <ul class="search__results" id={listId} role="listbox" aria-label={tr("Результаты поиска")}>
             {headingHits.length === 0 && (
-              <li class="search__empty">
+              <li class="search__empty" role="presentation">
                 {modeQuery === '' ? tr("Введите название заголовка") : tr("Заголовки не найдены")}
               </li>
             )}
             {headingHits.map((h, i) => (
-              <li key={`${keyOf(h.page)}:${h.blockId}`}>
+              <li key={`${keyOf(h.page)}:${h.blockId}`} role="presentation">
                 <button
                   type="button"
+                  id={optId(i)}
+                  role="option"
+                  aria-selected={i === active}
+                  tabIndex={-1}
                   class={i === active ? 'search__heading-row is-active' : 'search__heading-row'}
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(i)}
@@ -477,32 +501,40 @@ export function SearchDialog({
         )}
 
         {mode === 'normal' && (
-          <ul class="search__results">
+          <ul class="search__results" id={listId} role="listbox" aria-label={tr("Результаты поиска")}>
             {showCreate && rows[0] && rows[0].kind === 'create' && (
-              <li>
+              <li role="presentation">
                 <button
                   type="button"
+                  id={optId(0)}
+                  role="option"
+                  aria-selected={active === 0}
+                  tabIndex={-1}
                   class={active === 0 ? 'search__create is-active' : 'search__create'}
                   onMouseEnter={() => setActive(0)}
                   onClick={() => pick(0)}
                 >
-                  {tr("＋ Создать страницу «")}{rows[0].title}»
+                  {tr("＋ Создать страницу «{0}»", rows[0].title)}
                 </button>
               </li>
             )}
-            {rows.length === 0 && <li class="search__empty">{tr("Ничего не найдено")}</li>}
+            {rows.length === 0 && <li class="search__empty" role="presentation">{tr("Ничего не найдено")}</li>}
             {groupStarts.map(({ group, start }) => (
-              <li key={keyOf(group.page)} class="search__group">
+              <li key={keyOf(group.page)} class="search__group" role="presentation">
                 <div class="search__group-title">{group.page.title || tr("Без названия")}</div>
-                <ul class="search__matches">
+                <ul class="search__matches" role="group" aria-label={group.page.title || tr("Без названия")}>
                   {group.matches.map((m, mi) => {
                     const i = start + mi;
                     const seg = segmentByHit.get(`${keyOf(group.page)}:${mi}`);
                     const showBlockBadge = ui.only === 'all' && m.where === 'text' && !!m.blockId;
                     return (
-                      <li key={`${keyOf(group.page)}:${mi}`}>
+                      <li key={`${keyOf(group.page)}:${mi}`} role="presentation">
                         <button
                           type="button"
+                          id={optId(i)}
+                          role="option"
+                          aria-selected={i === active}
+                          tabIndex={-1}
                           class={i === active ? 'search__hit is-active' : 'search__hit'}
                           onMouseEnter={() => setActive(i)}
                           onClick={() => pick(i)}

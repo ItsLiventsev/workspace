@@ -105,6 +105,8 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
 
   if (!open) return null;
 
+  const optId = (idx: number) => `palette-opt-${idx}`;
+  const activeDesc = filtered.length > 0 ? optId(activeIdx) : undefined;
   const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
     const len = filtered.length;
     if (e.key === 'Escape') {
@@ -116,6 +118,12 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       if (len > 0) setActive((activeIdx - 1 + len) % len);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      if (len > 0) setActive(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      if (len > 0) setActive(len - 1);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       pick(activeIdx);
@@ -135,6 +143,11 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           ref={inputRef}
           class="palette__input"
           type="text"
+          role="combobox"
+          aria-expanded={filtered.length > 0}
+          aria-controls="palette-listbox"
+          aria-autocomplete="list"
+          aria-activedescendant={activeDesc}
           placeholder={tr("Команда или действие…")}
           aria-label={tr("Команда или действие")}
           value={query}
@@ -145,18 +158,28 @@ export function CommandPalette({ open, commands, onClose }: CommandPaletteProps)
           onKeyDown={onKeyDown}
         />
 
-        <div class="palette__list" ref={listRef}>
+        <div
+          class="palette__list"
+          id="palette-listbox"
+          role="listbox"
+          aria-label={tr("Команды")}
+          ref={listRef}
+        >
           {filtered.length === 0 && <div class="palette__empty">{tr("Ничего не найдено")}</div>}
 
           {groups.map((group) => (
-            <div key={group.label} class="palette__section">
+            <div key={group.label} class="palette__section" role="group" aria-label={group.label}>
               <div class="palette__group">{group.label}</div>
               {group.items.map(({ cmd, idx }) => (
                 <button
                   type="button"
                   key={cmd.id}
+                  id={optId(idx)}
+                  role="option"
+                  aria-selected={idx === activeIdx}
                   data-palette-idx={idx}
                   class={idx === activeIdx ? 'palette__item is-active' : 'palette__item'}
+                  tabIndex={-1}
                   onMouseEnter={() => setActive(idx)}
                   onClick={() => pick(idx)}
                 >

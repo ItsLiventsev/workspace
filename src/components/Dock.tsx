@@ -1,5 +1,7 @@
 import { tr } from '../core/i18n';
-import { useEffect, useState } from 'preact/hooks';
+import type { JSX } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { rovingIndexForKey } from '../core/a11y';
 import type { Page, PageComment } from '../core/types';
 import {
   addReply,
@@ -27,6 +29,7 @@ import {
 } from '../core/props';
 import type { AiSettings } from '../core/ai';
 import { AiPanel } from './AiPanel';
+import { ConfirmDialog } from './ConfirmDialog';
 import { Icon, type IconName } from './Icon';
 import { PageIconView } from './PageIcon';
 import { tagColorClass } from '../core/tagColor';
@@ -361,6 +364,7 @@ interface CommentCardProps {
 function CommentCard({ comment, active, compact, lost, onSelect, onChange, page }: CommentCardProps) {
   const [reply, setReply] = useState('');
   const [copied, setCopied] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const cls = ['dock-comment', active ? 'is-active' : '', compact ? 'dock-comment--resolved' : '']
     .filter(Boolean)
     .join(' ');
@@ -458,12 +462,23 @@ function CommentCard({ comment, active, compact, lost, onSelect, onChange, page 
             title={tr("Удалить комментарий")}
             onClick={(e) => {
               e.stopPropagation();
-              onChange(deleteComment(page, comment.id));
+              setConfirmingDelete(true);
             }}
           >
             {tr("Удалить")} </button>
         </span>
       </div>
+      <ConfirmDialog
+        open={confirmingDelete}
+        title={tr("Удалить комментарий")}
+        message={tr("Комментарий и его ответы будут удалены без возможности восстановления. Продолжить?")}
+        confirmLabel={tr("Удалить")}
+        onConfirm={() => {
+          setConfirmingDelete(false);
+          onChange(deleteComment(page, comment.id));
+        }}
+        onCancel={() => setConfirmingDelete(false)}
+      />
 
       {(comment.replies ?? []).length > 0 && (
         <ul class="dock-comment__replies">
@@ -535,6 +550,8 @@ export function Dock({
   const done = resolvedComments(page);
   const [filter, setFilter] = useState<'all' | 'open' | 'resolved'>('all');
   const [activeHeading, setActiveHeading] = useState<string | null>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const filterRef = useRef<HTMLDivElement | null>(null);
 
   // Подсветка текущего раздела в оглавлении по мере прокрутки страницы.
   useEffect(() => {
@@ -595,17 +612,46 @@ export function Dock({
   );
   const outgoing = outgoingLinks(pages, page);
   const tags = pageAllTags(page);
+  const activeDockIdx = TABS.findIndex((t) => t.id === tab);
+  const onDockTabKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+    const next = rovingIndexForKey(e.key, activeDockIdx, TABS.length, {
+      orientation: 'horizontal',
+      loop: true,
+    });
+    if (next < 0 || next >= TABS.length) return;
+    e.preventDefault();
+    onTab(TABS[next].id);
+    tabsRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  };
+  const filterIds: Array<typeof filter> = ['all', 'open', 'resolved'];
+  const onFilterKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+    const next = rovingIndexForKey(e.key, filterIds.indexOf(filter), filterIds.length, {
+      orientation: 'horizontal',
+      loop: true,
+    });
+    if (next < 0 || next >= filterIds.length) return;
+    e.preventDefault();
+    setFilter(filterIds[next]);
+    filterRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+  };
 
   return (
     <aside class="dock" aria-label={tr("Правая панель")}>
       <header class="dock__head">
-        <div class="dock__tabs" role="tablist" aria-label={tr("Разделы правой панели")}>
+        <div
+          ref={tabsRef}
+          class="dock__tabs"
+          role="tablist"
+          aria-label={tr("Разделы правой панели")}
+          onKeyDown={onDockTabKeyDown}
+        >
           {TABS.map((t) => (
             <button
               type="button"
               key={t.id}
               role="tab"
               aria-selected={tab === t.id}
+              tabIndex={tab === t.id ? 0 : -1}
               class={tab === t.id ? 'dock__tab is-active' : 'dock__tab'}
               title={t.hint}
               onClick={() => onTab(t.id)}
@@ -640,7 +686,13 @@ export function Dock({
               </div>
             )}
             {(open.length > 0 || done.length > 0) && (
-              <div class="dock-filter" role="tablist" aria-label={tr("Фильтр комментариев")}>
+              <div
+                ref={filterRef}
+                class="dock-filter"
+                role="tablist"
+                aria-label={tr("Фильтр комментариев")}
+                onKeyDown={onFilterKeyDown}
+              >
                 {(
                   [
                     ['all', tr("Все ({0})", open.length + done.length)],
@@ -653,6 +705,7 @@ export function Dock({
                     key={id}
                     role="tab"
                     aria-selected={filter === id}
+                    tabIndex={filter === id ? 0 : -1}
                     class={filter === id ? 'dock-filter__btn is-active' : 'dock-filter__btn'}
                     onClick={() => setFilter(id)}
                   >

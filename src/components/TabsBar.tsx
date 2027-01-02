@@ -5,6 +5,7 @@ import { tr } from '../core/i18n';
  */
 import type { JSX } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { rovingIndexForKey } from '../core/a11y';
 import type { Tab } from '../core/tabs';
 import {
   FLIP_EASING,
@@ -143,6 +144,15 @@ export function TabsBar({
     if (from && from !== toKey) onReorder?.(from, toKey);
   };
 
+  const activeTabIdx = tabs.findIndex((tab) => tab.key === active);
+  const focusTab = (index: number) => {
+    const tab = tabs[index];
+    if (!tab) return;
+    onActivate(tab.key);
+    const nodes = listRef.current?.querySelectorAll<HTMLElement>('[data-tab-key]');
+    nodes?.[index]?.focus();
+  };
+
   return (
     <div class="tabsbar" role="tablist" aria-label={tr("Открытые вкладки")}>
       {(onBack || onForward) && (
@@ -192,7 +202,7 @@ export function TabsBar({
               role="tab"
               aria-selected={isActive}
               aria-label={tab.title}
-              title={`${tab.title}${tab.dirty ? tr(" • не сохранено") : ''}`}
+              title={tab.dirty ? tr("{0} • не сохранено", tab.title) : tab.title}
               tabIndex={isActive ? 0 : -1}
               draggable={Boolean(onReorder)}
               onDragStart={(e) => handleDragStart(e, tab.key)}
@@ -220,7 +230,16 @@ export function TabsBar({
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   onActivate(tab.key);
+                  return;
                 }
+                // APG: стрелки ←→, Home/End перемещают фокус и активируют вкладку.
+                const next = rovingIndexForKey(e.key, activeTabIdx, tabs.length, {
+                  orientation: 'horizontal',
+                  loop: true,
+                });
+                if (next < 0) return;
+                e.preventDefault();
+                focusTab(next);
               }}
             >
               {tab.pinned && (

@@ -1,6 +1,8 @@
 import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
+import { rovingIndexForKey } from '../core/a11y';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { Database } from '../core/db';
 import { DB2_VIEW_LABELS, buildFormFields, feedItems } from '../core/db2ui';
 import {
@@ -404,6 +406,13 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
     return { year: now.getFullYear(), month: now.getMonth() };
   });
   const [panel, setPanel] = useState<'none' | 'view' | 'props'>('none');
+  /** Подтверждение деструктивных действий БД через общий ConfirmDialog. */
+  const [dbConfirm, setDbConfirm] = useState<{
+    title: string;
+    message: string;
+    confirmLabel?: string;
+    onConfirm: () => void;
+  } | null>(null);
   const [newPropType, setNewPropType] = useState<Db2PropType>('text');
   const [newViewType, setNewViewType] = useState<Db2ViewType>('table');
   const [csvOpen, setCsvOpen] = useState(false);
@@ -413,6 +422,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
   const [formDraft, setFormDraft] = useState<Record<string, Db2CellValue> | null>(null);
   const [formError, setFormError] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const viewTabsRef = useRef<HTMLDivElement | null>(null);
 
   const view = currentView(model);
   const activeView: DbViewConfig = view ?? {
@@ -484,7 +494,17 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                     class="db__icon-btn db__th-del"
                     title={tr("Удалить свойство")}
                     aria-label={tr("Удалить свойство «{0}»", col.name)}
-                    onClick={() => commit(removeColumn(model, col.id))}
+                    onClick={() =>
+                      setDbConfirm({
+                        title: tr("Удалить свойство"),
+                        message: tr(
+                          "Свойство «{0}» будет удалено вместе со значениями во всех записях. Продолжить?",
+                          col.name || tr("Свойство"),
+                        ),
+                        confirmLabel: tr("Удалить"),
+                        onConfirm: () => commit(removeColumn(model, col.id)),
+                      })
+                    }
                   >×</button>
                 )}
               </th>
@@ -521,7 +541,17 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                     class="db__del"
                     title={tr("Удалить запись")}
                     aria-label={tr("Удалить запись «{0}»", rowLabel)}
-                    onClick={() => commit(deleteRow(model, row.id))}
+                    onClick={() =>
+                      setDbConfirm({
+                        title: tr("Удалить запись"),
+                        message: tr(
+                          "Запись «{0}» будет удалена без возможности отмены. Продолжить?",
+                          rowLabel,
+                        ),
+                        confirmLabel: tr("Удалить"),
+                        onConfirm: () => commit(deleteRow(model, row.id)),
+                      })
+                    }
                   >×</button>
                 </td>
               </tr>
@@ -938,7 +968,17 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
               type="button"
               class="db__btn"
               title={tr("Удалить представление")}
-              onClick={() => commit(removeViewFromModel(model, v.id))}
+              onClick={() =>
+                setDbConfirm({
+                  title: tr("Удалить вид"),
+                  message: tr(
+                    "Представление «{0}» и его настройки будут удалены. Данные записей сохранятся. Продолжить?",
+                    v.name || tr("Без названия"),
+                  ),
+                  confirmLabel: tr("Удалить"),
+                  onConfirm: () => commit(removeViewFromModel(model, v.id)),
+                })
+              }
             >{tr("Удалить вид")}</button>
           )}
         </div>
@@ -1405,7 +1445,29 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           value={model.name}
           onInput={(e) => commit(updateModelName(model, e.currentTarget.value))}
         />
-        <div class="db__tabs" role="tablist" aria-label={tr("Представления")}>
+        <div
+          ref={viewTabsRef}
+          class="db__tabs"
+          role="tablist"
+          aria-label={tr("Представления")}
+          onKeyDown={(e) => {
+            const activeIdx = Math.max(
+              0,
+              model.views.findIndex((v) => v.id === view?.id),
+            );
+            const next = rovingIndexForKey(e.key, activeIdx, model.views.length, {
+              orientation: 'horizontal',
+              loop: true,
+            });
+            const target = next >= 0 ? model.views[next] : undefined;
+            if (!target) return;
+            e.preventDefault();
+            commit(setActiveView(model, target.id));
+            viewTabsRef.current
+              ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+              [next]?.focus();
+          }}
+        >
           {model.views.map((item) => {
             const typeLabel = DB2_VIEW_LABELS[item.type] ?? item.type;
             const name = item.name.trim();
@@ -1417,6 +1479,7 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 class={isActive ? 'db__tab is-active' : 'db__tab'}
                 onClick={() => commit(setActiveView(model, item.id))}
               >{label}</button>
@@ -1587,6 +1650,18 @@ export function DatabaseBlock({ db, related, onChange }: DatabaseBlockProps): JS
           </span>
         )}
       </div>
+      <ConfirmDialog
+        open={dbConfirm !== null}
+        title={dbConfirm?.title ?? ''}
+        message={dbConfirm?.message}
+        confirmLabel={dbConfirm?.confirmLabel}
+        onConfirm={() => {
+          const pending = dbConfirm;
+          setDbConfirm(null);
+          pending?.onConfirm();
+        }}
+        onCancel={() => setDbConfirm(null)}
+      />
     </div>
   );
 }

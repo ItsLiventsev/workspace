@@ -54,7 +54,7 @@ export interface SettingsSearchItem {
 export const SETTINGS_SECTIONS: readonly SettingsSectionDef[] = [
   {
     id: 'general',
-    label: tr("Общие"),
+    label: tr("Основные"),
     icon: 'sliders',
     keywords: tr("основные язык запуск старт обновления"),
     fields: [

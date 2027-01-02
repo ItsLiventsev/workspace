@@ -24,7 +24,8 @@ import {
   removeCardFromDeck,
   saveCards,
 } from '../core/flashcardsStore';
-import { dialogAria, trapFocusKey } from '../core/a11y';
+import { useModal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   addReminder,
   buildPresentationExport,
@@ -106,8 +107,6 @@ export function ToolsDialog({
 }: ToolsDialogProps): JSX.Element | null {
   const [tab, setTab] = useState<ToolsTab>('trash');
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
 
   // Корзина
   const [confirmTrashId, setConfirmTrashId] = useState<string | null>(null);
@@ -177,41 +176,17 @@ export function ToolsDialog({
     setAskError(null);
     setOcrError(null);
     setAskUsedAi(false);
-
-    const prevFocus = document.activeElement as HTMLElement | null;
-    const timer = setTimeout(() => dialogRef.current?.focus(), 20);
-    // Escape закрывает диалог (в фазе перехвата, чтобы не сработали другие обработчики),
-    // Tab удерживает фокус внутри диалога.
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      const root = dialogRef.current;
-      if (!root) return;
-      const nodes = Array.from(
-        root.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((el) => el.offsetParent !== null);
-      if (!nodes.length) return;
-      const indices = nodes.map((_, i) => i);
-      const current = Math.max(0, nodes.indexOf(document.activeElement as HTMLElement));
-      const next = trapFocusKey(e.key, current, indices, { shift: e.shiftKey, loop: true });
-      if (next >= 0) {
-        e.preventDefault();
-        nodes[next]?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      if (prevFocus && typeof prevFocus.focus === 'function') prevFocus.focus();
-    };
   }, [open, initialTab]);
+
+  // Общий модальный паттерн: Escape, focus-trap, возврат фокуса, scroll-lock,
+  // inert фона и ARIA role="dialog"/aria-modal (см. Modal.tsx).
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: tr("Инструменты"),
+    panelRef: dialogRef,
+    focusDelay: 20,
+  });
 
   const trashList = useMemo(() => listTrash(trash, { sort: 'newest' }), [trash]);
 
@@ -398,7 +373,7 @@ export function ToolsDialog({
   const createFromCapture = async () => {
     const res = capturePageFromText(captureText, new Date());
     if (!res.page) {
-      const message = res.capture.error ?? tr("Не удалось создать заметку");
+      const message = res.capture.error ?? tr("Не удалось создать страницу");
       setCaptureError(message);
       toast(message, 'error');
       return;
@@ -407,9 +382,9 @@ export function ToolsDialog({
       await onCreatePage(res.page);
       setCaptureText('');
       setCaptureError(null);
-      toast(tr("Заметка «{0}» создана", res.page.title), 'success');
+      toast(tr("Страница «{0}» создана", res.page.title), 'success');
     } catch (e) {
-      const message = tr("Не удалось сохранить заметку: {0}", errorMessage(e));
+      const message = tr("Не удалось сохранить страницу: {0}", errorMessage(e));
       setCaptureError(message);
       toast(message, 'error');
     }
@@ -561,10 +536,10 @@ export function ToolsDialog({
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
       <div
-        ref={dialogRef}
+        ref={panelRef}
         class="search dialog"
         tabIndex={-1}
-        {...(dialogAria({ label: tr("Инструменты") }) as unknown as Record<string, unknown>)}
+        {...dialogProps}
         style={{
           width: 'min(94vw, 820px)',
           maxWidth: '820px',
@@ -644,34 +619,12 @@ export function ToolsDialog({
                         onClick={() => void restoreEntry(entry)}
                       >
                         {tr("Восстановить")} </button>
-                      {confirmTrashId === entry.id ? (
-                        <>
-                          <button
-                            type="button"
-                            class="sketch__btn"
-                            style={{ color: 'var(--ws-danger, #c33)' }}
-                            onClick={() => {
-                              onTrashChange(trashAfterRemove(trash, entry.id));
-                              setConfirmTrashId(null);
-                              toast(tr("Запись удалена из корзины навсегда"), 'info');
-                            }}
-                          >
-                            {tr("Точно удалить?")} </button>
-                          <button
-                            type="button"
-                            class="sketch__btn"
-                            onClick={() => setConfirmTrashId(null)}
-                          >
-                            {tr("Отмена")} </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button"
-                          class="sketch__btn"
-                          onClick={() => setConfirmTrashId(entry.id)}
-                        >
-                          {tr("Удалить навсегда")} </button>
-                      )}
+                      <button
+                        type="button"
+                        class="sketch__btn"
+                        onClick={() => setConfirmTrashId(entry.id)}
+                      >
+                        {tr("Удалить навсегда")} </button>
                     </div>
                     <div class="search__hint">
                       <code>{entry.pageKey}</code>
@@ -686,7 +639,7 @@ export function ToolsDialog({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <p class="search__hint">
                 {tr("Первая строка — заголовок. Токены:")} <code>{tr("#тег")}</code>, <code>{tr("@завтра 10:00")}</code>,{' '}
-                <code>!high</code>, <code>{tr("//Раздел")}</code>{tr(". Следующие строки станут блоками заметки.")} </p>
+                <code>!high</code>, <code>{tr("//Раздел")}</code>{tr(". Следующие строки станут блоками страницы.")} </p>
               <label class="settings__field">
                 <span>{tr("Текст быстрого захвата")}</span>
                 <textarea
@@ -718,7 +671,7 @@ export function ToolsDialog({
                   disabled={!captureText.trim()}
                   onClick={() => void createFromCapture()}
                 >
-                  {tr("Создать заметку")} </button>
+                  {tr("Создать страницу")} </button>
                 <button
                   type="button"
                   class="btn"
@@ -750,7 +703,7 @@ export function ToolsDialog({
                   />
                 </label>
                 <label class="settings__field">
-                  <span>{tr("Текст заметки (Markdown или обычный текст)")}</span>
+                  <span>{tr("Текст страницы (Markdown или обычный текст)")}</span>
                   <textarea
                     rows={6}
                     value={importText}
@@ -1410,6 +1363,22 @@ export function ToolsDialog({
           )}
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmTrashId !== null}
+        title={tr("Удалить навсегда")}
+        message={tr(
+          "Запись будет удалена из корзины без возможности восстановления. Продолжить?",
+        )}
+        confirmLabel={tr("Удалить навсегда")}
+        onConfirm={() => {
+          const id = confirmTrashId;
+          if (id === null) return;
+          onTrashChange(trashAfterRemove(trash, id));
+          setConfirmTrashId(null);
+          toast(tr("Запись удалена из корзины навсегда"), 'info');
+        }}
+        onCancel={() => setConfirmTrashId(null)}
+      />
     </div>
   );
 }

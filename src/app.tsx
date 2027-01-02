@@ -56,6 +56,8 @@ import { Icon } from './components/Icon';
 import { HelpDialog } from './components/HelpDialog';
 import { WhatsNewDialog } from './components/WhatsNewDialog';
 import { Dialog, type DialogOptions } from './components/Dialog';
+import { useModal } from './components/Modal';
+import { startViewTransitionSafe } from './core/motion';
 import { SyncConflictDialog } from './components/SyncConflictDialog';
 import { LockScreen } from './components/LockScreen';
 import { PrivacySettings } from './components/PrivacySettings';
@@ -294,24 +296,6 @@ interface DocState {
   history: HistoryState<Page>;
 }
 
-/** Переход с View Transitions API (если поддерживается и не отключён prefers-reduced-motion). */
-function withViewTransition(fn: () => void): void {
-  const doc = document as Document & {
-    startViewTransition?: (cb: () => void | Promise<void>) => void;
-  };
-  const reduce =
-    typeof window.matchMedia === 'function' &&
-    prefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)'));
-  if (typeof doc.startViewTransition === 'function' && !reduce) {
-    doc.startViewTransition(async () => {
-      fn();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-  } else {
-    fn();
-  }
-}
-
 export function App() {
   const [mode, setMode] = useState<ThemeMode>(loadTheme);
   const [systemDark, setSystemDark] = useState<boolean>(systemPrefersDark);
@@ -383,6 +367,24 @@ export function App() {
     section: 'emoji' | 'glyph';
   } | null>(null);
   const [moveTarget, setMoveTarget] = useState<Page | null>(null);
+  const graphDialogRef = useRef<HTMLDivElement | null>(null);
+  const moveDialogRef = useRef<HTMLDivElement | null>(null);
+  // Inline-диалоги App (граф связей и «Переместить в…») получают общий
+  // модальный паттерн: role="dialog"/aria-modal, Escape, focus-trap, scroll-lock и возврат фокуса.
+  const graphModal = useModal<HTMLDivElement>({
+    open: graphOpen,
+    onClose: () => setGraphOpen(false),
+    label: tr("Граф связей"),
+    panelRef: graphDialogRef,
+    focusDelay: 20,
+  });
+  const moveModal = useModal<HTMLDivElement>({
+    open: moveTarget !== null,
+    onClose: () => setMoveTarget(null),
+    label: tr("Переместить страницу"),
+    panelRef: moveDialogRef,
+    focusDelay: 20,
+  });
   const [doc, setDoc] = useState<DocState>(() => {
     const p = createPage();
     return { page: p, history: createHistory(p) };
@@ -1154,7 +1156,7 @@ export function App() {
     const ctrlNewTab = ctrlClickRef.current;
     ctrlClickRef.current = false;
     const wantNewTab = opts?.newTab ?? (opts?.keepTabs ? false : ctrlNewTab);
-    withViewTransition(() => {
+    startViewTransitionSafe(() => {
       setDoc({ page, history: createHistory(page) });
       setView('editor');
       closeSidebarOnMobile();
@@ -1207,7 +1209,7 @@ export function App() {
     if (next === prev) return;
     applyTabs(next);
     if (next.active === null) {
-      withViewTransition(() => setView('start'));
+      startViewTransitionSafe(() => setView('start'));
       return;
     }
     if (next.active !== prev.active) {
@@ -1215,7 +1217,7 @@ export function App() {
         (p) => keyOf(p) === next.active || p.id === next.active,
       );
       if (page) openPage(page, { keepTabs: true });
-      else withViewTransition(() => setView('start'));
+      else startViewTransitionSafe(() => setView('start'));
     }
   };
 
@@ -1229,7 +1231,7 @@ export function App() {
       el.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
     };
     if (view !== 'start') {
-      withViewTransition(() => setView('start'));
+      startViewTransitionSafe(() => setView('start'));
       window.requestAnimationFrame(() => window.requestAnimationFrame(scrollTop));
       return;
     }
@@ -1436,7 +1438,7 @@ export function App() {
     const saved = await storeRef.current!.savePage(p);
     await reloadPages();
     openPage(saved);
-    notify(tr("Создана страница «{0}» по ссылке", p.title || 'Без названия'), 'success');
+    notify(tr("Создана страница «{0}» по ссылке", p.title || tr("Без названия")), 'success');
   };
 
   // ——— Операции над страницами (контекстное меню) ———
@@ -1522,7 +1524,7 @@ export function App() {
       ...p,
       id: newId('p'),
       fileName: undefined,
-      title: tr("{0} (копия)", p.title || 'Без названия'),
+      title: tr("{0} (копия)", p.title || tr("Без названия")),
       pinned: false,
       created: now,
       edited: now,
@@ -1793,7 +1795,7 @@ export function App() {
         title: tr("Шаблон: {0}", applyTemplatePlaceholders(t.title, { now: new Date() })),
         hint: t.hint,
         group: tr("Шаблоны"),
-        keywords: tr("новый создать {0}", t.tags.join(' ')),
+        keywords: tr("новый, создать, {0}", t.tags.join(' ')),
         run: () => openNew(t.id),
       }),
     ),
@@ -1955,8 +1957,8 @@ export function App() {
     const text = [share.title, share.text, share.url].filter(Boolean).join('\n').trim();
     if (!text) return;
     void (async () => {
-      const title = (share.title || text.split('\n')[0] || tr("Поделились")).trim().slice(0, 60);
-      const page = createPage(title || tr("Поделились"));
+      const title = (share.title || text.split('\n')[0] || tr("Опубликовано")).trim().slice(0, 60);
+      const page = createPage(title || tr("Опубликовано"));
       const nowIso = new Date().toISOString();
       page.created = nowIso;
       page.edited = nowIso;
@@ -2272,7 +2274,7 @@ export function App() {
                   <BoardPage
                     page={doc.page}
                     onChange={applyPage}
-                    onBack={() => withViewTransition(() => setView('start'))}
+                    onBack={() => startViewTransitionSafe(() => setView('start'))}
                     onToggleDock={() => setDockOpen((v) => !v)}
                     dockOpen={dockOpen}
                   />
@@ -2282,7 +2284,7 @@ export function App() {
                     pages={pages}
                     baseFiles={baseFiles}
                     onChange={applyPage}
-                    onBack={() => withViewTransition(() => setView('start'))}
+                    onBack={() => startViewTransitionSafe(() => setView('start'))}
                     onHistory={() => setHistoryOpen(true)}
                     onExportZip={() => void exportZip()}
                     backlinks={backlinksOf(pages, doc.page)}
@@ -2591,14 +2593,14 @@ export function App() {
       />
 
       {graphOpen && (
-        <div
-          class="graph-overlay"
-          role="dialog"
-          aria-modal="true"
-          aria-label={tr("Граф связей")}
-          onMouseDown={() => setGraphOpen(false)}
-        >
-          <div class="graph-overlay__panel" onMouseDown={(e) => e.stopPropagation()}>
+        <div class="graph-overlay" onMouseDown={() => setGraphOpen(false)}>
+          <div
+            ref={graphDialogRef}
+            class="graph-overlay__panel"
+            tabIndex={-1}
+            {...graphModal.dialogProps}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <GraphView
               pages={pages}
               currentId={view === 'editor' ? keyOf(doc.page) : undefined}
@@ -2630,9 +2632,17 @@ export function App() {
 
       {moveTarget && (
         <div class="search-backdrop" onMouseDown={() => setMoveTarget(null)}>
-          <div class="search" onMouseDown={(e) => e.stopPropagation()}>
+          <div
+            ref={moveDialogRef}
+            class="search"
+            tabIndex={-1}
+            {...moveModal.dialogProps}
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <div class="history__head">
-              <strong>{tr("Переместить «")}{moveTarget.title || tr("Без названия")}»</strong>
+              <strong>
+                {tr("Переместить страницу «{0}»", moveTarget.title || tr("Без названия"))}
+              </strong>
               <button type="button" class="editor__link" onClick={() => setMoveTarget(null)}>
                 {tr("Закрыть")} </button>
             </div>

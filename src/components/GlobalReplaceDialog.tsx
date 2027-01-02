@@ -1,6 +1,8 @@
 import { tr } from '../core/i18n';
 import type { Page } from '../core/types';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useModal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   DEFAULT_REPLACE_UI_STATE,
   formatPreviewSummary,
@@ -63,6 +65,7 @@ export function GlobalReplaceDialog({
   });
   const [confirming, setConfirming] = useState(false);
   const [report, setReport] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -72,6 +75,16 @@ export function GlobalReplaceDialog({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  // Общий модальный паттерн: role="dialog", aria-modal, Escape, фокус-ловушка,
+  // блокировка прокрутки и возврат фокуса.
+  const { panelRef, dialogProps } = useModal<HTMLDivElement>({
+    open,
+    onClose,
+    label: tr("Глобальная замена"),
+    panelRef: dialogRef,
+    focusDelay: 20,
+  });
 
   if (!open) return null;
 
@@ -102,7 +115,13 @@ export function GlobalReplaceDialog({
 
   return (
     <div class="search-backdrop" onMouseDown={onClose}>
-      <div class="search replace-dialog" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        class="search replace-dialog"
+        tabIndex={-1}
+        {...dialogProps}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <div class="history__head">
           <strong>{tr("Глобальная замена")}</strong>
           <button type="button" class="editor__link" onClick={onClose}>
@@ -224,29 +243,29 @@ export function GlobalReplaceDialog({
         )}
 
         <div class="search__footer">
-          {!confirming ? (
-            <button
-              type="button"
-              class="sketch__btn is-danger"
-              disabled={!canApply}
-              onClick={() => setConfirming(true)}
-            >
-              {tr("Заменить всё")} </button>
-          ) : (
-            <>
-              <span class="search__error">
-                {tr("Заменить")} {preview.totalMatches}{' '}
-                {plural(preview.totalMatches, tr("совпадение"), tr("совпадения"), tr("совпадений"))} {tr("на")}{' '}
-                {preview.affectedPages}{' '}
-                {plural(preview.affectedPages, tr("странице"), tr("страницах"), tr("страницах"))}{tr("? Действие изменит страницы без отмены на уровне диалога.")} </span>
-              <button type="button" class="sketch__btn is-danger" onClick={doApply}>
-                {tr("Подтвердить замену")} </button>
-              <button type="button" class="sketch__btn" onClick={() => setConfirming(false)}>
-                {tr("Отмена")} </button>
-            </>
-          )}
+          <button
+            type="button"
+            class="sketch__btn is-danger"
+            disabled={!canApply}
+            onClick={() => setConfirming(true)}
+          >
+            {tr("Заменить всё")} </button>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirming}
+        title={tr("Подтвердить замену")}
+        message={tr(
+          "Заменить {0} {1} на {2} {3}? Действие изменит страницы без отмены на уровне диалога.",
+          preview.totalMatches,
+          plural(preview.totalMatches, tr("совпадение"), tr("совпадения"), tr("совпадений")),
+          preview.affectedPages,
+          plural(preview.affectedPages, tr("странице"), tr("страницах"), tr("страницах")),
+        )}
+        confirmLabel={tr("Подтвердить замену")}
+        onConfirm={doApply}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

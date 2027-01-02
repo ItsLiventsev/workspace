@@ -2,6 +2,7 @@ import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useModal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 import {
   PIN_MAX_LENGTH,
   attemptsLeft,
@@ -256,45 +257,29 @@ export function LockScreen({
           )}
         </div>
 
-        {onReset &&
-          (confirmForgot ? (
-            <div
-              role="alertdialog"
-              aria-label={tr("Сброс PIN")}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-                borderTop: '1px solid var(--hn-line)',
-                paddingTop: '10px',
-              }}
-            >
-              <p class="search__hint">
-                {tr("PIN восстановить нельзя — хранится только его хеш. Сброс удалит локальные данные приложения на этом устройстве без возможности отмены.")} </p>
-              <div class="settings__row dialog__actions">
-                <button
-                  type="button"
-                  class="btn dialog__btn--danger"
-                  onClick={() => {
-                    setConfirmForgot(false);
-                    onReset();
-                  }}
-                >
-                  {tr("Сбросить и выйти")} </button>
-                <button type="button" class="btn" onClick={() => setConfirmForgot(false)}>
-                  {tr("Отмена")} </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              type="button"
-              class="editor__link"
-              style={{ alignSelf: 'center', fontSize: '12.5px' }}
-              onClick={() => setConfirmForgot(true)}
-            >
-              {tr("Забыли PIN?")} </button>
-          ))}
+        {onReset && (
+          <button
+            type="button"
+            class="editor__link"
+            style={{ alignSelf: 'center', fontSize: '12.5px' }}
+            onClick={() => setConfirmForgot(true)}
+          >
+            {tr("Забыли PIN?")} </button>
+        )}
       </form>
+      {onReset && (
+        <ConfirmDialog
+          open={confirmForgot}
+          title={tr("Сброс PIN")}
+          message={tr("PIN восстановить нельзя — хранится только его хеш. Сброс удалит локальные данные приложения на этом устройстве без возможности отмены.")}
+          confirmLabel={tr("Сбросить и выйти")}
+          onConfirm={() => {
+            setConfirmForgot(false);
+            onReset();
+          }}
+          onCancel={() => setConfirmForgot(false)}
+        />
+      )}
     </div>
   );
 }

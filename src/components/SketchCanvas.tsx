@@ -2,6 +2,7 @@ import { tr } from '../core/i18n';
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { newId } from '../core/ids';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { Sketch, SketchBackground, SketchItem, SketchRect, SketchTool } from '../core/sketch';
 import {
   CONNECTOR_STYLES,
@@ -609,6 +610,7 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
   const [hasClipboard, setHasClipboard] = useState(clipboardItems.length > 0);
   const [imageTick, setImageTick] = useState(0);
   const [noteColor, setNoteColor] = useState<string>(NOTE_COLORS[0]);
+  const [confirmClearLayer, setConfirmClearLayer] = useState(false);
   const [snap, setSnap] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
@@ -1931,7 +1933,10 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
             aria-label={tr("Очистить слой")}
             title={tr("Очистить слой")}
             disabled={activeLocked}
-            onClick={clearLayer}
+            onClick={() => {
+              if (activeLocked) return;
+              setConfirmClearLayer(true);
+            }}
           >
             <ToolIcon id="trash" />
           </button>
@@ -2351,6 +2356,19 @@ export function SketchCanvas({ sketch, onChange, fill }: SketchCanvasProps) {
                   commitText();
                 }
               }}
+            />
+          )}
+          {confirmClearLayer && (
+            <ConfirmDialog
+              open={confirmClearLayer}
+              title={tr("Очистить слой")}
+              message={tr("Слой будет очищен без возможности отмены. Продолжить?")}
+              confirmLabel={tr("Очистить слой")}
+              onConfirm={() => {
+                setConfirmClearLayer(false);
+                clearLayer();
+              }}
+              onCancel={() => setConfirmClearLayer(false)}
             />
           )}
           {textEdit && textEdit.kind !== 'note' && (

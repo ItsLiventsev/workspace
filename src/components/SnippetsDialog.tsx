@@ -1,6 +1,7 @@
 import { tr } from '../core/i18n';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { useModal } from './Modal';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { Block } from '../core/types';
 import { parseMarkdown, serializeBlock } from '../core/md';
 import {
@@ -317,23 +318,10 @@ export function SnippetsDialog({
                     )}
                     <button type="button" class="sketch__btn" onClick={() => duplicate(s)}>
                       {tr("Дублировать")} </button>
-                    {!s.builtin &&
-                      (deleteId === s.id ? (
-                        <>
-                          <button
-                            type="button"
-                            class="sketch__btn"
-                            style={{ color: 'var(--ws-danger, #c33)' }}
-                            onClick={() => confirmDelete(s.id)}
-                          >
-                            {tr("Точно удалить?")} </button>
-                          <button type="button" class="sketch__btn" onClick={() => setDeleteId(null)}>
-                            {tr("Отмена")} </button>
-                        </>
-                      ) : (
-                        <button type="button" class="sketch__btn" onClick={() => setDeleteId(s.id)}>
-                          {tr("Удалить")} </button>
-                      ))}
+                    {!s.builtin && (
+                      <button type="button" class="sketch__btn" onClick={() => setDeleteId(s.id)}>
+                        {tr("Удалить")} </button>
+                    )}
                   </div>
                   {s.hint && <div class="search__hint">{s.hint}</div>}
                   <div class="search__hint" style={{ fontFamily: 'var(--hn-mono, monospace)' }}>
@@ -345,6 +333,16 @@ export function SnippetsDialog({
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={deleteId !== null}
+        title={tr("Удалить сниппет")}
+        message={tr("Сниппет будет удалён из библиотеки. Продолжить?")}
+        confirmLabel={tr("Удалить")}
+        onConfirm={() => {
+          if (deleteId !== null) confirmDelete(deleteId);
+        }}
+        onCancel={() => setDeleteId(null)}
+      />
     </div>
   );
 }

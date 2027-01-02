@@ -79,7 +79,7 @@ describe('settingsSearch: поиск по настройкам', () => {
   });
 
   it('settingsSection/settingsField находят раздел и поле по id', () => {
-    expect(settingsSection('general')?.label).toBe('Общие');
+    expect(settingsSection('general')?.label).toBe('Основные');
     expect(settingsSection('about')?.label).toBe('О программе и право');
     expect(settingsSection('sync')?.label).toBe('Синхронизация');
     expect(settingsField('appearance', 'density')?.label).toBe('Плотность интерфейса');
