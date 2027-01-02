@@ -9,8 +9,12 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "itsnotes": "dist/itsnotes-cli.mjs"
+  },
   "scripts": {
     "build": "node build.mjs",
+    "cli": "node dist/itsnotes-cli.mjs",
     "mcp": "node dist/mcp-server.mjs",
     "mcp:build": "node build.mjs",
     "dev": "node build.mjs --watch",

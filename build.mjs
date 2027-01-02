@@ -12,6 +12,7 @@ const OUT = path.join(ROOT, 'dist');
 const TEMPLATE = path.join(SRC, 'index.html');
 const OUT_FILE = path.join(OUT, 'itsnotes.html');
 const MCP_OUT_FILE = path.join(OUT, 'mcp-server.mjs');
+const CLI_OUT_FILE = path.join(OUT, 'itsnotes-cli.mjs');
 const SIZE_WARN_BYTES = 2 * 1024 * 1024;
 
 async function buildOnce() {
@@ -191,11 +192,33 @@ async function buildMcpServer() {
   return { bytes: Buffer.byteLength(out.text, 'utf8') };
 }
 
+// Третья сборка: CLI для vault itsnotes (dist/itsnotes-cli.mjs) — search | lint | ingest.
+async function buildCli() {
+  const result = await build({
+    entryPoints: [path.join(SRC, 'core', 'cli.ts')],
+    outfile: CLI_OUT_FILE,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node20',
+    minify: false,
+    write: false,
+    logLevel: 'silent',
+  });
+  const out = result.outputFiles.find((f) => f.path.endsWith('.mjs')) ?? result.outputFiles[0];
+  if (!out) throw new Error('сборка CLI не дала выходного файла');
+  await mkdir(OUT, { recursive: true });
+  await writeFile(CLI_OUT_FILE, out.text, 'utf8');
+  return { bytes: Buffer.byteLength(out.text, 'utf8') };
+}
+
 async function main() {
   const { bytes } = await buildOnce();
   console.log(`itsnotes.html — ${(bytes / 1024).toFixed(1)} КБ → dist/itsnotes.html`);
   const mcp = await buildMcpServer();
   console.log(`mcp-server.mjs — ${(mcp.bytes / 1024).toFixed(1)} КБ → dist/mcp-server.mjs`);
+  const cli = await buildCli();
+  console.log(`itsnotes-cli.mjs — ${(cli.bytes / 1024).toFixed(1)} КБ → dist/itsnotes-cli.mjs`);
 
   if (process.argv.includes('--watch')) {
     console.log('watch: слежу за src/ — Ctrl+C для выхода');
@@ -207,8 +230,9 @@ async function main() {
         try {
           const r = await buildOnce();
           const m = await buildMcpServer();
+          const c = await buildCli();
           console.log(
-            `пересобрано — HTML ${(r.bytes / 1024).toFixed(1)} КБ, MCP ${(m.bytes / 1024).toFixed(1)} КБ`,
+            `пересобрано — HTML ${(r.bytes / 1024).toFixed(1)} КБ, MCP ${(m.bytes / 1024).toFixed(1)} КБ, CLI ${(c.bytes / 1024).toFixed(1)} КБ`,
           );
         } catch (e) {
           console.error('ошибка сборки:', e);
