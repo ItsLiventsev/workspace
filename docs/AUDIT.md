@@ -226,3 +226,19 @@
 **Коммиты:** `886abd6` (P1-1), `c1024bb` (L), `2822a1e` (M), `523af3e` (N).
 
 **Остаётся:** компонентные тесты (нужен jsdom/testing-library), шаг 3 декомпозиции (оставшиеся обработчики App/BlockEditor), `docs/DESIGN_SYSTEM.md` — половинные шаги шкалы, ручная проверка UI после декомпозиции/lazy.
+
+---
+
+## 10. Волна 7: шаг 3 декомпозиции, jsdom-тесты, фикс ContextMenu (2027-01-02)
+
+- **O / O2 — декомпозиция, шаг 3.** `app.tsx` 1438 → 1265 строк (вынесены `src/components/app/{mount,lifecycle,wiring,appPalette}.ts`, `LockGate.tsx`, `PrivacyPanel.tsx`, `dialogs.tsx`); `BlockEditor.tsx` 1842 → 1350 строк (−26.7%; вынесены `src/components/editor/{useEditorEffects,blockEditorHelpers,blockEditorInput}.ts`, `EditorHeader.tsx`). Итого с шага 1: `app.tsx` 2675 → 1265 (−53%), `BlockEditor.tsx` 4338 → 1350 (−69%). Поведение 1:1.
+- **P — компонентные тесты (jsdom).** Добавлены devDependencies `jsdom` (31.3.0) и `@testing-library/preact` (3.2.6); 5 тест-файлов (`Modal`, `ConfirmDialog`, `ContextMenu`, `TabsBar`, `Lazy`) с docblock `// @vitest-environment jsdom` — 47 тестов: focus-trap/Escape/возврат фокуса в Modal, confirm-семантика, клавиатура меню и вкладок, ленивая загрузка.
+- **Найденный и исправленный баг.** `ContextMenu.tsx` передавал в `moveFocusIndex` позицию в списке enabled-индексов вместо абсолютного индекса активного пункта — после фокуса на непервом enabled-пункте стрелки сбрасывали фокус на первый/последний. Исправлено (`current` вместо `currentEnabled`); тесты переведены из `it.fails` в обычные `it`.
+- **Документация.** `docs/DESIGN_SYSTEM.md`: шкала отступов дополнена половинными шагами `--hn-sp-0-5` (2px), `--hn-sp-1-5` (6px), `--hn-sp-2-5` (10px).
+- **E2E-проверка UI после декомпозиции/lazy.** Playwright на свежей сборке: **13 passed, 2 skipped (visual off), exit 0** — `smoke.e2e.ts` (+ axe), `ui-quality.e2e.ts`, `editor-regressions.e2e.ts`.
+
+**Верификация:** `tsc --noEmit` exit 0; `check-i18n --max=0` — 0; `vitest run` — **140 файлов / 2727 passed / 1 skipped**; `build.mjs` exit 0 (`dist/itsnotes.html` ≈ 1946.0 КБ).
+
+**Коммиты:** `775fa26` (O), `603fb7e` (O2), `abdbaec` (P), `1ac6d05` (fix ContextMenu), docs-коммит.
+
+**Остаётся (мелкое):** ручные WCAG-проверки скринридером, живые прогоны Electron/Android/WebDAV; дальнейшая декомпозиция целесообразна только при следующем росте файлов.
