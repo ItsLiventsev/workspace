@@ -33,6 +33,7 @@ export interface AppPaletteDeps {
   setWebClipOpen: (open: boolean) => void;
   setPublishOpen: (open: boolean) => void;
   setGitExportOpen: (open: boolean) => void;
+  setPluginGeneratorOpen?: (open: boolean) => void;
   runSync: (s: AppSettings) => Promise<string>;
   settings: AppSettings;
   exportStandaloneSite: () => void;
@@ -86,6 +87,7 @@ export function createAppPalette(deps: AppPaletteDeps) {
     setWebClipOpen: deps.setWebClipOpen,
     setPublishOpen: deps.setPublishOpen,
     setGitExportOpen: deps.setGitExportOpen,
+    setPluginGeneratorOpen: deps.setPluginGeneratorOpen,
     runSync: deps.runSync,
     settings: deps.settings,
   });

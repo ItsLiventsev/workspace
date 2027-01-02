@@ -191,6 +191,7 @@ import {
   useTabTitleSync,
 } from './components/app/lifecycle';
 import { computeBreadcrumbs, createAppPalette, findSplitPage } from './components/app/appPalette';
+import { buildAiPluginPaletteCommands, getAiPluginRegistry } from './components/app/aiPluginsUi';
 import { LockGate } from './components/app/LockGate';
 import { PrivacyPanel, buildSettingsSave } from './components/app/PrivacyPanel';
 import { AppDialogs } from './components/app/dialogs';
@@ -240,6 +241,11 @@ export function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [aiBlockText, setAiBlockText] = useState<string | null>(null);
+  const [pluginGeneratorOpen, setPluginGeneratorOpen] = useState(false);
+  const [aiPluginRequest, setAiPluginRequest] = useState<{ pluginId: string; nonce: number } | null>(
+    null,
+  );
+  const aiPluginRequestSeqRef = useRef(0);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [tabsState, setTabsState] = useState<TabsState>(loadTabsState);
   const [tabsVisible, setTabsVisible] = useState<boolean>(() => settings.general.showTabs !== false);
@@ -596,6 +602,15 @@ export function App() {
     setDockOpen(true);
   };
 
+  const aiPlugins = useMemo(() => getAiPluginRegistry().list(), []);
+
+  /** Запустить AI-плагин из палитры/меню: открыть док на вкладке ИИ и попросить AiPanel выполнить плагин. */
+  const runAiPluginFromUi = (pluginId: string) => {
+    aiPluginRequestSeqRef.current += 1;
+    setAiPluginRequest({ pluginId, nonce: aiPluginRequestSeqRef.current });
+    openDock('ai');
+  };
+
   /** Выбрать комментарий: открыть док на вкладке комментариев и подсветить цитату. */
   const selectComment = (id: string | null) => {
     setActiveCommentId(id);
@@ -784,6 +799,7 @@ export function App() {
     setWebClipOpen,
     setPublishOpen,
     setGitExportOpen,
+    setPluginGeneratorOpen,
     runSync,
     settings,
   });
@@ -796,6 +812,7 @@ export function App() {
     setToolsOpen,
     pluginCommands,
     plugin2Commands,
+    aiPluginCommands: buildAiPluginPaletteCommands(aiPlugins, (p) => runAiPluginFromUi(p.id)),
     cloudEnabled,
   });
 
@@ -1109,6 +1126,9 @@ export function App() {
             onTagClick={openTagSearch}
             ai={settings.ai}
             aiTextOverride={aiBlockText ?? undefined}
+            aiPlugins={aiPlugins}
+            aiPluginRequest={aiPluginRequest}
+            onAiPluginRequestHandled={() => setAiPluginRequest(null)}
             onAiApply={(next) => {
               applyPage(next);
               setAiBlockText(null);
@@ -1202,6 +1222,8 @@ export function App() {
         onPublishClose={() => setPublishOpen(false)}
         gitExportOpen={gitExportOpen}
         onGitExportClose={() => setGitExportOpen(false)}
+        pluginGeneratorOpen={pluginGeneratorOpen}
+        onPluginGeneratorClose={() => setPluginGeneratorOpen(false)}
         toolsOpen={toolsOpen}
         toolsInitialTab={toolsInitialTab}
         onToolsClose={() => setToolsOpen(false)}

@@ -30,6 +30,7 @@ export interface MenuActionDeps {
   setWebClipOpen: (open: boolean) => void;
   setPublishOpen: (open: boolean) => void;
   setGitExportOpen: (open: boolean) => void;
+  setPluginGeneratorOpen?: (open: boolean) => void;
   runSync: (s: AppSettings) => Promise<string>;
   settings: AppSettings;
 }
@@ -73,6 +74,7 @@ export function buildMenuActions(deps: MenuActionDeps): Record<string, () => voi
     'web-clip': () => deps.setWebClipOpen(true),
     'publish-site': () => deps.setPublishOpen(true),
     'git-export': () => deps.setGitExportOpen(true),
+    'plugin-generator': () => deps.setPluginGeneratorOpen?.(true),
     'sync-now': () => {
       void deps.runSync(deps.settings).then((msg) =>
         deps.notify(msg, msg.startsWith(tr("Ошибка")) ? 'error' : 'success'),
@@ -89,6 +91,7 @@ export interface PaletteCommandDeps {
   setToolsOpen: (open: boolean) => void;
   pluginCommands: PaletteCommand[];
   plugin2Commands: PaletteCommand[];
+  aiPluginCommands?: PaletteCommand[];
   cloudEnabled: boolean;
 }
 
@@ -154,5 +157,6 @@ export function buildPaletteCommands(deps: PaletteCommandDeps): PaletteCommand[]
     },
     ...deps.pluginCommands,
     ...deps.plugin2Commands,
+    ...(deps.aiPluginCommands ?? []),
   ];
 }

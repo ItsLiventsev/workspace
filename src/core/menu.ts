@@ -69,6 +69,12 @@ export const MENU_MODEL: MenuNode[] = [
         command: 'git-export',
         keywords: tr("git markdown репозиторий экспорт синхронизация"),
       },
+      {
+        id: 'file.plugin-generator',
+        title: tr("Генератор плагинов…"),
+        command: 'plugin-generator',
+        keywords: tr("плагин генератор создать plugin generator"),
+      },
     ],
   },
   {

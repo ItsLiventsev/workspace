@@ -39,11 +39,18 @@ export interface GeneratePluginOptions {
   name?: string;
   version?: string;
   permissions?: PluginPermission[];
+  /** Запускать main.js для проверки загрузки (по умолчанию true; false — только статические проверки). */
+  runtimeCheck?: boolean;
 }
 
 export interface PluginValidationResult {
   ok: boolean;
   errors: string[];
+}
+
+export interface ValidatePluginOptions {
+  /** Запускать main.js через new Function (false — пропустить runtime-проверку, например под CSP). */
+  runtime?: boolean;
 }
 
 export interface ParsedAiPlugin {
@@ -821,8 +828,12 @@ function findDangerousConstructs(code: string): string[] {
  * dangerous constructs, and the plugin actually loads through loadPluginFromFiles
  * with at least one registered contribution.
  */
-export function validateGeneratedPlugin(draft: PluginDraft): PluginValidationResult {
+export function validateGeneratedPlugin(
+  draft: PluginDraft,
+  opts?: ValidatePluginOptions,
+): PluginValidationResult {
   const errors: string[] = [];
+  const runtime = opts?.runtime !== false;
   if (!draft || typeof draft !== 'object') {
     return { ok: false, errors: ['Plugin draft is required.'] };
   }
@@ -862,7 +873,13 @@ export function validateGeneratedPlugin(draft: PluginDraft): PluginValidationRes
     }
   }
 
-  if (typeof manifestText === 'string' && manifestText.trim() && typeof mainJs === 'string' && mainJs.trim()) {
+  if (
+    runtime &&
+    typeof manifestText === 'string' &&
+    manifestText.trim() &&
+    typeof mainJs === 'string' &&
+    mainJs.trim()
+  ) {
     const loaded = loadPluginFromFiles({ 'manifest.json': manifestText, 'main.js': mainJs });
     if ('error' in loaded) {
       errors.push(`Plugin failed to load: ${loaded.error}`);
@@ -1096,7 +1113,7 @@ export async function generatePluginDraftWithAi(
     template,
     warnings,
   );
-  const validation = validateGeneratedPlugin(draft);
+  const validation = validateGeneratedPlugin(draft, { runtime: opts?.runtimeCheck !== false });
   if (!validation.ok) {
     warnings.push(`AI draft rejected (${validation.errors.join(' ')}); deterministic fallback used.`);
     return fallbackDraft(text, opts, warnings);

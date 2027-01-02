@@ -28,7 +28,8 @@ import {
   type PropType,
 } from '../core/props';
 import type { AiSettings } from '../core/ai';
-import type { AiPanelProps } from './AiPanel';
+import type { AIPlugin } from '../core/aiPlugins';
+import type { AiPanelProps, AiPluginRequest } from './AiPanel';
 import { ConfirmDialog } from './ConfirmDialog';
 import { lazyWhen } from './Lazy';
 import { Icon, type IconName } from './Icon';
@@ -60,6 +61,12 @@ export interface DockProps {
   onAiReplace?: (next: Page) => void;
   /** Необязательно: ключ истории чата ИИ (по умолчанию — id страницы). */
   aiChatStorageKey?: string;
+  /** AI-плагины для панели ИИ (uiHook.point === 'ai-action'). */
+  aiPlugins?: AIPlugin[];
+  /** Запрос запуска AI-плагина из палитры/меню. */
+  aiPluginRequest?: AiPluginRequest | null;
+  /** Вызывается после обработки запроса AI-плагина. */
+  onAiPluginRequestHandled?: () => void;
   onAiClose: () => void;
   onOpenSettings: () => void;
 }
@@ -546,6 +553,9 @@ export function Dock({
   onAiApply,
   onAiReplace,
   aiChatStorageKey,
+  aiPlugins,
+  aiPluginRequest,
+  onAiPluginRequestHandled,
   onAiClose,
   onOpenSettings,
 }: DockProps) {
@@ -907,6 +917,9 @@ export function Dock({
               onApply={onAiApply}
               onReplace={onAiReplace}
               chatStorageKey={aiChatStorageKey}
+              plugins={aiPlugins}
+              pluginRequest={aiPluginRequest}
+              onPluginRequestHandled={onAiPluginRequestHandled}
               onOpenSettings={onOpenSettings}
             />
           </div>

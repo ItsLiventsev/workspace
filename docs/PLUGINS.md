@@ -122,7 +122,21 @@ itsnotes --help
 
 ---
 
-## 5. Тесты
+## 5. UI-интеграция AI-плагинов и генератора
+
+- **`src/components/app/aiPluginsUi.ts`**:
+  - `BUILTIN_AI_PLUGINS` — встроенные AI-плагины: `action-items` (`uiHook.point: 'ai-action'`, кнопка в панели ИИ) и `key-questions` (`uiHook.point: 'command-palette'`, команда палитры Ctrl+K); `getAiPluginRegistry()` — общий экземпляр `AiPluginRegistry`.
+  - `aiPluginsForPoint(plugins, point)` — фильтр по точке `uiHook`; `buildAiPluginPaletteCommands(plugins, onRun)` — команды палитры с группой «AI-плагины».
+  - `runAiPluginWithChat(plugin, ai, ctx, opts)` — запуск через `runChat` (`core/ai.ts`): промпт плагина с `{{text}}`/`{{title}}` уходит в модель, результат нормализуется в `{ ok, text } | { ok: false, error }`.
+- **`src/components/AiPanel.tsx`**: пропсы `plugins` и `pluginRequest` (запрос запуска из палитры, с `nonce` и `onPluginRequestHandled` для сброса). Плагины с `uiHook.point === 'ai-action'` рендерятся в секции «AI-плагины» кнопками `.ai-plugin-action[data-ai-plugin="<id>"]`; при отсутствии настроенного ИИ показывается понятная ошибка.
+- **`src/components/Dock.tsx` → `src/app.tsx`**: проброс `aiPlugins`/`aiPluginRequest` в панель ИИ; `runAiPluginFromUi(pluginId)` открывает док на вкладке `ai` и запускает плагин.
+- **`src/components/PluginGeneratorDialog.tsx`**: диалог генератора из палитры/меню «Файл → Генератор плагинов…» (команда `plugin-generator` в `src/core/menu.ts` и `src/components/app/palette.ts`). Описание блока → детерминированный `generatePluginDraft` или `generatePluginDraftWithAi` (если ИИ настроен), валидация `validateGeneratedPlugin`, вкладки `manifest.json`/`main.js`/`main.test.js`/предпросмотр (iframe `srcdoc` с `buildPluginPreviewHtml`), скачивание файлов и ZIP.
+- **CSP**: собранный `dist/itsnotes.html` запрещает `new Function` (`script-src` без `'unsafe-eval'`), поэтому `validateGeneratedPlugin(draft, { runtime?: boolean })` поддерживает статический режим; `GeneratePluginOptions.runtimeCheck` прокидывается в `generatePluginDraftWithAi`. Диалог определяет доступность по meta CSP и под CSP проверяет манифест/код без запуска плагина.
+- **Тесты**: `src/components/app/aiPluginsUi.test.ts` (7), `src/components/PluginGeneratorDialog.test.tsx` (4, jsdom), e2e `e2e/ai-plugins.e2e.ts` (палитра → генератор → валидный черновик и превью; палитра/панель ИИ → кнопка `ai-action` и команда `command-palette`).
+
+---
+
+## 6. Тесты
 
 | Модуль | Тестов |
 |---|---|
@@ -131,5 +145,8 @@ itsnotes --help
 | `src/core/cli.test.ts` | 32 |
 | `src/core/crdtMerge.test.ts` | 45 |
 | `src/core/syncMerge.test.ts` | обновлены под CRDT |
+| `src/components/app/aiPluginsUi.test.ts` | 7 |
+| `src/components/PluginGeneratorDialog.test.tsx` | 4 |
+| `e2e/ai-plugins.e2e.ts` | 2 |
 
-Полный прогон после Wave 4: `tsc --noEmit` — 0, `vitest` — 144 файла / 2886 passed / 1 skipped, `check-i18n --max=0` — 0, `build.mjs` — exit 0.
+Полный прогон после UI-интеграции: `tsc --noEmit` — 0, `vitest` — 146 файлов / 2897 passed / 1 skipped, `check-i18n --max=0` — 0, `build.mjs` — exit 0, e2e (`--workers=2`) — 15 passed / 2 skipped (visual-снапшоты пропущены).

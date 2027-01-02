@@ -8,6 +8,7 @@ import { CommandPalette, type PaletteCommand } from '../CommandPalette';
 import { WebClipDialog } from '../WebClipDialog';
 import { PublishDialog } from '../PublishDialog';
 import { GitExportDialog } from '../GitExportDialog';
+import { PluginGeneratorDialog } from '../PluginGeneratorDialog';
 import { ToolsDialog, type ToolsTab } from '../ToolsDialog';
 import { HelpDialog } from '../HelpDialog';
 import { WhatsNewDialog } from '../WhatsNewDialog';
@@ -62,6 +63,8 @@ export interface AppDialogsProps {
   onPublishClose: () => void;
   gitExportOpen: boolean;
   onGitExportClose: () => void;
+  pluginGeneratorOpen: boolean;
+  onPluginGeneratorClose: () => void;
   toolsOpen: boolean;
   toolsInitialTab: ToolsTab | undefined;
   onToolsClose: () => void;
@@ -184,6 +187,11 @@ export function AppDialogs(props: AppDialogsProps): JSX.Element {
       />
       <PublishDialog open={publishOpen} pages={pages} onClose={props.onPublishClose} />
       <GitExportDialog open={gitExportOpen} pages={pages} onClose={props.onGitExportClose} />
+      <PluginGeneratorDialog
+        open={props.pluginGeneratorOpen}
+        ai={settings.ai}
+        onClose={props.onPluginGeneratorClose}
+      />
       <ToolsDialog
         open={toolsOpen}
         initialTab={toolsInitialTab}

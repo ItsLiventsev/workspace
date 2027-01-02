@@ -31,6 +31,13 @@ import {
   type UndoStack,
 } from '../core/aiEdit';
 import { AiReviewPanel } from './AiReviewPanel';
+import type { AIPlugin } from '../core/aiPlugins';
+import { aiPluginsForPoint, aiPluginVariables, runAiPluginWithChat } from './app/aiPluginsUi';
+
+export interface AiPluginRequest {
+  pluginId: string;
+  nonce: number;
+}
 
 export interface AiPanelProps {
   open: boolean;
@@ -50,6 +57,12 @@ export interface AiPanelProps {
   onReplace?: (next: Page) => void;
   /** Необязательный ключ истории чата (по умолчанию — id страницы). */
   chatStorageKey?: string;
+  /** AI-плагины: плагины с uiHook.point === 'ai-action' показываются кнопками. */
+  plugins?: AIPlugin[];
+  /** Запрос на запуск AI-плагина из палитры/меню (nonce защищает от повтора). */
+  pluginRequest?: AiPluginRequest | null;
+  /** Вызывается после обработки pluginRequest, чтобы приложение сбросило запрос. */
+  onPluginRequestHandled?: () => void;
 }
 
 type ChatMode = 'write' | 'review';
@@ -251,6 +264,13 @@ const PANEL_CSS = `
 .ai-chat__tools { display: flex; justify-content: flex-end; }
 .ai-chat__tools button:disabled { opacity: 0.5; cursor: default; }
 .ai-chat__divider { border: 0; border-top: 1px solid var(--hn-line); margin: 8px 0; }
+.ai-plugins { margin: 6px 0 2px; }
+.ai-plugins__title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--hn-muted);
+  margin-bottom: 4px;
+}
 `;
 
 export function AiPanel({
@@ -264,9 +284,13 @@ export function AiPanel({
   onOpenSettings,
   onReplace,
   chatStorageKey,
+  plugins,
+  pluginRequest,
+  onPluginRequestHandled,
 }: AiPanelProps) {
   const [busy, setBusy] = useState(false);
   const [actionId, setActionId] = useState<AiActionId | null>(null);
+  const [pluginId, setPluginId] = useState<string | null>(null);
   const [result, setResult] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -286,6 +310,8 @@ export function AiPanel({
   const mountedRef = useRef(true);
   const pageIdRef = useRef(page.id);
   pageIdRef.current = page.id;
+  const runPluginRef = useRef<(plugin: AIPlugin) => Promise<void>>(async () => {});
+  const lastPluginRequestRef = useRef(0);
 
   // Esc закрывает модальную панель ИИ (в доке панель закрывает общий обработчик).
   useEffect(() => {
@@ -317,11 +343,22 @@ export function AiPanel({
       actionAbortRef.current = null;
       setBusy(false);
       setActionId(null);
+      setPluginId(null);
       setResult('');
       setError(null);
       setCopied(false);
     }
   }, [open, textOverride]);
+
+  // Запрос на запуск AI-плагина из палитры/меню: срабатывает один раз на nonce.
+  useEffect(() => {
+    if (!open || !pluginRequest) return;
+    if (lastPluginRequestRef.current === pluginRequest.nonce) return;
+    lastPluginRequestRef.current = pluginRequest.nonce;
+    const plugin = (plugins ?? []).find((p) => p.id === pluginRequest.pluginId);
+    if (plugin) void runPluginRef.current(plugin);
+    onPluginRequestHandled?.();
+  }, [open, pluginRequest, plugins, onPluginRequestHandled]);
 
   // Смена страницы: загружаем её историю чата, сбрасываем ревью и активные запросы.
   useEffect(() => {
@@ -331,6 +368,7 @@ export function AiPanel({
     chatAbortRef.current = null;
     setBusy(false);
     setActionId(null);
+    setPluginId(null);
     setResult('');
     setError(null);
     setCopied(false);
@@ -406,6 +444,45 @@ export function AiPanel({
       if (mountedRef.current) setBusy(false);
     }
   };
+
+  const runPlugin = async (plugin: AIPlugin) => {
+    if (!configured) {
+      setError(tr("ИИ не включён или не настроен — откройте настройки."));
+      return;
+    }
+    const text = textOverride && textOverride.trim() ? textOverride.trim() : pageText(page);
+    if (!text) {
+      setError(tr("Страница пуста — нечего обрабатывать."));
+      return;
+    }
+    setPluginId(plugin.id);
+    setActionId(null);
+    setBusy(true);
+    setError(null);
+    setResult('');
+    setCopied(false);
+    const ctrl = new AbortController();
+    actionAbortRef.current = ctrl;
+    try {
+      const res = await runAiPluginWithChat(
+        plugin,
+        ai,
+        { variables: aiPluginVariables(text, page.title || '') },
+        { signal: ctrl.signal },
+      );
+      if (mountedRef.current) {
+        if (res.ok) setResult(res.text);
+        else if (res.error !== tr("Запрос отменён")) setError(res.error || tr("Ошибка запроса"));
+      }
+    } catch (e) {
+      if (mountedRef.current) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (actionAbortRef.current === ctrl) actionAbortRef.current = null;
+      if (mountedRef.current) setBusy(false);
+    }
+  };
+
+  runPluginRef.current = runPlugin;
 
   const applyActionResult = (applyMode: 'append' | 'replace') => {
     const parsed = parseMarkdown(result);
@@ -653,7 +730,14 @@ export function AiPanel({
     setReview(null);
   };
 
-  const activeLabel = actionId ? (AI_ACTIONS.find((a) => a.id === actionId)?.label ?? '') : '';
+  const pluginActions = aiPluginsForPoint(plugins, 'ai-action');
+  const activeLabel = actionId
+    ? (AI_ACTIONS.find((a) => a.id === actionId)?.label ?? '')
+    : pluginId
+      ? ((plugins ?? []).find((p) => p.id === pluginId)?.uiHook?.label ||
+        (plugins ?? []).find((p) => p.id === pluginId)?.name ||
+        '')
+      : '';
 
   const body = (
     <>
@@ -693,6 +777,28 @@ export function AiPanel({
           </button>
         ))}
       </div>
+
+      {pluginActions.length > 0 && (
+        <section class="ai-plugins" aria-label={tr("AI-плагины")}>
+          <div class="ai-plugins__title">{tr("AI-плагины")}</div>
+          <div class="ai-actions">
+            {pluginActions.map((p) => (
+              <button
+                type="button"
+                key={p.id}
+                class="ai-action ai-plugin-action"
+                data-ai-plugin={p.id}
+                disabled={busy}
+                title={p.description}
+                onClick={() => void runPlugin(p)}
+              >
+                <span class="ai-action__label">{p.uiHook?.label || p.name}</span>
+                <span class="ai-action__hint">{p.description}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {busy && (
         <div class="ai-status">
