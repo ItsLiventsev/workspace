@@ -184,3 +184,28 @@
 **Верификация:** `tsc --noEmit` — exit 0; `check-i18n --max=0` — 0; `vitest run` — **134 файла / 2724 passed / 1 skipped**; `build.mjs` — exit 0 (`dist/itsnotes.html` ≈ 1913.7 КБ).
 
 **Остаётся отложенным:** P1-1 (решение по `skills.ts`/`assistantChecks.ts`/`automationRules.ts` — включить или удалить), компонентные тесты (нет jsdom), декомпозиция `app.tsx`/`BlockEditor.tsx`, `app.css` raw px, worker-per-request, lazy splitting, P3-2/P3-3, PNG-иконки PWA 192/512/180, `parsePropertyFilters` (search.ts/searchUi.ts).
+
+---
+
+## 8. Волна 5: производительность, CSS-токены, рендер, монолиты, PWA (2027-01-02)
+
+Пять независимых блоков (G–K) на ветке `feat/audit-waves-1-4`; после правок верификация: `tsc --noEmit` exit 0, `check-i18n --max=0` — 0, `vitest run` — **137 файлов / 2765 passed / 1 skipped**, `build.mjs` exit 0 (`dist/itsnotes.html` ≈ 1931.1 КБ).
+
+### Закрыто
+
+| Блок | Находка | Что сделано |
+|---|---|---|
+| G — Workers | P2-7 | `searchWorker.ts` / `highlightWorker.ts`: ленивый singleton Worker на модуль (один Blob URL), протокол с request id + `Map` pending, пересоздание и синхронный fallback при таймауте/ошибке; `highlightWorker` исполняет то же ядро `createHighlightCore` из `highlight.ts`, что и синхронный `highlightCode` (двойная токенизация устранена). Тесты: переиспользование, параллельные запросы, таймаут/ошибка → fallback. Ошибки воркеров — ASCII |
+| H — CSS | P2-5 | `app.css`: 924 raw-px значения → `var(--hn-sp-*)` (только точные совпадения, геометрия не изменилась): raw-декларации отступов 815 → 200, использования `var(--hn-sp-*)` 27 → 951; в `tokens.css` добавлены половинные шаги `--hn-sp-0-5: 2px`, `--hn-sp-1-5: 6px`, `--hn-sp-2-5: 10px` |
+| I — Рендер/фильтры | P3-2, P2-2 | `exporters.ts`: каноническая `renderPageFragment(page, mode)` (`rich`/`print`), на неё переведены `exportHtmlDocument`, `buildEpub`, `pageToHtml` (`export.ts`) и `standalone.ts`; `publish.ts` использует общий `escapeHtml`; `search.ts`: канонический `scanPropertyFilterTokens`/`parsePropertyFilterTokens` для `parsePropertyFilters` и `parsePropertyFilterInput`. `publish.ts` сохранил собственный блочный рендерер (свой контракт: ссылки, `sec-N`, whitelist, manifest) — унифицирован безопасный минимум |
+| J — Декомпозиция (шаг 1) | P1-9 | `app.tsx` 2675 → 2250 строк (−15.9%), `BlockEditor.tsx` 4338 → 2593 (−40.2%), суммарно −30.9%. Новые модули: `src/components/editor/*` (CodeBlock, EditableBlock, SlashMenu, blockViews, pickMenu, blockMenu, EditorBars, SelectionUi, editorDom, editorMenu, codeKeyEdit) и `src/components/app/*` (hotkeys, palette, prefs, Topbar, overlays, pageMenu); 3 новых тестовых файла |
+| K — PWA-иконки | P1-6 (остаток) | `src/icons/icon-192.png`, `icon-512.png`, `apple-touch-icon.png` (180) из `favicon.svg` скриптом `scripts/make-icons.mjs` (Playwright Chromium); manifest: PNG `any maskable` + существующая SVG; `index.html`: apple-touch-icon PNG + `<link rel="icon" type="image/png">`; `build.mjs` копирует `src/icons/*.png` в `dist` и добавляет их в precache `sw.js` |
+
+### Остаётся
+
+- **P1-1** — решение по `skills.ts`/`assistantChecks.ts`/`automationRules.ts` (включить в UI или удалить) — ждёт продуктового решения.
+- **P1-9 шаг 2** — дальнейшая декомпозиция `BlockEditor` (обработчики/строка блока) и `App` (хуки: плагины, синхронизация, файлы/vault).
+- **P1-2 (компонентные тесты)** — нужен jsdom/testing-library (новые зависимости) — отдельное решение.
+- **P2-8** — lazy-загрузка eager-компонентов (одно-IIFE split).
+- **P3-3** — глобальный нейминг (`X2/Xui`, page/note/doc).
+- **Документация** — дописать половинные шаги шкалы (`0.5/1.5/2.5`) в `docs/DESIGN_SYSTEM.md`.
