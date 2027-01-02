@@ -1,7 +1,7 @@
 // Сборка itsnotes: один самодостаточный HTML-файл (dist/itsnotes.html)
 // со встроенными CSS, JS, шрифтами и favicon. Внешних сетевых зависимостей нет.
 import { build } from 'esbuild';
-import { readFile, writeFile, mkdir, watch as fsWatch } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, watch as fsWatch } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -92,11 +92,20 @@ async function buildOnce() {
   // PWA-обвязка: манифест, иконка и service worker (кэширует оболочку при https/localhost).
   await writeFile(path.join(OUT, 'manifest.webmanifest'), manifest, 'utf8');
   await writeFile(path.join(OUT, 'icon.svg'), faviconSvg, 'utf8');
+  // PNG-иконки PWA (192/512/180) копируются из src/icons/ в корень dist/.
+  const ICONS_SRC = path.join(SRC, 'icons');
+  const iconFiles = (await readdir(ICONS_SRC)).filter((f) => f.endsWith('.png')).sort();
+  for (const iconFile of iconFiles) {
+    await writeFile(
+      path.join(OUT, iconFile),
+      await readFile(path.join(ICONS_SRC, iconFile)),
+    );
+  }
   await writeFile(
     path.join(OUT, 'sw.js'),
     `// Service worker itsnotes: кэш оболочки приложения (сеть → кэш, офлайн — из кэша).
 const CACHE = 'itsnotes-${htmlHash}';
-const ASSETS = ['./itsnotes.html', './manifest.webmanifest', './icon.svg'];
+const ASSETS = ['./itsnotes.html', './manifest.webmanifest', './icon.svg', ${iconFiles.map((f) => `'./${f}'`).join(', ')}];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
