@@ -98,3 +98,18 @@ test('WCAG 2.2 базово: доступные имена, размер цел�
   });
   expect(outline).not.toContain('none');
 });
+
+test('быстрый захват открывается по Ctrl+Shift+Space и вкладка «Карточки» доступна', async ({ page }) => {
+  await page.goto(appUrl);
+  await page.keyboard.press('Control+Shift+Space');
+  await expect(page.locator('.search.dialog')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Быстрый захват' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('Текст быстрого захвата')).toBeVisible();
+  await page.getByRole('button', { name: 'Карточки', exact: true }).click();
+  await expect(page.getByText('Вопрос новой карточки')).toBeVisible();
+  await page.getByPlaceholder('Q: …').fill('2 + 2 = ?');
+  await page.getByPlaceholder('A: …').fill('4');
+  await page.getByRole('button', { name: 'Добавить карточку' }).click();
+  await expect(page.getByText('Карточка добавлена')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Показать ответ' })).toBeVisible();
+});

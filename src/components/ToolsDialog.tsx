@@ -7,6 +7,18 @@ import { buildIcs, type Reminder, type ReminderPriority } from '../core/reminder
 import type { ToastKind } from '../core/toasts';
 import { downloadPageMd, downloadText, downloadVaultZip } from '../core/export';
 import { buildQuickCapture } from '../core/quickCapture';
+import type { Card } from '../core/flashcards';
+import {
+  addCardToDeck,
+  addedCardsMessage,
+  deckStats,
+  dueDeckCards,
+  gradeDeckCard,
+  importCardsToDeck,
+  loadCards,
+  removeCardFromDeck,
+  saveCards,
+} from '../core/flashcardsStore';
 import { dialogAria, trapFocusKey } from '../core/a11y';
 import {
   addReminder,
@@ -49,7 +61,7 @@ export interface ToolsDialogProps {
   onToast?: (text: string, kind?: ToastKind) => void;
 }
 
-export type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present';
+export type ToolsTab = 'trash' | 'capture' | 'import' | 'reminders' | 'crypto' | 'present' | 'cards';
 
 const TABS: Array<{ id: ToolsTab; label: string }> = [
   { id: 'trash', label: tr("Корзина") },
@@ -58,6 +70,7 @@ const TABS: Array<{ id: ToolsTab; label: string }> = [
   { id: 'reminders', label: tr("Напоминания") },
   { id: 'crypto', label: tr("Шифрование") },
   { id: 'present', label: tr("Презентация") },
+  { id: 'cards', label: tr("Карточки") },
 ];
 
 const FIELD_STYLE = { display: 'flex', flexDirection: 'column', gap: '4px' } as const;
@@ -109,6 +122,14 @@ export function ToolsDialog({
   const [cryptoText, setCryptoText] = useState('');
   const [cryptoBusy, setCryptoBusy] = useState(false);
 
+  // Карточки (интервальное повторение SM-2)
+  const [cards, setCards] = useState<Card[]>(() => loadCards());
+  const [cardQuestion, setCardQuestion] = useState('');
+  const [cardAnswer, setCardAnswer] = useState('');
+  const [cardImport, setCardImport] = useState('');
+  const [cardReveal, setCardReveal] = useState(false);
+  const [cardError, setCardError] = useState<string | null>(null);
+
   const toast = (text: string, kind: ToastKind = 'info') => onToast?.(text, kind);
 
   useEffect(() => {
@@ -119,6 +140,9 @@ export function ToolsDialog({
     setImportError(null);
     setReminderError(null);
     setCryptoBusy(false);
+    setCards(loadCards());
+    setCardReveal(false);
+    setCardError(null);
 
     const prevFocus = document.activeElement as HTMLElement | null;
     const timer = setTimeout(() => dialogRef.current?.focus(), 20);
@@ -169,7 +193,50 @@ export function ToolsDialog({
     [currentPage],
   );
 
+  const deck = useMemo(() => {
+    const now = new Date();
+    return { stats: deckStats(cards, now), due: dueDeckCards(cards, now) };
+  }, [cards]);
+
   if (!open) return null;
+
+  const updateCards = (next: Card[]) => {
+    setCards(next);
+    saveCards(next);
+  };
+
+  const addCard = () => {
+    const res = addCardToDeck(cards, cardQuestion, cardAnswer);
+    if (!res.card) {
+      setCardError(tr("Введите вопрос и ответ"));
+      return;
+    }
+    updateCards(res.cards);
+    setCardQuestion('');
+    setCardAnswer('');
+    setCardError(null);
+    toast(tr("Карточка добавлена"), 'success');
+  };
+
+  const importCards = () => {
+    const res = importCardsToDeck(cards, cardImport);
+    if (res.added === 0) {
+      setCardError(tr("Не найдено карточек в тексте"));
+      return;
+    }
+    updateCards(res.cards);
+    setCardImport('');
+    setCardError(null);
+    toast(addedCardsMessage(res.added), 'success');
+  };
+
+  const reviewCurrent = (grade: number) => {
+    const current = deck.due[0];
+    if (!current) return;
+    updateCards(gradeDeckCard(cards, current.id, grade));
+    setCardReveal(false);
+    toast(tr("Карточка повторена"), 'success');
+  };
 
   const restoreEntry = async (entry: TrashEntry) => {
     try {
@@ -850,6 +917,154 @@ export function ToolsDialog({
                 >
                   {tr("Создать страницу из текста")} </button>
               </div>
+            </div>
+          )}
+
+          {tab === 'cards' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <p class="search__hint">
+                {tr("Колода хранится локально. Оценка 0–5 планирует следующий показ по SM-2: «Не помню», «Трудно», «Хорошо», «Легко».")} </p>
+              <div class="settings__row" style={{ flexWrap: 'wrap', gap: '12px' }}>
+                <span>{tr("Всего:")} <strong>{deck.stats.total}</strong></span>
+                <span>{tr("К повторению:")} <strong>{deck.stats.due}</strong></span>
+                <span>{tr("В изучении:")} <strong>{deck.stats.learning}</strong></span>
+                <span>{tr("Освоено:")} <strong>{deck.stats.mature}</strong></span>
+              </div>
+
+              {deck.due[0] ? (
+                <div
+                  style={{
+                    border: '1px solid var(--hn-border, #ddd)',
+                    borderRadius: '8px',
+                    padding: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <span class="search__hint">
+                    {tr("К повторению сейчас:")} {deck.due.length}
+                  </span>
+                  <strong>{deck.due[0].question}</strong>
+                  {cardReveal ? (
+                    <>
+                      <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{deck.due[0].answer}</p>
+                      <div class="settings__row" style={{ flexWrap: 'wrap' }}>
+                        <button type="button" class="sketch__btn" onClick={() => reviewCurrent(0)}>
+                          {tr("Не помню")} </button>
+                        <button type="button" class="sketch__btn" onClick={() => reviewCurrent(3)}>
+                          {tr("Трудно")} </button>
+                        <button type="button" class="btn btn--primary" onClick={() => reviewCurrent(4)}>
+                          {tr("Хорошо")} </button>
+                        <button type="button" class="sketch__btn" onClick={() => reviewCurrent(5)}>
+                          {tr("Легко")} </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div class="settings__row">
+                      <button type="button" class="btn btn--primary" onClick={() => setCardReveal(true)}>
+                        {tr("Показать ответ")} </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <p class="search__hint">{tr("Нет карточек к повторению — загляните позже.")}</p>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
+                <label class="settings__field">
+                  <span>{tr("Вопрос новой карточки")}</span>
+                  <input
+                    type="text"
+                    value={cardQuestion}
+                    placeholder="Q: …"
+                    onInput={(e) => setCardQuestion(e.currentTarget.value)}
+                  />
+                </label>
+                <label class="settings__field">
+                  <span>{tr("Ответ новой карточки")}</span>
+                  <input
+                    type="text"
+                    value={cardAnswer}
+                    placeholder="A: …"
+                    onInput={(e) => setCardAnswer(e.currentTarget.value)}
+                  />
+                </label>
+              </div>
+              <div class="settings__row">
+                <button
+                  type="button"
+                  class="btn btn--primary"
+                  disabled={!cardQuestion.trim() || !cardAnswer.trim()}
+                  onClick={addCard}
+                >
+                  {tr("Добавить карточку")} </button>
+              </div>
+
+              <label class="settings__field">
+                <span>{tr("Импорт карточек: Q: вопрос, A: ответ; несколько через пустую строку или ---")}</span>
+                <textarea
+                  rows={4}
+                  value={cardImport}
+                  spellcheck={false}
+                  placeholder={'Q: 2 + 2 = ?\nA: 4\n\nQ: Capital of France?\nA: Paris'}
+                  onInput={(e) => setCardImport(e.currentTarget.value)}
+                />
+              </label>
+              <div class="settings__row">
+                <button
+                  type="button"
+                  class="btn"
+                  disabled={!cardImport.trim()}
+                  onClick={importCards}
+                >
+                  {tr("Импортировать карточки")} </button>
+              </div>
+
+              {cardError && (
+                <p class="search__hint" style={{ color: 'var(--ws-danger, #c33)' }}>
+                  {cardError}
+                </p>
+              )}
+
+              {cards.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {cards.map((c) => (
+                    <div
+                      key={c.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        borderTop: '1px solid var(--hn-border, #eee)',
+                        paddingTop: '6px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          flex: '1 1 auto',
+                          minWidth: 0,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={c.question}
+                      >
+                        {c.question}
+                      </span>
+                      <span class="search__hint">
+                        {tr("повтор:")} {c.due.slice(0, 10)}
+                      </span>
+                      <button
+                        type="button"
+                        class="sketch__btn"
+                        onClick={() => updateCards(removeCardFromDeck(cards, c.id))}
+                      >
+                        {tr("Удалить")} </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
